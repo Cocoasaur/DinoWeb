@@ -1,8 +1,8 @@
 import { useRenderProfile } from '../../context/RenderProfileContext';
 import { useState, useEffect, useRef } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import resumePdf from '../../assets/resume/John_Arquesola_Resume.pdf';
-import cvPdf from '../../assets/resume/John_Arquesola_Curriculum_Vitae.pdf';
+import resumePdf from '../../assets/resume/John_Arquesola_Resume_ATS.pdf';
+import cvPdf from '../../assets/resume/John_Arquesola_Curriculum_Vitae_ATS.pdf';
 import { getPdfRasterRatio } from '../../utils/pdfRenderBudget';
 import { useAboutDetailAnimations } from '../../hooks/useAboutAnimations';
 
@@ -16,13 +16,13 @@ const DOCUMENTS = [
         id: 'resume',
         label: 'Résumé',
         url: resumePdf,
-        filename: 'John_Arquesola_Resume.pdf',
+        filename: 'John_Arquesola_Resume_ATS.pdf',
     },
     {
         id: 'cv',
         label: 'Curriculum Vitae',
         url: cvPdf,
-        filename: 'John_Arquesola_Curriculum_Vitae.pdf',
+        filename: 'John_Arquesola_Curriculum_Vitae_ATS.pdf',
     },
 ];
 const MIN_SCALE = 0.5;

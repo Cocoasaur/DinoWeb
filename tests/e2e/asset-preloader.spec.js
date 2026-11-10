@@ -32,7 +32,7 @@ test('holds the loader for a delayed document even after the cube is mounted', a
   test.setTimeout(60000)
   let release, requested = false
   const gate = new Promise(resolve => { release = resolve })
-  await page.route('**/assets/John_Arquesola_Resume-*.pdf', async route => { requested = true; await gate; await route.continue() })
+  await page.route('**/assets/John_Arquesola_Resume_ATS-*.pdf', async route => { requested = true; await gate; await route.continue() })
   try {
     await page.goto('./', { waitUntil: 'domcontentloaded' })
     await expect.poll(() => requested).toBe(true)
@@ -65,13 +65,13 @@ test('waits for fonts as well as page images and modules', async ({ page }) => {
 
 test('keeps failed downloads visible and retries before claiming readiness', async ({ page }, testInfo) => {
   test.setTimeout(60000)
-  await page.route('**/assets/John_Arquesola_Resume-*.pdf', route => route.abort('failed'))
+  await page.route('**/assets/John_Arquesola_Resume_ATS-*.pdf', route => route.abort('failed'))
   await page.goto('./')
   await expect(page.getByRole('button', { name: 'Retry loading', exact: true })).toBeVisible({ timeout: 30000 })
   await expect(page.locator('[data-boot-status]')).toContainText('assets couldn’t load')
   expect(Number(await page.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeLessThan(100)
   await page.screenshot({ path: testInfo.outputPath('asset-retry.png') })
-  await page.unroute('**/assets/John_Arquesola_Resume-*.pdf')
+  await page.unroute('**/assets/John_Arquesola_Resume_ATS-*.pdf')
   await page.getByRole('button', { name: 'Retry loading', exact: true }).click()
   await expect(page.locator('.boot-screen')).toHaveCount(0, { timeout: 60000 })
 })

@@ -26,7 +26,7 @@ for (const profile of [
     for (let pass = 0; pass < 2; pass++) {
       let release
       const gate = new Promise(resolve => { release = resolve })
-      await page.route('**/assets/John_Arquesola_Resume-*.pdf', async route => { await gate; await route.continue() })
+      await page.route('**/assets/John_Arquesola_Resume_ATS-*.pdf', async route => { await gate; await route.continue() })
       try {
         if (pass) await page.reload(); else await page.goto('./')
         const boot = page.locator('.boot-screen .home-stage-backdrop__floor')
@@ -52,7 +52,7 @@ for (const profile of [
       const frames = await page.evaluate(() => { cancelAnimationFrame(window.startupFloorRAF); return window.startupFloorFrames })
       expect(frames.length).toBeGreaterThan(5)
       expect(new Set(frames).size, 'the floor never rotates or translates during startup').toBe(1)
-      await page.unroute('**/assets/John_Arquesola_Resume-*.pdf')
+      await page.unroute('**/assets/John_Arquesola_Resume_ATS-*.pdf')
     }
   })
 })

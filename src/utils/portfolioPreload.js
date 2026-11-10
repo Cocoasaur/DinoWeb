@@ -45,7 +45,11 @@ function makeTasks() {
     const manifest = document.getElementById('portfolio-preload-manifest');
     // Production HTML embeds its exact build's assets, avoiding a stale-manifest
     // race after deployment. Vite source URLs support the same preloader in dev.
-    const urls = manifest ? JSON.parse(manifest.textContent) : Object.values(import.meta.glob('../assets/**/*.{svg,webp,png,jpg,jpeg,gif,pdf}', { eager: true, query: '?url', import: 'default' }));
+    const urls = manifest ? JSON.parse(manifest.textContent) : Object.values(import.meta.glob([
+        '../assets/**/*.{svg,webp,png,jpg,jpeg,gif,pdf}',
+        // Keep the earlier source files in the repository as backups.
+        '!../assets/resume/{John_Arquesola_Resume,John_Arquesola_Curriculum_Vitae,Arquesola_Curriculum_Vitae}.pdf',
+    ], { eager: true, query: '?url', import: 'default' }));
     const modules = [
         { id: 'styles', load: loadDeferredStyles },
         ...Object.entries(PAGE_LOADERS).map(([id, load]) => ({ id, load })),
