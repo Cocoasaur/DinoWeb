@@ -1,0 +1,28 @@
+.stage {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  perspective: 1400px;
+}
+
+.stage-layer {
+  transform: translate3d(calc(var(--px) * var(--depth) * -1px), calc(var(--py) * var(--depth) * -1px), 0);
+  will-change: transform;
+}
+
+/* Nearer planes also lean toward the pointer for a physical, card-like feel. */
+.stage-layer--tilt {
+  transform:
+    translate3d(calc(var(--px) * var(--depth) * -1px), calc(var(--py) * var(--depth) * -1px), 0)
+    rotateY(calc(var(--px) * 4deg))
+    rotateX(calc(var(--py) * -3deg));
+  transform-style: preserve-3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-layer,
+  .stage-layer--tilt {
+    transform: none;
+    will-change: auto;
+  }
+}

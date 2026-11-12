@@ -1,0 +1,213 @@
+/* Act I. Copy on the left, the layer stack in depth on the right, and the
+   Z rail that carries through every act. */
+.hero {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100svh;
+  min-height: 680px;
+  padding: 0 var(--gutter);
+  overflow-x: clip;
+}
+
+/* ── Top bar ── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 72px;
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.topbar__brand img { width: 26px; height: auto; }
+
+.topbar__name {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.topbar__den {
+  color: var(--ink-faint);
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.topbar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  color: var(--ink-soft);
+}
+
+.topbar__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.topbar__dot {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ── Body ── */
+.hero__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr) auto;
+  align-items: center;
+  gap: clamp(24px, 4vw, 72px);
+  min-height: 0;
+}
+
+.hero__copy {
+  display: grid;
+  gap: clamp(18px, 2.6vh, 30px);
+  justify-items: start;
+  min-width: 0;
+}
+
+.hero__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-soft);
+}
+
+.hero__chip {
+  padding: 4px 7px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.hero__title {
+  font-size: clamp(50px, 7.3vw, 128px);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.hero__title .mark {
+  font-size: 1.06em;
+  letter-spacing: -0.035em;
+}
+
+.hero__intro {
+  max-width: 30em;
+  font-size: clamp(16px, 1.25vw, 19px);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: var(--ink-soft);
+}
+
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding-top: 4px;
+}
+
+.hero__stack {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 0;
+}
+
+/* ── Telemetry strip ── */
+.hero__telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  min-height: 56px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.hero__version {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+/* ── Narrow screens: one column, the rail lies flat under the stack ── */
+@media (max-width: 960px) {
+  .hero {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .topbar { height: 64px; }
+  .topbar__den,
+  .topbar__clock { display: none; }
+
+  .hero__body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 20px 0 28px;
+  }
+
+  .hero__stack {
+    height: min(64svh, 520px);
+    padding: 0;
+  }
+
+  /* The rail below already names the layers. */
+  .stack__tag { display: none; }
+
+  .rail { justify-items: stretch; }
+  .rail__axis { display: none; }
+
+  .rail__stops {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    padding: 12px 0 0;
+    border-right: 0;
+    border-top: 1px solid var(--ink);
+  }
+
+  .rail__stop {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 7px 6px;
+  }
+
+  .rail__stop::after {
+    top: -13px;
+    right: auto;
+    left: 8px;
+    width: 1px;
+    height: 8px;
+  }
+
+  .rail__stop:hover,
+  .rail__stop[aria-current] { transform: translateY(-3px); }
+
+  .hero__telemetry { padding: 14px 0; }
+  .hero__version { margin-left: 0; }
+}
