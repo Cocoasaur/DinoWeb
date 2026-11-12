@@ -2,42 +2,25 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const DAY = 24 * 60 * 60
+
 export default defineConfig({
   base: '/DinoWeb/',
   plugins: [
     react(),
-    {
-      name: 'inline-critical-styles',
-      transformIndexHtml: {
-        order: 'post',
-        handler(html, { bundle }) {
-          if (!bundle) return;
-          // The homepage's small stylesheet is needed on every navigation.
-          // Inline the built CSS to remove its extra blocking network trip;
-          // section styles keep their existing deferred boundaries.
-          const splineAssets = new Set(Object.values(bundle).filter(item => item.type === 'chunk' && item.fileName.startsWith('assets/spline/')).flatMap(item => [item.fileName, ...(item.viteMetadata?.importedCss || [])]));
-          const assets = Object.keys(bundle).filter(name => name.startsWith('assets/') && !splineAssets.has(name) && !name.startsWith('assets/spline/'));
-          const manifest = `<script id="portfolio-preload-manifest" type="application/json">${JSON.stringify(assets.map(name => `/DinoWeb/${name}`))}</script>`;
-          return html.replace('</head>', `${manifest}</head>`).replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, (link) => {
-            const href = link.match(/href="([^"]+)"/)?.[1];
-            const asset = href && bundle[href.replace(/^\/DinoWeb\//, '')];
-            if (asset?.type !== 'asset' || !href.endsWith('.css')) return link;
-            return `<style data-critical-styles>${asset.source}</style>`;
-          });
-        },
-      },
-    },
     VitePWA({
-      // Keep the current worker and its chunks until the visitor accepts the
-      // update. Activating immediately can strand an already-open lazy page.
-      registerType: 'prompt',
+      // New builds activate on their own. public/legacy-upgrade.js additionally
+      // reloads tabs still showing the pre-redesign shell, whose own code only
+      // knows how to prompt.
+      registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['dino-icon.webp', 'favicon.svg'],
       manifest: {
-        name: 'DinoWeb — Interactive 3D Portfolio',
+        name: 'DinoWeb — John Jessienel Arquesola',
         short_name: 'DinoWeb',
-        description: 'Interactive 3D portfolio',
-        theme_color: '#f2f2f2',
-        background_color: '#f2f2f2',
+        description: 'Portfolio of John Jessienel Arquesola, full-stack developer.',
+        theme_color: '#f3f6fa',
+        background_color: '#f3f6fa',
         display: 'standalone',
         start_url: '/DinoWeb/',
         scope: '/DinoWeb/',
@@ -48,39 +31,44 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['legacy-upgrade.js'],
-        // A waiting update takes control only after visitor acceptance (or the
-        // legacy migration). This triggers registerSW's reload callback.
-        clientsClaim: true,
-        // Registration follows the completed asset preloader. Reuse its cached
-        // downloads without competing with the startup queue.
-        globPatterns: ['**/*.{html,webmanifest,js,mjs,css,woff2,svg,webp,pdf}'],
-        // The experimental Spline renderer is fetched only when its view loads.
-        globIgnores: ['**/spline/**'],
+        // Precache only the shell: markup, code, styles and the Latin fonts.
+        // Images, other font subsets and video are cached at runtime instead,
+        // so an update never re-downloads the whole site.
+        globPatterns: [
+          '**/*.{html,webmanifest,js,css}',
+          'assets/*-latin-wght-normal-*.woff2',
+          'assets/instrument-serif-latin-400-italic-*.woff2',
+        ],
         cleanupOutdatedCaches: true,
         navigateFallback: '/DinoWeb/index.html',
         runtimeCaching: [
           {
-            urlPattern: /\/assets\/.*\.(?:js|mjs)$/,
+            urlPattern: /\.(?:avif|webp|svg|png|jpg|pdf)$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'dinoweb-lazy-code',
-              expiration: { maxEntries: 24, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheName: 'dinoweb-v2-images',
+              expiration: { maxEntries: 80, maxAgeSeconds: 30 * DAY, purgeOnQuotaError: true },
             },
           },
           {
-            urlPattern: /\/assets\/.*\.(?:css|woff2|woff|svg)$/,
+            urlPattern: /\.woff2$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'dinoweb-static-assets',
-              expiration: { maxEntries: 48, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheName: 'dinoweb-v2-fonts',
+              expiration: { maxEntries: 12, maxAgeSeconds: 180 * DAY },
             },
           },
           {
-            urlPattern: /\.(webp|pdf)$/,
+            // Video is never precached. Only complete (200) responses are
+            // stored, then served to the player's Range requests from cache.
+            // scripts/check-budgets.mjs caps every file this rule can match.
+            urlPattern: /\.(?:webm|mp4)$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'dinoweb-images',
-              expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheName: 'dinoweb-v2-media',
+              rangeRequests: true,
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 6, maxAgeSeconds: 30 * DAY, purgeOnQuotaError: true },
             },
           },
         ],
@@ -88,35 +76,14 @@ export default defineConfig({
     }),
   ],
   build: {
-    // Separate files can be precached and shared between sections. Inlining
-    // SVGs duplicated the same icons inside several JavaScript chunks.
-    // Only the tiny, first-paint loader icon is embedded. Other assets stay
-    // separate so section chunks can share their cached files.
-    assetsInlineLimit: (filePath) => filePath.endsWith('/brand/dino-loader.webp'),
     target: 'es2020',
-    cssTarget: 'chrome61',
     rollupOptions: {
       output: {
-        chunkFileNames(chunk) {
-          const spline = chunk.moduleIds.some(id => id.includes('/@splinetool/runtime/') || id.includes('/src/prototype/'));
-          return spline ? 'assets/spline/[name]-[hash].js' : 'assets/[name]-[hash].js';
-        },
         manualChunks(id) {
-          // Only React's core stays in the entry's cacheable vendor chunk.
-          // PDF and Three.js dependencies follow their lazy import boundaries;
-          // forcing react-pdf into a manual chunk made Vite preload it at startup.
-          if (id.includes('node_modules/react/') ||
-            id.includes('node_modules/react-dom') ||
-            id.includes('node_modules/scheduler/') ||
-            id.includes('node_modules/react-dom/')) {
-            return 'vendor'
-          }
-        }
-      }
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor'
+          if (/node_modules\/(gsap|@gsap)\//.test(id)) return 'motion'
+        },
+      },
     },
-    chunkSizeWarningLimit: 1000,
   },
-  optimizeDeps: {
-    include: ['three', '@react-three/fiber', '@react-three/drei'],
-  }
 })

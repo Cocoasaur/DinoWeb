@@ -1,19 +1,20 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/space-grotesk/wght.css'
+import '@fontsource-variable/martian-mono/wght.css'
+import '@fontsource/instrument-serif/latin-400-italic.css'
 import './index.css'
-import './styles/boot-screen.css'
-import './styles/stage-backdrop.css'
-import { installLoadRecovery, handleAppLoadFailure, recoverImportFailure } from './utils/loadRecovery'
+import App from './App.jsx'
 
-installLoadRecovery()
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
 
-// Paint the HTML loader before downloading or evaluating React. The app and
-// its scene facade then load together; real 3D still starts automatically.
-requestAnimationFrame(() => requestAnimationFrame(() => {
-  const splinePrototype = new URLSearchParams(window.location.search).get('prototype') === 'spline'
-  // Separate import sites let Vite associate each entry with its own CSS.
-  if (splinePrototype) {
-    void import('./prototype/renderSplinePrototype.jsx').then(({ mountPortfolio }) => mountPortfolio()).catch(handleAppLoadFailure)
-  } else {
-    void import('./renderApp.jsx').then(({ mountPortfolio }) => mountPortfolio()).catch(handleAppLoadFailure)
-    void import('./components/three/CubeStage.jsx').catch(recoverImportFailure)
-  }
-}))
+// Register after load so the worker's precache never competes with first paint.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true })).catch(() => {})
+  }, { once: true })
+}

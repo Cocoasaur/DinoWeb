@@ -2,273 +2,127 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ══════════════════════════════════════════════════════
-   THEME 01 — Clair obscur (Default)
-   ══════════════════════════════════════════════════════ */
-:root,
-[data-theme='clair-obscur'] {
-  /* ── Core surface ── */
-  --void-bg: #f2f2f2;
-  --void-surface: #ffffff;
-  --void-surface-80: rgba(255, 255, 255, 0.95);
-  --void-border: rgba(90, 90, 90, 0.30);
-  --void-border-dim: rgba(90, 90, 90, 0.16);
-
-  /* ── Grid ── */
-  --void-grid: rgba(90, 90, 90, 0.24);
-  --void-grid-drift: rgba(90, 90, 90, 0.28);
-  --void-ground-grid: rgba(90, 90, 90, 0.40);
-  --floor-pool: radial-gradient(ellipse, rgba(24,24,24,.09), transparent 68%);
-  --floor-shadow: radial-gradient(ellipse, rgba(24,24,24,.18), rgba(24,24,24,.09) 22%, rgba(24,24,24,.025) 48%, transparent 72%);
-  --void-overlay-grid: rgba(90, 90, 90, 0.24);
-
-  /* ── Text ── */
-  --void-text: rgba(20, 20, 20, 0.92);
-  --void-text-dim: #626262;
-  --void-text-muted: #626262;
-  --void-text-full: #141414;
-  --void-accent: #343434;
-  --void-selected-bg: #242424;
-  --home-hatch-color: rgba(20, 20, 20, 0.36);
-
-  /* ── Status ── */
-  --void-green: rgba(64, 64, 64, 0.85);
-  --void-yellow: rgba(96, 96, 96, 0.85);
-
-  /* ── GitHub contributions ── */
-  --contrib-level-0: #f2f2f2;
-  --contrib-level-1: #d0d0d0;
-  --contrib-level-2: #a0a0a0;
-  --contrib-level-3: #666666;
-  --contrib-level-4: #242424;
-
-  /* ── Chrome ── */
-  --void-marker: rgba(80, 80, 80, 0.70);
-  --void-scrubber: #343434;
-  --void-btn-bg: rgba(242, 242, 242, 0.95);
-  --void-btn-border: rgba(90, 90, 90, 0.30);
-
-  /* ── Cube ── */
-  --cube-color: #484848;
-  --cube-edge-color: #bdbdbd;
-  --cube-edge-opacity: 0.18;
-  --cube-text-default: #ffffff;
-  --cube-text-hover: #ffffff;
-  --cube-text-accent: #bdbdbd;
-  --cube-ticks-idle: #343434;
-  --cube-ticks-hover: #bdbdbd;
-  --cube-ticks-hover-scale: 1.05;
-
-  /* ── Cards ── */
-  --skill-card-bg-hover: var(--void-bg);
-  --skill-card-bg: var(--void-surface);
-
-  /* ── Scrollbar (desktop) ── */
-  --scrollbar-thumb: var(--void-text-full);
-  --scrollbar-thumb-outline: var(--void-text-full);
-}
-
-/* ══════════════════════════════════════════════════════
-   THEME 02 — Demain soir bleu
-   ══════════════════════════════════════════════════════ */
-[data-theme='demain-soir-bleu'] {
-  /* ── Core surface ── */
-  --void-bg: #002451;
-  --void-surface: #00346e;
-  --void-surface-80: rgba(0, 36, 81, 0.92);
-  --void-border: rgba(187, 218, 255, 0.15);
-  --void-border-dim: rgba(187, 218, 255, 0.07);
-
-  /* ── Grid ── */
-  --void-grid: rgba(187, 218, 255, 0.18);
-  --void-grid-drift: rgba(187, 218, 255, 0.24);
-  --void-ground-grid: rgba(187, 218, 255, 0.34);
-  --floor-pool: radial-gradient(ellipse, rgba(255,255,255,.07), transparent 68%);
-  --floor-shadow: radial-gradient(ellipse, rgba(255,255,255,.14), rgba(255,255,255,.07) 22%, rgba(255,255,255,.02) 48%, transparent 72%);
-  --void-overlay-grid: rgba(135, 206, 235, 0.18);
-
-  /* ── Text ── */
-  --void-text: rgba(255, 255, 255, 0.85);
-  --void-text-dim: rgba(187, 218, 255, 0.55);
-  --void-text-muted: rgba(251, 251, 251, 0.808);
-  --void-text-full: #ffffff;
-  --void-accent: #eff6ff;
-  --void-selected-bg: var(--void-text-full);
-  --home-hatch-color: rgba(255, 255, 255, 0.36);
-
-  /* ── Status ── */
-  --void-green: rgba(209, 241, 169, 0.75);
-  --void-yellow: rgba(255, 197, 143, 0.75);
-
-  /* ── GitHub contributions ── */
-  --contrib-level-0: rgba(187, 218, 255, 0.12);
-  --contrib-level-1: #0e4429;
-  --contrib-level-2: #006d32;
-  --contrib-level-3: #26a641;
-  --contrib-level-4: #39d353;
-
-  /* ── Chrome ── */
-  --void-marker: rgba(255, 255, 255, 0.384);
-  --void-scrubber: rgb(255, 255, 255);
-  --void-btn-bg: rgba(0, 36, 81, 0.92);
-  --void-btn-border: rgba(187, 218, 255, 0.15);
-
-  /* ── Cube ── */
-  --cube-color: #dddddd;
-  --cube-edge-color: #ffffff;
-  --cube-edge-opacity: 0.35;
-  --cube-text-default: #1a2332;
-  --cube-text-hover: #000000;
-  --cube-text-accent: #000000;
-  --cube-ticks-idle: rgba(255, 255, 255, 0.35);
-  --cube-ticks-hover: rgba(255, 255, 255, 0.9);
-  --cube-ticks-hover-scale: 1.05;
-
-  /* ── Cards ── */
-  --skill-card-bg-hover: rgba(106, 187, 231, 0.268);
-  --skill-card-bg: rgba(14, 129, 191, 0.268);
-
-  /* ── Scrollbar (desktop) ── */
-  --scrollbar-thumb: rgb(255, 255, 255);
-  --scrollbar-thumb-outline: rgb(0, 0, 0);
-}
-
-/* ═════════════════════════════════════
-   OVERLAY STATE — hide background UI
-   Canvas (.cube-entrance) stays visible
-   ═════════════════════════════════════ */
-.overlay-active .sidebar-entrance,
-.overlay-active .corner-markers-entrance,
-.overlay-active .theme-label-entrance,
-.overlay-active .scrubber-entrance,
-.overlay-active .coord-entrance,
-.overlay-active .footer-entrance,
-.overlay-active .mobile-branding-entrance,
-.overlay-active .rotate-prompt-entrance,
-.overlay-active .void-grid,
-.overlay-active .void-grid-drift {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Uniform transitions for smooth restore */
-.sidebar-entrance,
-.corner-markers-entrance,
-.theme-label-entrance,
-.scrubber-entrance,
-.coord-entrance,
-.footer-entrance,
-.mobile-branding-entrance,
-.rotate-prompt-entrance,
-.void-grid,
-.void-grid-drift {
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* ══════════════════════════════════════════════════════
-   THEME CROSSFADE — smooth color transitions for the
-   home-screen chrome when data-theme swaps. CSS custom
-   properties themselves don't interpolate, so each themed
-   property gets an explicit transition. Duration matches
-   the theme wipe fade-out (see entrance-animations.css).
-   ══════════════════════════════════════════════════════ */
-.home-coordinate__value,
-.home-theme-label__value,
-.sidebar-home__subtitle,
-.mobile-branding__version,
-.mobile-branding__den {
-  transition: color 0.7s ease;
-}
-
-/* These elements also carry their *-entrance class (overlay fade), so the
-   opacity transition from the uniform block must be merged in — otherwise
-   this color rule would override and break the overlay fade. */
-.home-footer,
-.mobile-branding,
-.rotate-prompt {
-  transition:
-    opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.7s ease;
-}
-
-.corner-marker {
-  transition:
-    opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.7s ease;
-}
-
-/* SVG strokes/fills live on the elements inside the logos (tspan/line/text),
-   so the transitions go on those, not on the wrapping <svg>. */
-.sidebar-home__logo tspan,
-.sidebar-home__logo line,
-.mobile-branding__web text,
-.mobile-branding__web line {
-  transition: fill 0.7s ease, stroke 0.7s ease;
-}
-
-.rotate-prompt__dot,
-.rotate-prompt__line {
-  transition: background-color 0.7s ease;
+/* Z-stack identity. Navy ink and ice blue carry over from the site's earlier
+   "Demain soir bleu" theme; signal lime is the single accent and is only ever
+   used as a fill, never as text on the light sheet. */
+:root {
+  --paper: #f3f6fa;
+  --sheet: #ffffff;
+  --ink: #0a1e3d;
+  --ink-soft: rgba(10, 30, 61, 0.7);
+  --ink-faint: rgba(10, 30, 61, 0.44);
+  --ice: #bbdaff;
+  --ice-deep: #8fb4ea;
+  --ice-pale: #e4eefb;
+  --line: rgba(10, 30, 61, 0.16);
+  --accent: #c8f53a;
+  --gutter: clamp(20px, 3.2vw, 48px);
+  color-scheme: light;
 }
 
 @layer base {
-  html, body {
-    height: 100%;
-    overflow: hidden;
+  html {
+    background: var(--paper);
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    margin: 0;
-    background-color: var(--void-bg);
-    font-family: 'Inter', sans-serif;
-    cursor: auto;
-    transition: background-color 0.5s ease;
-    user-select: none;
-    -webkit-user-select: none;
+    min-width: 320px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: theme('fontFamily.sans');
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
-  .portfolio-overlay-panel,
-  .portfolio-overlay-panel * {
-    user-select: text;
-    -webkit-user-select: text;
-    cursor: auto;
+  ::selection {
+    background: var(--accent);
+    color: var(--ink);
   }
 
-  .portfolio-overlay-panel a,
-  .portfolio-overlay-panel button {
-    cursor: pointer;
-  }
-
-  .portfolio-overlay-panel input {
-    cursor: text;
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
   }
 }
 
-/* GPU-composited drift: shifting `background-position` forces per-frame
-   main-thread repaints. Instead, the drift elements are oversized by one
-   tile and we translate by exactly one tile so the repeating pattern loops
-   seamlessly on the compositor (rewrites are transform-only → GPU-only). */
-@keyframes drift {
-  from {
-    transform: translate3d(0, 0, 0);
+@layer components {
+  /* Monospace metadata: indices, coordinates, status. */
+  .meta {
+    font-family: theme('fontFamily.mono');
+    font-size: 10.5px;
+    font-weight: 500;
+    font-stretch: 87.5%;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
   }
 
-  to {
-    transform: translate3d(var(--drift-step-x, 100px), var(--drift-step-y, 100px), 0);
+  /* The serif voice: one emphasised word per statement, swiped with the
+     accent like a highlighter. */
+  .mark {
+    font-family: theme('fontFamily.serif');
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    padding: 0 0.1em 0 0.04em;
+    background: linear-gradient(transparent 66%, var(--accent) 66% 90%, transparent 90%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /* A plate you can press: the hard offset shadow is its thickness. */
+  .plate-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 18px;
+    border: 1.5px solid var(--ink);
+    border-radius: 4px;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 500;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    box-shadow: 5px 5px 0 var(--accent), 5px 5px 0 1.5px var(--ink);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .plate-button:hover {
+    transform: translate(2px, 2px);
+    box-shadow: 3px 3px 0 var(--accent), 3px 3px 0 1.5px var(--ink);
+  }
+
+  .plate-button:active {
+    transform: translate(5px, 5px);
+    box-shadow: 0 0 0 var(--accent), 0 0 0 1.5px var(--ink);
+  }
+
+  .plate-button--ghost {
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: 5px 5px 0 var(--ice), 5px 5px 0 1.5px var(--ink);
+  }
+
+  .plate-button--ghost:hover { box-shadow: 3px 3px 0 var(--ice), 3px 3px 0 1.5px var(--ink); }
+  .plate-button--ghost:active { box-shadow: 0 0 0 var(--ice), 0 0 0 1.5px var(--ink); }
+
+  /* Page backdrop: a dot lattice that fades toward the edges. */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image: radial-gradient(circle at 1px 1px, rgba(10, 30, 61, 0.2) 1px, transparent 1.6px);
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 75% at 68% 48%, #000 10%, transparent 78%);
+    mask-image: radial-gradient(ellipse 80% 75% at 68% 48%, #000 10%, transparent 78%);
   }
 }
 
-/* The homepage is visible on its first paint. Asset caching and WebGL
-   initialization never gate the branding, footer, or corner markers. */
-.sidebar-entrance {
-  transform: translateY(-50%);
-}
-
-.web-hatch {
-  opacity: 0.4;
-}
-
-.web-trace {
-  opacity: 0.9;
+@media (prefers-reduced-motion: reduce) {
+  .plate-button { transition: none; }
 }
