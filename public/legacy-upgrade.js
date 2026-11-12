@@ -1,9 +1,14 @@
-// Imported only by the service worker. Recover the pre-WebP app, whose cached
-// bootstrap cannot display our update prompt or handle removed asset URLs.
-// Current builds keep their normal visitor-controlled update lifecycle.
+// Imported only by the service worker. Moves returning visitors off any shell
+// that predates the redesign (the WebGL cube site and everything before it).
+// Those pages cannot reload themselves into the new build: their own update
+// code waits for a prompt that the new worker never triggers.
+// A shell counts as current when its <html> carries data-dinoweb-shell="2".
 const upgradeScope = new URL(self.registration.scope);
 const upgradeCache = `dinoweb-legacy-upgrade-${upgradeScope.href}`;
 const upgradeKey = new URL('__legacy_upgrade_state', upgradeScope).href;
+const CURRENT_SHELL = /<html\b[^>]*\bdata-dinoweb-shell=["']2["']/;
+// Runtime caches created by the pre-redesign worker.
+const RETIRED_CACHES = ['dinoweb-lazy-code', 'dinoweb-static-assets', 'dinoweb-images'];
 
 async function removeUpgradeState() {
     if (await caches.has(upgradeCache)) await caches.delete(upgradeCache);
@@ -21,9 +26,7 @@ async function hasLegacyShell() {
             const response = await cache.match(request);
             if (!response?.ok) continue;
             const html = await response.text();
-            if (/<div\b[^>]*\bid=["']root["']/.test(html) &&
-                /\/assets\/index-[\w-]+\.js/.test(html) &&
-                !html.includes('portfolio-boot-shell')) return true;
+            if (/<div\b[^>]*\bid=["']root["']/.test(html) && !CURRENT_SHELL.test(html)) return true;
         }
     }
     return false;
@@ -46,11 +49,12 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
+        // Only this site's retired caches; other applications' caches stay.
+        await Promise.all(RETIRED_CACHES.map(name => caches.delete(name)));
         if (!await caches.has(upgradeCache)) return;
         const cache = await caches.open(upgradeCache);
         if (!await cache.match(upgradeKey)) return;
-        // Consume the one-time flag before any navigation; preserve all theme
-        // storage and unrelated applications' caches/registrations.
+        // Consume the one-time flag before any navigation.
         await removeUpgradeState();
         await self.clients.claim();
         const windows = await self.clients.matchAll({ type: 'window' });
