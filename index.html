@@ -17,7 +17,10 @@
     /* The boot screen: the set warming up. A dark tube, the DinoWeb wordmark
        lighting up pixel by pixel, a bar of segments filling as the site
        arrives, a status line and a hint. Amber on a slow line, red with
-       static when nothing arrives (with a retry). Its parts bend with the
+       static when nothing arrives. No box around any of it: the parts sit
+       straight on the screen, kept legible by a soft, edgeless darkening
+       behind them and a faint shadow on the text, in every state alike (so
+       nothing moves when it fails). Its parts bend with the
        glass (the script below, the same barrel as the site), the scanlines
        bow, and the curved rim sits over it the whole time. Inline, so it
        shows before any script arrives and works when nothing does. */
@@ -25,6 +28,12 @@
     /* The tube's falloff towards its edge (the scanlines are on the rim canvas). */
     #boot::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.65) 100%); }
     .boot__panel { position: relative; z-index: 3; display: grid; justify-items: center; gap: 22px; width: min(30em, 84vw); text-align: center; }
+    /* The darkening: a radial fade from the middle of the parts to nothing,
+       never an edge. --boot-shade: its strength at the middle (0.78 keeps the
+       hint at 4.6:1 or more over the brightest static, WCAG AA). */
+    #boot { --boot-shade: 0.78; }
+    .boot__panel::before { content: ''; position: absolute; inset: -55% -35%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(12, 13, 16, var(--boot-shade)), rgba(12, 13, 16, calc(var(--boot-shade) * 0.77)) 45%, rgba(12, 13, 16, 0) 100%); }
+    .boot__status, .boot__hint { text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.8); }
     .boot__mark { width: min(22em, 70vw); height: auto; shape-rendering: crispEdges; fill: currentColor; }
     .boot__mark rect { opacity: 0; animation: boot-pixel 0.01s steps(1) forwards; }
     .boot__bar { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; width: 100%; height: 10px; }
@@ -32,15 +41,12 @@
     .boot__bar i.on { background: #ece8dc; }
     .boot__status { margin: 0; }
     .boot__hint { min-height: 3em; margin: 0; color: #8d8b85; letter-spacing: 0.06em; text-transform: none; }
-    .boot__retry { display: none; padding: 10px 18px; border: 1px solid #ece8dc; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
-    .boot__retry:hover, .boot__retry:focus-visible { background: #ece8dc; color: #0c0d10; outline: none; }
     .boot__snow { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; image-rendering: pixelated; }
     #boot[data-state='slow'] .boot__status { color: #f4bc1c; }
     #boot[data-state='slow'] .boot__bar i.on { background: #f4bc1c; }
     #boot[data-state='failed'] .boot__status { color: #ff6b5b; }
+    #boot[data-state='failed'] .boot__bar i { background: rgba(255, 107, 91, 0.22); }
     #boot[data-state='failed'] .boot__bar i.on { background: #ff6b5b; }
-    #boot[data-state='failed'] .boot__retry { display: inline-block; }
-    #boot[data-state='failed'] .boot__panel { padding: 28px 24px; background: #0c0d10; box-shadow: 0 0 0 1px rgba(236, 232, 220, 0.12); }
     #boot[data-state='failed'] .boot__snow { opacity: 0.22; }
     #boot[data-state='failed'] .boot__mark { animation: boot-flicker 1.6s steps(1) infinite; }
     /* Locked on: the picture collapses to a line, and the set is on (the rim stays). */
@@ -68,14 +74,14 @@
       <div class="boot__bar" data-bend aria-hidden="true"></div>
       <p class="boot__status" data-bend><span class="boot__text">Tuning in</span> · <span class="boot__pct">0</span>%</p>
       <p class="boot__hint" data-bend></p>
-      <button class="boot__retry" type="button" data-bend>Retry</button>
     </div>
   </div>
   <canvas id="boot-rim" aria-hidden="true"></canvas>
   <script>
     // The boot screen's states: loading, slow (a weak connection: it keeps
     // going, and says so), failed (a file didn't arrive, the connection
-    // dropped, or it took far too long: retry), done (the app signalled
+    // dropped, or it took far too long; it reloads by itself once the
+    // connection is back), done (the app signalled
     // window.__boot.done() once it had drawn itself).
     // The CRT's rim and scanlines, from the first frame: the site's own rim shape (the same
     // barrel curve as src/lens/Lens.jsx rimPath), painted black and softened
@@ -212,7 +218,6 @@
       var status = boot.querySelector('.boot__text')
       var pctEl = boot.querySelector('.boot__pct')
       var hint = boot.querySelector('.boot__hint')
-      var retry = boot.querySelector('.boot__retry')
       var snow = boot.querySelector('.boot__snow')
       var start = Date.now()
       var pct = 0
@@ -308,9 +313,7 @@
           ? 'You seem to be offline. DinoWeb will try again as soon as you are back.'
           : 'DinoWeb didn’t finish loading. Check your connection and try again.')
         noise()
-        retry.focus()
       }
-      retry.addEventListener('click', function () { location.reload() })
 
       // A script or stylesheet that never arrived.
       window.addEventListener('error', function (event) {

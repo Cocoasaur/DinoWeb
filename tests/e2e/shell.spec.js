@@ -660,14 +660,14 @@ test('on a slow line the loading screen says so, and still opens', async ({ page
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 15000 })
 })
 
-test('when the site fails to arrive, the loading screen offers a retry', async ({ page }) => {
+test('when the site fails to arrive, the loading screen says so, and opens by itself once the connection is back', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.route('**/assets/*.js', route => route.abort())
   await page.goto('./', { waitUntil: 'commit' })
   const boot = page.locator('#boot')
   await expect(boot).toHaveAttribute('data-state', 'failed', { timeout: 6000 })
   await expect(boot).toContainText(/no signal/i)
-  // Static behind a red status and a retry; the CRT's curved rim stays on screen.
+  // Static behind a red status (no button: nothing to press); the CRT's curved rim stays on screen.
   await expect(page.locator('.boot__snow')).toHaveCSS('opacity', '0.22')
   await expect(boot.locator('.boot__status')).toHaveCSS('color', 'rgb(255, 107, 91)')
   await expect(page.locator('#boot-rim')).toHaveCount(1)
@@ -677,10 +677,10 @@ test('when the site fails to arrive, the loading screen offers a retry', async (
     const middle = Math.max(...[0, 1, 2, 3].map(dy => context.getImageData(canvas.width >> 1, (canvas.height >> 1) + dy, 1, 1).data[3]))
     return [context.getImageData(1, 1, 1, 1).data[3], middle > 0 && middle < 80]
   })).toEqual([255, true])
-  await expect(page.getByRole('button', { name: /retry/i })).toBeFocused()
-  // Back online, a retry loads it.
+  await expect(page.getByRole('button', { name: /retry/i })).toHaveCount(0)
+  // Back online, it loads by itself.
   await page.unroute('**/assets/*.js')
-  await page.keyboard.press('Enter')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })
 })
 
@@ -1294,6 +1294,39 @@ for (const tier of ['full', 'lite']) {
     expect((await fringed(page)).filter(f => f.sharp && !f.text)).toEqual([])
   })
 }
+
+test('the loading screen fails without a box: only the wordmark, the bar and the message, in the same places as while loading', async ({ page }) => {
+  for (const viewport of sizes) {
+    await page.setViewportSize(viewport)
+    const places = {}
+    for (const state of ['loading', 'failed']) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+      // (The app's entry never arrives: held while loading, refused to fail.)
+      await page.route(/\/src\/main\.jsx|\/assets\/index-[^/]*\.js/, route => (state === 'failed' ? route.abort() : new Promise(() => {})))
+      page.goto('./').catch(() => { })
+      await expect(page.locator('#boot')).toHaveAttribute('data-state', state, { timeout: 8000 })
+      const look = await page.evaluate(() => {
+        const panel = document.querySelector('.boot__panel')
+        const style = getComputedStyle(panel)
+        const shown = [...panel.children].filter(el => el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== 'none')
+        return {
+          box: [style.backgroundColor, style.boxShadow, style.borderTopWidth, style.paddingTop],
+          shown: shown.map(el => (el.className.baseVal ?? el.className)),
+          // (Where layout puts them: each also bends with the glass by its own text.)
+          places: shown.map(el => el.offsetTop ?? Math.round(el.getBoundingClientRect().top)),
+          buttons: document.querySelectorAll('#boot button, .boot__retry').length,
+        }
+      })
+      expect(look.box).toEqual(['rgba(0, 0, 0, 0)', 'none', '0px', '0px'])
+      expect(look.shown).toEqual(['boot__mark', 'boot__bar', 'boot__status', 'boot__hint'])
+      expect(look.buttons).toBe(0)
+      places[state] = look.places
+    }
+    expect(places.failed).toEqual(places.loading)
+    await expect(page.locator('.boot__status')).toContainText(/no signal/i)
+  }
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
 
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
