@@ -1295,6 +1295,27 @@ for (const tier of ['full', 'lite']) {
   })
 }
 
+test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
+  await page.goto('./')
+  await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
+  await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'page')
+  const W = 390
+  const H = 844
+  for (const y of [900, 2400]) {
+    await page.evaluate(top => window.scrollTo(0, top), y)
+    await page.waitForTimeout(800)
+    const shown = await fringed(page)
+    expect(shown.length).toBeGreaterThan(0)
+    expect(shown.filter(f => centred(f, W, H))).toEqual([])
+    // Weaker than the board's: MOBILE_EDGE_FRINGE_SCALE of its 2.5 px.
+    expect(Math.max(...shown.map(f => Math.abs(f.redX)))).toBeLessThanOrEqual(1.6)
+  }
+  await context.close()
+})
+
 test('the colour fringe never uses SVG filters, and the glass keeps its full quality, however long it is explored', async ({ page }) => {
   // (Ten flights and drags: more than the default 30s.)
   test.setTimeout(120000)
