@@ -12,24 +12,41 @@ export const CURVATURE = 0.25
 export const K = 0.35 * CURVATURE
 export const FIT = 1 / (1 + 0.7 * CURVATURE)
 
-// ntch's colour fringe (its CRT shader: aberration 0.05, uChroma =
-// 1.15 · aberration, ×1.5 on a portrait screen). Each colour is sampled
-// along the line from the middle, red pushed outward and blue inward, by
-// fringeSpread(): zero in the middle, then growing fast towards the rim
-// (d² + d⁴). Drawn on the glass's GL pictures only (pictures.js); the DOM's
-// text stays clean.
-export const ABERRATION = 0.05
-export const CHROMA = 1.15 * ABERRATION
-// Extra strength on a screen taller than it is wide.
-export const PORTRAIT_CHROMA = 1.5
-// Samples either side of the middle (the most; fewer where the spread is
-// short), across this share of the spread.
-export const FRINGE_HALF = 7
-export const FRINGE_SPAN = 0.875
-// Under this spread (px) a pixel takes one plain sample: the middle of the glass.
-export const FRINGE_MIN_PX = 0.5
-// (The lite tier draws pictures without it: with few samples, the long
-// spread near the corners showed as separate ghost copies.)
+// The colour fringe: a thin band along the glass's visible edge (the rim's
+// bowed outline), where each colour is pulled a little apart along the line
+// from the middle, as ntch's glass does: red sits inward, blue outward, a
+// soft smear rather than copies. Strongest at the edge, nothing a short way
+// in, the middle untouched. One model (edgeFringe) for everything: the DOM's
+// text, icons and hairlines (warp.js) and the GL pictures (pictures.js,
+// BentImage.jsx), so they match where they meet.
+export const EDGE_FRINGE = true
+// The band's depth, as a share of the glass's short side.
+export const EDGE_FRINGE_DEPTH = 0.06
+// How far each colour moves right at the edge (CSS px).
+export const EDGE_FRINGE_MAX_PX = 2.5
+// The fade across the band: over 1 hugs the edge, under 1 reaches further in.
+export const EDGE_FRINGE_POWER = 1.6
+// Each colour's strength right at the edge (0–1); it fades with the offset.
+export const EDGE_FRINGE_ALPHA = 0.5
+// Under this offset (CSS px) nothing is written or drawn.
+export const EDGE_FRINGE_MIN_PX = 0.25
+// Each colour is blurred by this share of its offset: a smear, never a copy.
+export const EDGE_FRINGE_SMEAR = 0.6
+// The lite tier: the same band, its offsets scaled by this (and drawn the
+// cheapest way: fewer GL taps, no blur on the DOM's drop-shadows).
+export const EDGE_FRINGE_LITE = 0.6
+// The pictures' offsets relative to the DOM's (over 1: pictures smear more).
+export const PICTURE_FRINGE_SCALE = 1
+// The scrolling page (phones, touch screens: page mode): a weaker band.
+export const MOBILE_EDGE_FRINGE = true
+export const MOBILE_EDGE_FRINGE_SCALE = 0.6
+export const MOBILE_EDGE_FRINGE_DEPTH = 0.05
+// The colours, per screen tone: 'paper' (light screens) and 'ink' (dark
+// ones, where the same red and blue would sink into the black).
+export const FRINGE_COLOURS = {
+  paper: { red: '255,0,40', blue: '0,90,255' },
+  ink: { red: '255,70,90', blue: '70,150,255' },
+}
 
 /** The glass rectangle in the terms the warp is written in. */
 export function lensGeometry({ left, top, width, height }) {
@@ -87,6 +104,169 @@ export function rimThickness(width) {
   return { x: phone ? 5 : width * 0.007, y: phone ? 9 : width * 0.0125 }
 }
 
+// The rim's outline is the screen's rounded rectangle seen through the
+// barrel at this share of its strength: the corners draw in further than the
+// middle of each side, so the sides bow out like a curved CRT.
+export const RIM_BULGE = 0.4
+
+/**
+ * The glass window inside the rim (the bowed CRT outline) as points, for a
+ * `width` × `height` screen: scaled back so the middle of each side sits at
+ * the rim's thickness from the edge. Lens.jsx paints the rim along it; the
+ * colour fringe's band is measured in from it.
+ */
+export function rimOutline(width, height) {
+  const phone = width < 768
+  const { x: rimX, y: rimY } = rimThickness(width)
+  const radius = phone ? 22 : width * 0.03
+  const g = lensGeometry({ left: 0, top: 0, width, height })
+  const corners = [
+    [width - radius, radius, -90],
+    [width - radius, height - radius, 0],
+    [radius, height - radius, 90],
+    [radius, radius, 180],
+  ]
+  const points = []
+  corners.forEach(([x, y, start], index) => {
+    for (let step = 0; step <= 10; step++) {
+      const angle = ((start + step * 9) * Math.PI) / 180
+      points.push([x + Math.cos(angle) * radius, y + Math.sin(angle) * radius])
+    }
+    // The straight run to the next corner gets points too, so it bends.
+    const [nx, ny] = corners[(index + 1) % 4]
+    const angle = ((start + 90) * Math.PI) / 180
+    const [ex, ey] = [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius]
+    const [tx, ty] = [nx + Math.cos(angle) * radius, ny + Math.sin(angle) * radius]
+    for (let run = 1; run < 24; run++) points.push([ex + ((tx - ex) * run) / 24, ey + ((ty - ey) * run) / 24])
+  })
+  const bent = points.map(([x, y]) => bend(g, x, y, RIM_BULGE))
+  const kx = (g.hw - rimX) / Math.max(...bent.map(([x]) => Math.abs(x - g.cx)))
+  const ky = (g.hh - rimY) / Math.max(...bent.map(([, y]) => Math.abs(y - g.cy)))
+  return bent.map(([x, y]) => [g.cx + (x - g.cx) * kx, g.cy + (y - g.cy) * ky])
+}
+
+// The visible edge as a table: its distance from the middle (px) at
+// EDGE_STEPS + 1 even angles across a quarter turn (the outline is mirrored
+// across both axes), read between entries by straight interpolation. Exact
+// to the rim's own outline (a fitted curve missed it by up to 18 px on a wide
+// screen), and small enough to hand a shader as a one-row texture.
+export const EDGE_STEPS = 256
+
+// Where a ray from the middle at angle `theta` (0 … π/2) leaves the outline.
+function rayExit(points, theta) {
+  const ux = Math.cos(theta)
+  const uy = Math.sin(theta)
+  let far = 0
+  for (let i = 0; i < points.length; i++) {
+    const [ax, ay] = points[i]
+    const [bx, by] = points[(i + 1) % points.length]
+    const ex = bx - ax
+    const ey = by - ay
+    const det = ex * uy - ey * ux
+    if (Math.abs(det) < 1e-9) continue
+    // ray: t·u; segment: a + s·e. Solve t·u = a + s·e.
+    const t = (ex * ay - ey * ax) / det
+    const k = (ux * ay - uy * ax) / det
+    if (t > 0 && k >= 0 && k <= 1) far = Math.max(far, t)
+  }
+  return far
+}
+
+const tables = new Map()
+/**
+ * The visible edge for a `width` × `height` screen, moved in by `safe`
+ * (safe-area insets, px): { table (Float32Array of EDGE_STEPS + 1 distances
+ * from the middle, px), most (the largest), shift: [x, y] (the middle's move,
+ * px) }.
+ */
+export function edgeTable(width, height, safe = null) {
+  const s = safe ?? { top: 0, right: 0, bottom: 0, left: 0 }
+  const key = `${width}x${height}:${s.top},${s.right},${s.bottom},${s.left}`
+  if (tables.has(key)) return tables.get(key)
+  const cx = width / 2
+  const cy = height / 2
+  // (Squeezed into the safe area: each axis by what it loses.)
+  const outline = rimOutline(width, height)
+  const hx = Math.max(...outline.map(([x]) => Math.abs(x - cx)))
+  const hy = Math.max(...outline.map(([, y]) => Math.abs(y - cy)))
+  const sx = Math.max(0.05, (hx - (s.left + s.right) / 2) / hx)
+  const sy = Math.max(0.05, (hy - (s.top + s.bottom) / 2) / hy)
+  const points = outline.map(([x, y]) => [(x - cx) * sx, (y - cy) * sy])
+  const table = new Float32Array(EDGE_STEPS + 1)
+  for (let i = 0; i <= EDGE_STEPS; i++) table[i] = rayExit(points, ((i / EDGE_STEPS) * Math.PI) / 2)
+  const edge = { table, most: Math.max(...table), shift: [(s.left - s.right) / 2, (s.top - s.bottom) / 2] }
+  if (tables.size > 16) tables.clear()
+  tables.set(key, edge)
+  return edge
+}
+
+// The edge's distance from the middle towards (|vx|, |vy|), from the table.
+function edgeRadius(table, ax, ay) {
+  const u = (Math.atan2(ay, ax) / (Math.PI / 2)) * EDGE_STEPS
+  const i = Math.min(EDGE_STEPS - 1, Math.floor(u))
+  const f = u - i
+  return table[i] + (table[i + 1] - table[i]) * f
+}
+
+/**
+ * The colour fringe's band for a glass rectangle ({ left, top, width,
+ * height }, viewport px): its middle, its edge (edgeTable), the band's depth
+ * and the offset at the edge. `scale` weakens it (the lite tier, the
+ * scrolling page), `depth` sets the band's share of the short side, `safe`
+ * moves the edge in by the screen's safe-area insets. Null when it is off.
+ */
+export function edgeBand({ left, top, width, height }, { scale = 1, depth = EDGE_FRINGE_DEPTH, safe = null } = {}) {
+  if (!EDGE_FRINGE || scale <= 0 || !width || !height) return null
+  const edge = edgeTable(Math.round(width), Math.round(height), safe)
+  return {
+    cx: left + width / 2 + edge.shift[0],
+    cy: top + height / 2 + edge.shift[1],
+    table: edge.table,
+    most: edge.most,
+    depth: depth * Math.min(width, height),
+    max: EDGE_FRINGE_MAX_PX * scale,
+    power: EDGE_FRINGE_POWER,
+  }
+}
+
+const NONE = Object.freeze({ dx: 0, dy: 0, amount: 0 })
+
+/**
+ * The fringe at a screen point (viewport px) for a band (edgeBand): how
+ * far the blue moves (dx, dy: outward, away from the glass's middle; the red
+ * moves the same inward) and how strong it is (amount, 0–1). amount is 1 at
+ * the visible edge (and past it), falls as (1 − inward / depth)^POWER and is
+ * exactly 0 from the band's inner side inward, and at the middle.
+ */
+export function edgeFringe(band, x, y) {
+  if (!band) return NONE
+  const vx = x - band.cx
+  const vy = y - band.cy
+  const r = Math.hypot(vx, vy)
+  if (r < 1e-6) return NONE
+  const inward = edgeRadius(band.table, Math.abs(vx), Math.abs(vy)) - r
+  const t = 1 - inward / band.depth
+  if (t <= 0) return NONE
+  const amount = Math.min(1, t) ** band.power
+  const off = band.max * amount
+  return { dx: (vx / r) * off, dy: (vy / r) * off, amount }
+}
+
+/**
+ * The strongest fringe anywhere on an outline (screen points: a box's bent
+ * sides, sampled closely). The band hugs the glass's edge, so the part of a
+ * box nearest the edge, the part that reaches into the band, is on its
+ * outline: the whole box is tested, not just its corners.
+ */
+export function outlineFringe(band, points) {
+  let most = NONE
+  for (const [x, y] of points) {
+    const here = edgeFringe(band, x, y)
+    if (here.amount > most.amount) most = here
+  }
+  return most
+}
+
 /**
  * How much of the flat page each side of the glass hides (px): with the
  * middle magnified, a band along every side falls outside the glass, widest
@@ -102,43 +282,6 @@ export function glassInsets(width, height) {
     left: warpPoint(g, rim.x, g.cy)[0],
     right: width - warpPoint(g, width - rim.x, g.cy)[0],
   }
-}
-
-/** The fringe's strength on a `width` × `height` screen (ntch: ×1.5 in portrait). */
-export function chromaFor(width, height) {
-  return CHROMA * (height > width ? PORTRAIT_CHROMA : 1)
-}
-
-/**
- * ntch's fringe at a page point (viewport px): how far (px, along the line
- * from the middle, outward) the red is taken from; blue the same inward.
- * fromCentre · chroma · (d² + d⁴), d² the point's share of the half-diagonal².
- */
-export function fringeSpread(g, x, y, chroma = chromaFor(g.width, g.height)) {
-  const dx = x - g.cx
-  const dy = y - g.cy
-  const d2 = (dx * dx + dy * dy) / g.diag2
-  const k = chroma * (d2 + d2 * d2)
-  return [dx * k, dy * k]
-}
-
-/**
- * Where a screen point's blue shows (screen px), exactly as the GL pictures
- * draw it (pictures.js, FRINGE): ntch takes each pixel's red from half the
- * spread further out and its blue from half the spread further in, so the
- * blue image sits half the spread outward and the red half the spread
- * inward. The spread is ntch's, worked out at the page point the screen point
- * shows, then carried back onto the screen by the barrel's factor there. The
- * red's offset is the opposite. Everything else that fringes (warp.js) takes
- * it from here, so the DOM and the pictures match.
- */
-export function screenFringe(g, x, y, chroma = chromaFor(g.width, g.height)) {
-  const nx = ((x - g.cx) / g.hw) * g.ax
-  const ny = ((y - g.cy) / g.hh) * g.ay
-  const [A, B] = factor(1)
-  const f = A + B * (nx * nx + ny * ny)
-  const [sx, sy] = fringeSpread(g, g.cx + (x - g.cx) * f, g.cy + (y - g.cy) * f, chroma)
-  return [(0.5 * sx) / f, (0.5 * sy) / f]
 }
 
 /** The barrel for a shader: aspect, K and FIT (see pictures.js). */

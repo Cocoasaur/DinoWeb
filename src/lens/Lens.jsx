@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { createWarp, lensGeometry, bend, glassInsets, rimThickness, VIGNETTE, CURVATURE } from './warp'
+import { createWarp, lensGeometry, bend, glassInsets, VIGNETTE, CURVATURE } from './warp'
+import { rimOutline, RIM_BULGE } from './glass'
 import { canRecover, frameWindows, goFull, goLite, liteDrops, useQuality } from './quality'
 import { gsap } from '../motion/gsap'
 import { createBoardCamera } from '../board/camera'
@@ -47,44 +48,13 @@ const SCAN_WIDTH_DEVICE = 1
 const SCAN_ALPHA = 0.11
 const SCAN_POINTS = 14 // per line: enough for a smooth bow
 
-// The rim's outline is the screen's rounded rectangle seen through the same
-// barrel at this share of the lens's strength: the corners draw in further
-// than the middle of each side, so the sides bow out like a curved CRT.
-const RIM_BULGE = 0.4
-
 /**
  * The glass window inside the rim, as an SVG path for a `width` × `height`
- * screen. Scaled back so the middle of each side sits at the rim's thickness
- * from the edge: thicker at the top and bottom than at the sides.
+ * screen (glass.js: rimOutline, the bowed CRT outline the colour fringe's
+ * band is measured from too).
  */
 function rimPath(width, height) {
-  const phone = width < 768
-  const { x: rimX, y: rimY } = rimThickness(width)
-  const radius = phone ? 22 : width * 0.03
-  const g = lensGeometry({ left: 0, top: 0, width, height })
-  const corners = [
-    [width - radius, radius, -90],
-    [width - radius, height - radius, 0],
-    [radius, height - radius, 90],
-    [radius, radius, 180],
-  ]
-  const points = []
-  corners.forEach(([x, y, start], index) => {
-    for (let step = 0; step <= 10; step++) {
-      const angle = ((start + step * 9) * Math.PI) / 180
-      points.push([x + Math.cos(angle) * radius, y + Math.sin(angle) * radius])
-    }
-    // The straight run to the next corner gets points too, so it bends.
-    const [nx, ny] = corners[(index + 1) % 4]
-    const angle = ((start + 90) * Math.PI) / 180
-    const [ex, ey] = [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius]
-    const [tx, ty] = [nx + Math.cos(angle) * radius, ny + Math.sin(angle) * radius]
-    for (let run = 1; run < 24; run++) points.push([ex + ((tx - ex) * run) / 24, ey + ((ty - ey) * run) / 24])
-  })
-  const bent = points.map(([x, y]) => bend(g, x, y, RIM_BULGE))
-  const kx = (g.hw - rimX) / Math.max(...bent.map(([x]) => Math.abs(x - g.cx)))
-  const ky = (g.hh - rimY) / Math.max(...bent.map(([, y]) => Math.abs(y - g.cy)))
-  return `M${bent.map(([x, y]) => `${(g.cx + (x - g.cx) * kx).toFixed(1)},${(g.cy + (y - g.cy) * ky).toFixed(1)}`).join('L')}Z`
+  return `M${rimOutline(width, height).map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z`
 }
 
 // The rim is painted on a canvas with the 2D canvas API, once per screen
@@ -214,11 +184,13 @@ function paintRim(canvas, width, height, d) {
       rim.globalCompositeOperation = 'lighter'
       rim.drawImage(layer, 0, 0, width, height)
     }
-    // The colour split along the edge: red out into the black, blue in over the page.
+    // The colour split along the edge, the same way round as the colour
+    // fringe on everything inside (glass.js): blue out into the black, red
+    // in over the page.
     const [halo, context] = sheet(soft)
     blurred(context, most * soft)
     context.lineWidth = stroke
-    for (const [k, colour] of [[1.004, 'rgba(255,40,70,0.32)'], [0.994, 'rgba(0,150,255,0.5)']]) {
+    for (const [k, colour] of [[1.004, 'rgba(0,150,255,0.5)'], [0.994, 'rgba(255,40,70,0.32)']]) {
       context.save()
       context.translate(width / 2, height / 2)
       context.scale(k, k)

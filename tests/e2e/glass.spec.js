@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { lensGeometry, warpPoint, bend, glassInsets, fringeSpread, screenFringe, chromaFor, K, FIT, CHROMA, PORTRAIT_CHROMA } from '../../src/lens/glass.js'
-import { aspectOf } from '../../src/lens/gl.js'
+import { lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
 
 // ntch.design's CRT shader, transcribed: a screen uv shows the page at warped.
 function ntch(uv, width, height) {
@@ -52,76 +51,74 @@ test('round, magnified in the middle, the corners on the corners', () => {
   expect(inset.left).toBeCloseTo(inset.right, 6)
 })
 
-test('the colour fringe is ntch\'s: none in the middle, growing to the rim, spread along the line from the middle', () => {
-  expect(CHROMA).toBeCloseTo(1.15 * 0.05, 9)
-  const width = 2000
-  const height = 1040
-  const g = lensGeometry({ left: 0, top: 0, width, height })
-  // ntch's spread, transcribed: fromCenter · uChroma · (d2 + d2²), d2 against the half-layout².
-  const ntch = (x, y) => {
-    const fx = x - width / 2
-    const fy = y - height / 2
-    const d2 = (fx * fx + fy * fy) / ((width / 2) ** 2 + (height / 2) ** 2)
-    const k = CHROMA * (d2 + d2 * d2)
-    return [fx * k, fy * k]
-  }
-  for (const [x, y] of [[1000, 520], [1200, 600], [100, 900], [1990, 10], [0, 520]]) {
-    const [sx, sy] = fringeSpread(g, x, y)
-    const [nx, ny] = ntch(x, y)
-    expect(sx).toBeCloseTo(nx, 9)
-    expect(sy).toBeCloseTo(ny, 9)
-  }
-  // Nothing in the middle: under the single-sample threshold well out from it.
-  expect(Math.hypot(...fringeSpread(g, 1000, 520))).toBe(0)
-  expect(Math.hypot(...fringeSpread(g, 1150, 600))).toBeLessThan(0.5)
-  // Growing steadily towards the rim, along the line from the middle (outward).
-  let last = 0
-  for (let x = 1000; x <= 2000; x += 100) {
-    const [sx, sy] = fringeSpread(g, x, 520)
-    const reach = Math.hypot(sx, sy)
-    expect(reach).toBeGreaterThanOrEqual(last)
-    if (x > 1000) expect(sx).toBeGreaterThan(0)
-    expect(sy).toBeCloseTo(0, 9)
-    last = reach
-  }
-  const [cx, cy] = fringeSpread(g, 0, 0)
-  expect(cx).toBeLessThan(0)
-  expect(cy).toBeLessThan(0)
-  // A portrait screen fringes 1.5× as much.
-  expect(chromaFor(844, 390)).toBeCloseTo(CHROMA, 9)
-  expect(chromaFor(390, 844)).toBeCloseTo(CHROMA * PORTRAIT_CHROMA, 9)
-})
-
-test('the DOM\'s fringe (warp.js) and the GL pictures\' fringe (pictures.js) agree at every screen point', () => {
-  // pictures.js's FRINGE shader, transcribed: the blue sample is taken half
-  // the spread inward, so the blue image sits half the spread outward.
-  const shader = (sx, sy, width, height) => {
-    const [ax, ay] = aspectOf(width, height)
-    const hx = width / 2
-    const hy = height / 2
-    const nx = ((sx - hx) / hx) * ax
-    const ny = ((sy - hy) / hy) * ay
-    const f = (1 + K * (nx * nx + ny * ny)) * FIT
-    const fx = (sx - hx) * f
-    const fy = (sy - hy) * f
-    const d2 = (fx * fx + fy * fy) / (hx * hx + hy * hy)
-    const chroma = chromaFor(width, height)
-    return [(0.5 * fx * chroma * (d2 + d2 * d2)) / f, (0.5 * fy * chroma * (d2 + d2 * d2)) / f]
-  }
-  for (const [width, height] of [[2000, 1040], [1440, 900], [390, 844]]) {
-    const g = lensGeometry({ left: 0, top: 0, width, height })
-    for (const [u, v] of [[0.5, 0.5], [0.05, 0.08], [0.9, 0.5], [0.5, 0.97], [0.3, 0.7], [0.99, 0.01]]) {
-      const [dx, dy] = screenFringe(g, u * width, v * height)
-      const [ex, ey] = shader(u * width, v * height, width, height)
-      expect(dx).toBeCloseTo(ex, 9)
-      expect(dy).toBeCloseTo(ey, 9)
+test('the colour fringe is an edge band: none in the middle, strongest at the visible edge, fading to nothing inward, pointing outward', () => {
+  for (const [width, height] of [[2000, 1040], [1440, 900], [938, 733], [390, 844]]) {
+    const band = edgeBand({ left: 0, top: 0, width, height })
+    const depth = EDGE_FRINGE_DEPTH * Math.min(width, height)
+    expect(band.depth).toBeCloseTo(depth, 9)
+    // Nothing in the middle, nor anywhere deeper in than the band.
+    expect(edgeFringe(band, width / 2, height / 2).amount).toBe(0)
+    for (const [x, y] of rimOutline(width, height)) {
+      const vx = x - width / 2
+      const vy = y - height / 2
+      const r = Math.hypot(vx, vy)
+      // On the visible edge (the rim's outline): all of it, outward.
+      const at = edgeFringe(band, x, y)
+      expect(at.amount).toBeCloseTo(1, 3)
+      expect(Math.hypot(at.dx, at.dy)).toBeCloseTo(EDGE_FRINGE_MAX_PX, 2)
+      expect(at.dx * vx + at.dy * vy).toBeGreaterThan(0)
+      // Just past the band's inner side, as good as none (the edge table is
+      // read between its angles), and further in exactly none.
+      const inside = k => edgeFringe(band, width / 2 + vx * (1 - (depth * k) / r), height / 2 + vy * (1 - (depth * k) / r)).amount
+      expect(inside(1.01)).toBeLessThan(1e-3)
+      for (const k of [1.25, 1.5, 3]) expect(inside(k)).toBe(0)
+      // Falling steadily from the edge inward.
+      let last = Infinity
+      for (let d = 0; d <= depth; d += depth / 8) {
+        const here = edgeFringe(band, width / 2 + vx * (1 - d / r), height / 2 + vy * (1 - d / r)).amount
+        expect(here).toBeLessThanOrEqual(last + 1e-9)
+        last = here
+      }
     }
   }
-  // Blue outward, red (the opposite) inward; nothing in the middle.
-  const g = lensGeometry({ left: 0, top: 0, width: 2000, height: 1040 })
-  expect(screenFringe(g, 1000, 520)).toEqual([0, 0])
-  const [bx, by] = screenFringe(g, 40, 40)
-  expect(bx).toBeLessThan(0)
-  expect(by).toBeLessThan(0)
-  expect(screenFringe(g, 1960, 520)[0]).toBeGreaterThan(0)
+  // The scrolling page's band: weaker, and its own depth.
+  const page = edgeBand({ left: 0, top: 0, width: 390, height: 844 }, { scale: MOBILE_EDGE_FRINGE_SCALE, depth: MOBILE_EDGE_FRINGE_DEPTH })
+  expect(page.max).toBeCloseTo(EDGE_FRINGE_MAX_PX * MOBILE_EDGE_FRINGE_SCALE, 9)
+  expect(page.depth).toBeCloseTo(MOBILE_EDGE_FRINGE_DEPTH * 390, 9)
+  // A box is tested along its whole outline: the strongest point of it.
+  const band = edgeBand({ left: 0, top: 0, width: 2000, height: 1040 })
+  const outline = []
+  for (let i = 0; i <= 10; i++) outline.push([1500 + i * 48, 40], [1980, 40 + i * 30])
+  const most = outlineFringe(band, outline)
+  expect(most.amount).toBeCloseTo(Math.max(...outline.map(([x, y]) => edgeFringe(band, x, y).amount)), 12)
+  expect(outlineFringe(band, [[900, 500], [1100, 500], [1100, 540], [900, 540]]).amount).toBe(0)
+})
+
+test('the DOM\'s fringe (glass.js) and the GL pictures\' fringe (pictures.js FRINGE_BAND) agree at every screen point', () => {
+  // pictures.js's fringeAt, transcribed: the edge table as the texture holds
+  // it (two bytes per entry), read by angle and interpolated.
+  const shader = (band, px, py) => {
+    const bytes = band.table.map(r => Math.round((r / band.most) * 65535))
+    const edgeAt = i => (bytes[i] / 65535) * band.most
+    const vx = px - band.cx
+    const vy = py - band.cy
+    const r = Math.hypot(vx, vy)
+    if (r < 0.001) return [0, 0]
+    const u = (Math.atan2(Math.abs(vy), Math.max(Math.abs(vx), 1e-6)) / (Math.PI / 2)) * EDGE_STEPS
+    const i = Math.min(Math.floor(u), EDGE_STEPS - 1)
+    const edge = edgeAt(i) + (edgeAt(i + 1) - edgeAt(i)) * (u - i)
+    const t = 1 - (edge - r) / band.depth
+    if (t <= 0) return [0, 0]
+    const k = band.max * Math.min(t, 1) ** band.power
+    return [(vx / r) * k, (vy / r) * k]
+  }
+  for (const [width, height] of [[2000, 1040], [1440, 900], [390, 844]]) {
+    const band = edgeBand({ left: 0, top: 0, width, height })
+    for (const [u, v] of [[0.5, 0.5], [0.02, 0.5], [0.05, 0.08], [0.98, 0.5], [0.5, 0.985], [0.3, 0.7], [0.97, 0.03]]) {
+      const ours = edgeFringe(band, u * width, v * height)
+      const [ex, ey] = shader(band, u * width, v * height)
+      expect(ours.dx).toBeCloseTo(ex, 2)
+      expect(ours.dy).toBeCloseTo(ey, 2)
+    }
+  }
 })

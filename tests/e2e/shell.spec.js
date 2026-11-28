@@ -45,13 +45,13 @@ test('the page loads with its sections, navigation and no errors', async ({ page
     await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(viewport.width > 767 ? 7 : 6)
     // Nothing is printed in front of the glass, and no element gets added
     // (neon) outlines: the only shadows are the colour fringe's red and blue
-    // pair, pushed opposite ways (warp.js UI_FRINGE), never a glow around it.
+    // pair, pushed opposite ways (glass.js edgeFringe), never a glow around it.
     await expect(page.locator('.hud')).toHaveCount(0)
     const outlines = await page.locator('[data-lens], .lens-unit').evaluateAll(blocks => blocks.flatMap(block => {
       const shadows = [...block.style.filter.matchAll(/drop-shadow\(rgba\((\d+), (\d+), (\d+), [\d.]+\) (-?[\d.e-]+)px (-?[\d.e-]+)px/g)]
       if (!shadows.length) return []
       const [red, blue] = shadows
-      const pair = shadows.length === 2 && red[1] === '255' && blue[3] === '255' && Number(red[4]) === -Number(blue[4]) && Number(red[5]) === -Number(blue[5]) && (Number(red[4]) !== 0 || Number(red[5]) !== 0)
+      const pair = shadows.length === 2 && red[1] === '255' && Number(blue[3]) === 255 && Number(red[4]) === -Number(blue[4]) && Number(red[5]) === -Number(blue[5]) && (Number(red[4]) !== 0 || Number(red[5]) !== 0)
       return pair ? [] : [block.style.filter]
     }))
     expect(outlines).toEqual([])
@@ -173,8 +173,8 @@ test('the lens bends blocks as ntch\'s glass does: the middle magnified, the rim
     // (1.175 at the very middle; the nearest small block sits a little off it.)
     return { middle: middle.y > 1.08 && middle.y <= 1.18 && middle.y > far.y + 0.05, far: far.shear > 0.005 }
   })).toEqual({ middle: true, far: true })
-  // No colour split, neither over the page nor on any block: near the rim
-  // blocks only soften (a blur).
+  // No colour split over the page (the fringe is per block, in a thin band at
+  // the edge, never a filter on the whole view); near the rim blocks soften.
   await expect(page.locator('.lens__view')).toHaveCSS('filter', 'none')
   await expect.poll(() => page.locator('[data-lens]').evaluateAll(blocks => blocks.some(block => /^blur\(/.test(block.style.filter)))).toBe(true)
   expect(await page.locator('[data-lens], .lens-unit').evaluateAll(els => els.filter(el => /url\(/.test(el.style.filter)).length)).toBe(0)
@@ -1227,63 +1227,85 @@ test('home: the local time\'s caret is a bent piece of its own, right after the 
   expect(place.dy).toBeLessThan(place.h * 0.6)
 })
 
-test('at rest the blocks near the rim fringe like the pictures (none in the middle, none where data-lens-sharp is set, none on lite)', async ({ page }) => {
-  test.setTimeout(60000)
-  await page.setViewportSize({ width: 2000, height: 1040 })
-  // (Full unless the test sets lite itself, below.)
-  await page.addInitScript(() => { try { if (!sessionStorage.getItem('lens-quality')) sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
-  await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
-  await page.mouse.move(1000, 520)
-  await page.keyboard.press('2')
-  await page.waitForTimeout(4500)
-  const fringes = () => page.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit')].flatMap(el => {
-    if (!el.style.filter.includes('drop-shadow')) return []
-    const r = el.getBoundingClientRect()
-    return [{ x: r.left + r.width / 2, y: r.top + r.height / 2, filter: el.style.filter, sharp: Boolean(el.closest('[data-lens-sharp]')) }]
-  }))
-  const shown = await fringes()
-  expect(shown.length).toBeGreaterThan(0)
-  // Nothing in the middle of the glass fringes.
-  for (const f of shown) expect(Math.hypot(f.x - 1000, f.y - 520)).toBeGreaterThan(150)
-  // Red inward, blue outward, as the pictures: a block left of the middle has its blue shadow further left.
-  const left = shown.find(f => f.x < 700)
-  if (left) {
-    const [, rx] = /drop-shadow\(rgba\(255, 0, 0, [\d.]+\) (-?[\d.e-]+)px/.exec(left.filter)
-    const [, bx] = /drop-shadow\(rgba\(0, 90, 255, [\d.]+\) (-?[\d.e-]+)px/.exec(left.filter)
-    expect(Number(bx)).toBeLessThan(Number(rx))
-  }
-  // data-lens-sharp opts a block out.
-  await page.evaluate(() => {
-    for (const el of document.querySelectorAll('[data-lens]')) if (el.style.filter.includes('drop-shadow')) el.setAttribute('data-lens-sharp', '')
-    document.dispatchEvent(new Event('lens:measure'))
-  })
-  await page.mouse.move(1000, 520)
-  await page.mouse.down()
-  await page.mouse.move(1040, 540, { steps: 6 })
-  await page.mouse.up()
-  await page.waitForTimeout(4000)
-  expect((await fringes()).filter(f => f.sharp)).toEqual([])
-  // Lite: no fringe at all. (A fresh tab, lite from its first load.)
-  const lite = await page.context().newPage()
-  await lite.setViewportSize({ width: 2000, height: 1040 })
-  await lite.addInitScript(() => { try { if (!sessionStorage.getItem('lens-quality')) sessionStorage.setItem('lens-quality', 'lite') } catch { /* private mode */ } })
-  await lite.goto('./')
-  await expect(lite.locator('#boot')).toHaveCount(0, { timeout: 8000 })
-  await expect(lite.locator('html')).toHaveAttribute('data-quality', 'lite')
-  await lite.mouse.move(1000, 520)
-  await lite.keyboard.press('2')
-  await lite.waitForTimeout(4500)
-  expect(await lite.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit')].filter(el => el.style.filter.includes('drop-shadow')).length)).toBe(0)
-  await lite.close()
-})
+// Each fringed block or piece near the glass: where it is, its fringe (the
+// text-shadow pair in --lens-fringe, or the drop-shadow pair in its filter)
+// and the blue's x offset (outward).
+const fringed = page => page.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit')].flatMap(el => {
+  const text = el.style.getPropertyValue('--lens-fringe')
+  const drop = /drop-shadow/.test(el.style.filter) ? el.style.filter : ''
+  if (!text && !drop) return []
+  const r = el.getBoundingClientRect()
+  // (Each shadow's x offset: its first length once its colour is set aside.)
+  const shadows = text ? text.split(/,(?![^(]*\))/) : drop.match(/drop-shadow\((?:[^()]|\([^)]*\))*\)/g)
+  const [redX, blueX] = shadows.map(one => Number(/(-?[\d.e-]+)px/.exec(one.replace(/rgba?\([^)]*\)/, ''))[1]))
+  return [{ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, text, drop, redX, blueX, sharp: Boolean(el.closest('[data-lens-sharp]')) }]
+}))
 
-test('the colour fringe is only drawn at rest, never as SVG filters, and the glass keeps its full quality, however long it is explored', async ({ page }) => {
+// The visible glass's middle region: well inside the edge band.
+const centred = (f, W, H) => Math.abs(f.x - W / 2) + f.w / 2 < W * 0.3 && Math.abs(f.y - H / 2) + f.h / 2 < H * 0.3
+
+for (const tier of ['full', 'lite']) {
+  test(`${tier === 'lite' ? 'lite: ' : ''}the colour fringe is a thin edge band, live: edge blocks take it at rest and mid-drag, the middle never, red inward and blue outward (${tier})`, async ({ page }) => {
+    test.setTimeout(60000)
+    const W = 2000
+    const H = 1040
+    await page.setViewportSize({ width: W, height: H })
+    await page.addInitScript(t => { try { sessionStorage.setItem('lens-quality', t) } catch { /* private mode */ } }, tier)
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
+    await expect(page.locator('html')).toHaveAttribute('data-quality', tier)
+    await page.mouse.move(1000, 520)
+    await page.keyboard.press('2')
+    await page.waitForTimeout(3500)
+    // Pushed so that neighbouring sections' content sits along the edges.
+    await page.mouse.down()
+    await page.mouse.move(1400, 700, { steps: 12 })
+    // Mid-drag: still moving while it is read.
+    const moving = (async () => { for (let i = 0; i < 12; i++) await page.mouse.move(1400 + i * 4, 700 + i * 2) })()
+    const during = await fringed(page)
+    await moving
+    await page.mouse.up()
+    await page.mouse.move(1000, 520)
+    await page.waitForTimeout(3000)
+    const rest = await fringed(page)
+    for (const shown of [during, rest]) {
+      expect(shown.length).toBeGreaterThan(0)
+      // The middle of the glass never fringes; every fringed block reaches
+      // into the band along the edge.
+      expect(shown.filter(f => centred(f, W, H))).toEqual([])
+      // Red inward, blue outward: left of the middle the blue is further left.
+      for (const f of shown.filter(f => f.x + f.w / 2 < W * 0.2)) expect(f.blueX).toBeLessThan(f.redX)
+      for (const f of shown.filter(f => f.x - f.w / 2 > W * 0.8)) expect(f.blueX).toBeGreaterThan(f.redX)
+    }
+    // Small: never more than the edge's offset (the lite tier less).
+    const most = Math.max(...rest.map(f => Math.abs(f.redX)))
+    expect(most).toBeLessThanOrEqual(tier === 'lite' ? 1.6 : 2.9)
+    // A composed list never holds a bare "none" (it would void the shadow).
+    expect(await page.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit, .display')].filter(el => /none/.test(getComputedStyle(el).textShadow) && getComputedStyle(el).textShadow !== 'none').length)).toBe(0)
+    // data-lens-sharp opts a block out.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('[data-lens]')) if (el.style.getPropertyValue('--lens-fringe') || /drop-shadow/.test(el.style.filter)) el.setAttribute('data-lens-sharp', '')
+      document.dispatchEvent(new Event('lens:measure'))
+    })
+    await page.mouse.down()
+    await page.mouse.move(1010, 525, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForTimeout(2000)
+    expect((await fringed(page)).filter(f => f.sharp && !f.text)).toEqual([])
+  })
+}
+
+test('the colour fringe never uses SVG filters, and the glass keeps its full quality, however long it is explored', async ({ page }) => {
   // (Ten flights and drags: more than the default 30s.)
   test.setTimeout(120000)
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
+  // While moving at most the fringe's drop-shadow pair (the rim's blur waits
+  // for rest); at rest the blur and the pair.
+  const pair = 'drop-shadow\\(rgba\\(\\d+, \\d+, \\d+, [\\d.]+\\) -?[\\d.e-]+px -?[\\d.e-]+px [\\d.e-]+px\\) drop-shadow\\(rgba\\(\\d+, \\d+, \\d+, [\\d.]+\\) -?[\\d.e-]+px -?[\\d.e-]+px [\\d.e-]+px\\)'
+  const moving = new RegExp(`^(${pair})?$`)
+  const still = new RegExp(`^(blur\\([\\d.]+px\\) ?)?(${pair})?$`)
   for (let round = 0; round < 2; round++) {
     for (const key of ['2', '3', '4', '5', '6']) {
       await page.mouse.move(800, 450)
@@ -1291,18 +1313,15 @@ test('the colour fringe is only drawn at rest, never as SVG filters, and the gla
       await page.waitForTimeout(1500)
       await page.mouse.down()
       for (let i = 0; i < 25; i++) { await page.mouse.move(800 + 200 * Math.sin(i / 5), 450 + 100 * Math.cos(i / 7)); await page.waitForTimeout(16) }
-      // While the glass moves nothing carries a filter: no blur, no fringe.
-      if (round === 1) expect(await page.evaluate(() => [...document.querySelectorAll('.lens [style*="filter"]')].map(el => el.style.filter).filter(Boolean))).toEqual([])
+      if (round === 1) expect((await page.evaluate(() => [...document.querySelectorAll('.lens [style*="filter"]')].map(el => el.style.filter).filter(Boolean))).filter(f => !moving.test(f))).toEqual([])
       await page.mouse.up()
       await page.waitForTimeout(600)
     }
   }
   await page.waitForTimeout(1500)
-  // No SVG filters; at rest at most the rim's blur and the fringe's two drop-shadows.
   expect(await page.locator('.lens filter').count()).toBe(0)
   const filters = await page.evaluate(() => [...document.querySelectorAll('.lens [style*="filter"]')].map(el => el.style.filter).filter(Boolean))
-  const allowed = /^(blur\([\d.]+px\) ?)?(drop-shadow\(rgba\(255, 0, 0, [\d.]+\) -?[\d.e-]+px -?[\d.e-]+px [\d.e-]+px\) drop-shadow\(rgba\(0, 90, 255, [\d.]+\) -?[\d.e-]+px -?[\d.e-]+px [\d.e-]+px\))?$/
-  expect(filters.filter(f => !allowed.test(f))).toEqual([])
+  expect(filters.filter(f => !still.test(f))).toEqual([])
   await expect(page.locator('.lens')).toHaveAttribute('data-surface', '')
 })
 

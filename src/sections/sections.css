@@ -161,6 +161,7 @@ em { font-style: normal; color: var(--accent); }
   pointer-events: none;
 }
 /* (Never wider than the glass shows, past its 2vw nudge: the word squeezes to fit.) */
+.hero__word-in { display: contents; }
 .hero__word { display: block; width: min(6.4em, calc(100vw - var(--glass-left, 0px) - var(--glass-right, 0px) - 6vw)); height: 0.8em; translate: 2vw 4svh; color: color-mix(in srgb, var(--ink) 8%, transparent); }
 
 /* ---------- Works: the channel guide (no boxes) ---------- */

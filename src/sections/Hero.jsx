@@ -170,6 +170,11 @@ function HeroWord() {
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
       context.fillText('DINOWEB', box.width / 2, box.height * 0.94, box.width)
+      // (The glass draws it as one of its pictures, so it curves and takes
+      // the colour fringe at the edge: pictures.js sends it again only when
+      // this version moves on.)
+      el.lensVersion = (el.lensVersion || 0) + 1
+      document.dispatchEvent(new Event('lens:measure'))
     }
     draw()
     document.fonts?.ready.then(draw)
@@ -177,5 +182,11 @@ function HeroWord() {
     sizes.observe(el)
     return () => sizes.disconnect()
   }, [])
-  return <canvas ref={canvas} className="hero__word" aria-hidden="true" data-r="fade" data-delay="0.2" />
+  // (The fade is on a box-less wrapper: on the glass the canvas itself stays
+  // unseen, data-bent, while the GL picture fades in once it is shown.)
+  return (
+    <span className="hero__word-in" data-r="fade" data-delay="0.2">
+      <canvas ref={canvas} className="hero__word" aria-hidden="true" data-bent="" data-bent-translate="" />
+    </span>
+  )
 }

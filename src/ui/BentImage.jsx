@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { K, FIT } from '../lens/warp'
-import { aspectOf } from '../lens/pictures'
+import { K, FIT, bandFor } from '../lens/warp'
+import { aspectOf, edgeBytes, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS } from '../lens/pictures'
+import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE } from '../lens/glass'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { canvasScale } from '../lens/quality'
+import { canvasScale, isLite } from '../lens/quality'
 
 // How far past its own box the canvas reaches on each side (a share of the
 // box): the glass magnifies its middle and bows its edges, carrying a picture
@@ -49,6 +50,11 @@ void main() {
 // For each pixel on the screen, where the CRT's glass shows it from: the
 // lens's barrel (src/lens/warp.js, ntch's), c = s · (1 + a·((1 + K·r²)·FIT − 1)), measured
 // on the whole screen. Then that point's place in the picture's flat box.
+// In the thin band along the glass's edge, the colour fringe (the same band
+// as everything else, pictures.js: FRINGE_BAND): red taken from a little
+// further out, blue from a little further in, each smeared over a few
+// samples; green stays put. (Straight alpha: each colour carries its own
+// coverage, and the brightest coverage is the pixel's.)
 const FRAGMENT = `
 precision highp float;
 varying vec2 vScreen;
@@ -57,16 +63,49 @@ uniform vec4 uBox;    // the picture's flat box: left, top, width, height (px)
 uniform vec2 uK;      // K, FIT
 uniform vec2 uAspect; // the screen's proportions, scaled to a diagonal of √2
 uniform float uAmount;
+uniform float uTaps;  // the fringe's samples each side (0: no fringe)
 uniform sampler2D uImage;
-void main() {
+${FRINGE_BAND}
+const float FRINGE_TAPS = ${FRINGE_TAPS.toFixed(1)};
+const float FRINGE_MIN_PX = ${EDGE_FRINGE_MIN_PX.toFixed(4)};
+
+vec4 look(vec2 s) {
   vec2 half_ = uView * 0.5;
-  vec2 n = (vScreen - half_) / half_ * uAspect;
+  vec2 n = (s - half_) / half_ * uAspect;
   float r2 = dot(n, n);
   float f = 1.0 + uAmount * ((1.0 + uK.x * r2) * uK.y - 1.0);
-  vec2 c = half_ + (vScreen - half_) * f;
+  vec2 c = half_ + (s - half_) * f;
   vec2 uv = (c - uBox.xy) / uBox.zw;
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
-  gl_FragColor = texture2D(uImage, uv);
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+  return texture2D(uImage, uv);
+}
+
+void main() {
+  vec4 here = look(vScreen);
+  vec2 o = uTaps > 0.0 ? fringeAt(vScreen) : vec2(0.0);
+  float reach = length(o);
+  if (reach < FRINGE_MIN_PX) { gl_FragColor = here; return; }
+  float taps = clamp(ceil(reach), 1.0, uTaps);
+  vec2 red = vec2(0.0);  // colour × coverage, coverage
+  vec2 blue = vec2(0.0);
+  float wr = 0.0;
+  float wb = 0.0;
+  for (int k = 0; k <= int(4.0 * FRINGE_TAPS); k++) {
+    float t = (float(k) - 2.0 * FRINGE_TAPS) / taps;
+    if (abs(t) > 2.0) continue;
+    vec4 c = look(vScreen + o * t);
+    float r = max(0.0, 1.0 - abs(t - 1.0)); // red: from further out
+    float b = max(0.0, 1.0 - abs(t + 1.0)); // blue: from further in
+    red += vec2(c.r * c.a, c.a) * r;
+    blue += vec2(c.b * c.a, c.a) * b;
+    wr += r;
+    wb += b;
+  }
+  red /= max(wr, 1e-4);
+  blue /= max(wb, 1e-4);
+  float a = max(here.a, max(red.y, blue.y));
+  if (a <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  gl_FragColor = vec4(vec3(red.x, here.g * here.a, blue.x) / a, a);
 }`
 
 function program(gl) {
@@ -107,6 +146,11 @@ function sharedRenderer() {
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0)
   const u = name => gl.getUniformLocation(p, name)
   gl.uniform2f(u('uK'), K, FIT)
+  gl.uniform1i(u('uImage'), 0)
+  gl.uniform1i(u('uEdge'), 1)
+  // The visible edge's table (pictures.js: edgeBytes), sent when it changes.
+  const edge = gl.createTexture()
+  let edgeFor = null
   const textures = new Map()
   const texture = img => {
     const key = img.currentSrc
@@ -129,7 +173,7 @@ function sharedRenderer() {
     return t
   }
   renderer = {
-    draw({ img, box, canvas, view, amount, width, height }) {
+    draw({ img, box, canvas, view, amount, width, height, band }) {
       // (Resized only when the size changes: resizing reallocates it.)
       if (el.width !== width || el.height !== height) {
         el.width = width
@@ -142,6 +186,22 @@ function sharedRenderer() {
       gl.uniform4f(u('uCanvas'), canvas.left, canvas.top, canvas.width, canvas.height)
       gl.uniform4f(u('uBox'), box.left, box.top, box.width, box.height)
       gl.uniform2f(u('uView'), view[0], view[1])
+      gl.uniform1f(u('uTaps'), band ? (isLite() ? LITE_FRINGE_TAPS : FRINGE_TAPS) : 0)
+      if (band) {
+        if (edgeFor !== band.table) {
+          edgeFor = band.table
+          gl.activeTexture(gl.TEXTURE1)
+          gl.bindTexture(gl.TEXTURE_2D, edge)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.table.length, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, edgeBytes(band))
+          gl.activeTexture(gl.TEXTURE0)
+        }
+        gl.uniform4f(u('uBand'), band.cx, band.cy, band.depth, band.max)
+        gl.uniform2f(u('uBandShape'), band.power, band.most)
+      }
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -197,7 +257,11 @@ export function BentImage({ src, alt, ratio: fallback = 1.6, className = '', sty
       const c = { left: b.left - reach, top: b.top - reachY, width: b.width + reach * 2, height: b.height + reachY * 2 }
       const W = window.innerWidth
       const H = window.innerHeight
-      const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc}`
+      // The colour fringe's band (the lens's, warp.js: bandFor), unless
+      // data-lens-sharp is set on it or around it.
+      const mode = wrapper.closest('[data-mode]')?.dataset.mode ?? 'board'
+      const fringe = wrapper.closest('[data-lens-sharp]') ? { band: null, key: 'sharp' } : bandFor({ left: 0, top: 0, width: W, height: H }, mode, PICTURE_FRINGE_SCALE)
+      const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc},${fringe.key}`
       if (key === last) return
       last = key
       // (Capped at about 12 MP: a page zoomed far in stays light to draw.)
@@ -208,7 +272,7 @@ export function BentImage({ src, alt, ratio: fallback = 1.6, className = '', sty
         el.width = width
         el.height = height
       }
-      const source = renderer.draw({ img, box: b, canvas: c, view: [W, H], amount: Number.isFinite(amount) ? amount : 1, width, height })
+      const source = renderer.draw({ img, box: b, canvas: c, view: [W, H], amount: Number.isFinite(amount) ? amount : 1, width, height, band: fringe.band })
       context.clearRect(0, 0, width, height)
       context.drawImage(source, 0, 0)
       // (Where it was drawn for: lets a check see the bend is current.)

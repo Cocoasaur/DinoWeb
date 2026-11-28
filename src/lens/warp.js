@@ -5,28 +5,27 @@ import { createGL, rgbOf } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, readSessionNumber, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
-import { CURVATURE, K, FIT, FRINGE_MIN_PX, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, screenFringe } from './glass'
+import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
 
 export { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms }
 export const VIGNETTE = 0.6
-// ntch's colour fringe on everything the glass shows, not only the pictures
-// (which draw theirs live, pictures.js): each block near the rim gets a red
-// and a blue drop-shadow, offset exactly as the pictures' red and blue are
-// at that point (glass.js: screenFringe), and the curved hairlines a red and
-// a blue copy, traced point by point. Like the rim's blur it is drawn only at
-// rest: while the glass moves it is off (shadows refiltered every frame are
-// what made the old colour split lag). Not on the lite tier (as the
-// pictures), nor where data-lens-sharp is set. Big display type takes it
-// letter by letter, so each letter is offset for where it sits.
-const UI_FRINGE = true
-// Each colour's strength (0–1): the shadows' and the hairlines' copies'.
-const UI_FRINGE_ALPHA = 0.6
-const UI_FRINGE_RED = '255,0,0'
-const UI_FRINGE_BLUE = '0,90,255'
-// Each shadow is blurred by this share of its offset: ntch spreads each
-// colour over up to 15 samples, which reads as a smear; one sharp copy that
-// far away read as doubled text. (0: sharp copies.)
-const UI_FRINGE_SMEAR = 0.5
+// The colour fringe (glass.js: edgeFringe) on everything the glass shows,
+// live: only blocks reaching into the thin band along the glass's edge get
+// it, recomputed on every frame the board moves and written only when it
+// changes (to a quarter of a device pixel, a 32nd of strength). Text takes
+// it as a two-colour text-shadow (the --lens-fringe property, composed with
+// any shadow of its own: index.css); icons, chips and pictures as a pair of
+// drop-shadows beside the rim's blur. Display type bent piece by piece takes
+// it per piece, so a big word fades across the band. Never where
+// data-lens-sharp is set.
+// A block leaves the band only once its fringe drops under this share of
+// EDGE_FRINGE_MIN_PX (it enters at all of it), so it never flickers on the line.
+const FRINGE_LEAVE = 0.6
+// Points sampled along each side of a block's bent box to find whether any
+// of it reaches the band (the whole box, not only its corners).
+const FRINGE_SIDE_SAMPLES = 4
+// A screen colour under this luminance (0–1) is 'ink' (FRINGE_COLOURS).
+const INK_LUMINANCE = 0.4
 // The bend stays at full strength at every zoom: zoomed out, the whole
 // board curves through the fisheye too (there are well under a hundred
 // blocks, so that stays cheap).
@@ -86,16 +85,97 @@ const SVG = 'http://www.w3.org/2000/svg'
 const SOFTEN = 3
 const SOFTEN_MOVING = 0
 
-// The fringe for a box centred at (x, y) on screen: its two drop-shadows (in
-// its own px, its frame's `scale`), rounded to whole device px, or none
-// under FRINGE_MIN_PX (the middle of the glass).
-function fringeFilter(g, x, y, scale) {
-  const [ox, oy] = screenFringe(g, x, y)
-  if (Math.hypot(ox, oy) < FRINGE_MIN_PX) return ''
+// A box's bent outline (the affine map `m` from mapping(), around its
+// middle), FRINGE_SIDE_SAMPLES points along each side.
+function outlineOf(m, w, h) {
+  const points = []
+  const n = FRINGE_SIDE_SAMPLES
+  for (let i = 0; i < n; i++) {
+    const t = i / n - 0.5
+    for (const [dx, dy] of [[t * w, -h / 2], [w / 2, t * h], [-t * w, h / 2], [-w / 2, -t * h]]) points.push([m.cx + m.xx * dx + m.yx * dy, m.cy + m.xy * dx + m.yy * dy])
+  }
+  return points
+}
+
+// A block's fringe: the mean of the fringe over a 3 × 3 grid across its bent
+// box, so a block only touching the band takes a little, one sitting in it
+// all of it. { dx, dy } (screen px).
+function blockFringe(band, m, w, h) {
+  let dx = 0
+  let dy = 0
+  for (const u of [-0.5, 0, 0.5]) {
+    for (const v of [-0.5, 0, 0.5]) {
+      const f = edgeFringe(band, m.cx + m.xx * u * w + m.yx * v * h, m.cy + m.xy * u * w + m.yy * v * h)
+      dx += f.dx
+      dy += f.dy
+    }
+  }
+  return { dx: dx / 9, dy: dy / 9 }
+}
+
+/**
+ * The fringe as CSS for an offset (dx, dy: the blue's, screen px; red the
+ * opposite) in a frame of `scale`, on a `tone` screen: a shadow list (for
+ * text-shadow or, as `drop`, a filter), or '' when it is under
+ * EDGE_FRINGE_MIN_PX (`min`: the threshold, lower once it is showing).
+ */
+function fringeCss(band, dx, dy, scale, tone, drop, blur = true, min = EDGE_FRINGE_MIN_PX) {
+  const off = Math.hypot(dx, dy)
+  if (!band || off < min) return ''
   const dpr = window.devicePixelRatio || 1
-  const px = v => `${Math.round(v * dpr) / dpr / scale}px`
-  const smear = px(Math.hypot(ox, oy) * UI_FRINGE_SMEAR)
-  return `drop-shadow(${px(-ox)} ${px(-oy)} ${smear} rgba(${UI_FRINGE_RED},${UI_FRINGE_ALPHA})) drop-shadow(${px(ox)} ${px(oy)} ${smear} rgba(${UI_FRINGE_BLUE},${UI_FRINGE_ALPHA}))`
+  // (A quarter of a device pixel, in the frame's own px.)
+  const q = v => `${Math.round(v * dpr * 4) / (dpr * 4) / scale}px`
+  const alpha = Math.round(32 * EDGE_FRINGE_ALPHA * Math.min(1, off / band.max)) / 32
+  if (!alpha) return ''
+  const smear = blur ? q(off * EDGE_FRINGE_SMEAR) : '0px'
+  const { red, blue } = FRINGE_COLOURS[tone] ?? FRINGE_COLOURS.paper
+  const one = (x, y, rgb) => (drop ? `drop-shadow(${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha}))` : `${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha})`)
+  return drop ? `${one(-dx, -dy, red)} ${one(dx, dy, blue)}` : `${one(-dx, -dy, red)}, ${one(dx, dy, blue)}`
+}
+
+// Whether a block draws anything but text (an icon, a picture, a chip with a
+// box of its own): those take the fringe as drop-shadows, text as text-shadow.
+function drawsShapes(el) {
+  if (el.matches('svg, img, canvas, video') || el.querySelector('svg, img, canvas, video')) return true
+  const style = getComputedStyle(el)
+  return style.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderLeftWidth) > 0
+}
+
+// The tone of the screen an element sits on: its section's (or view's)
+// surface colour, light ('paper') or dark ('ink').
+function toneOf(el) {
+  const host = el.closest('[data-cluster-key], [role="dialog"]') ?? el.closest('[data-screen]')
+  if (!host) return 'paper'
+  const [r, g, b] = rgbOf(getComputedStyle(host).getPropertyValue('--surface'))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < INK_LUMINANCE ? 'ink' : 'paper'
+}
+
+/**
+ * The colour fringe's band for the glass now, in `mode` ('board' or 'page',
+ * the Lens's): weaker on the lite tier and on the scrolling page (measured
+ * there from the visible viewport, inside the safe area), null when off.
+ * `rect` is the glass ({ left, top, width, height }); `scale` multiplies the
+ * offset (the pictures: PICTURE_FRINGE_SCALE). { band, key }.
+ */
+export function bandFor(rect, mode, scale = 1) {
+  const page = mode === 'page'
+  const view = page ? window.visualViewport : null
+  const at = view ? { left: view.offsetLeft, top: view.offsetTop, width: view.width, height: view.height } : rect
+  const key = `${mode}:${isLite()}:${scale}:${Math.round(at.left)},${Math.round(at.top)},${Math.round(at.width)}x${Math.round(at.height)}`
+  if (page && !MOBILE_EDGE_FRINGE) return { band: null, key }
+  const strength = scale * (isLite() ? EDGE_FRINGE_LITE : 1) * (page ? MOBILE_EDGE_FRINGE_SCALE : 1)
+  return { band: edgeBand(at, { scale: strength, depth: page ? MOBILE_EDGE_FRINGE_DEPTH : EDGE_FRINGE_DEPTH, safe: page ? safeInsets() : null }), key }
+}
+
+// The screen's safe-area insets (px), read through a probe element.
+function safeInsets() {
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+  document.body.appendChild(probe)
+  const style = getComputedStyle(probe)
+  const insets = { top: parseFloat(style.paddingTop) || 0, right: parseFloat(style.paddingRight) || 0, bottom: parseFloat(style.paddingBottom) || 0, left: parseFloat(style.paddingLeft) || 0 }
+  probe.remove()
+  return insets
 }
 
 // The offset of `el` inside `frame`, through offsetParents, ignoring any
@@ -251,11 +331,14 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   let lastOrigins = ''
   let movedAt = 0
   let settled = true
-  let softWritten = null // the rim's blur and the colour fringe, as the blocks were last given them
+  let softWritten = null // the rim's blur and the fringe's band, as the blocks were last given them
   let areas = [] // the section fields: { el, frame, x, y, w, h, rgb, mark }
   let page = null // the page's own frame
   let nested = new Map() // frames placed from the frame they sit in
-  let rulesFringed = false // whether the hairlines were last drawn with their colour fringe
+  let band = null // the colour fringe's band (glass.js: edgeBand), or null
+  let bandKey = '' // what it was made for
+  let staticAt = '' // where the blocks were when the still fringe was last written (reduced motion)
+  let staticMoved = 0
   let rules = [] // the curved hairlines: { el, frame, x, y, w, edges: [{ y, width, path }] }
   let boxes = [] // the views' curved boxes: { el, frame, amount, path }
   let curves = false
@@ -347,7 +430,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // rim and big on screen. Ones already in use are measured again here.)
       const words = el.dataset.lens === 'words' && enabled
       const units = words && last?.units ? measureUnits(el, frame, last.units) : null
-      items.push({ el, frame, ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), filter: last?.filter ?? '', rim: last?.rim ?? false, written: Boolean(last?.written) })
+      items.push({ el, frame, ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written) })
       // Watch it: when it (or what moves it) changes size, measure again.
       watch(el)
       const cluster = el.closest('[data-cluster-key]')
@@ -411,7 +494,6 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     for (const box of boxes) box.path.remove()
     rules = []
     boxes = []
-    rulesFringed = false
     if (!curves || !ruleGroup) return
     for (const el of root.querySelectorAll('[data-rule]')) {
       const frame = el.parentElement.closest('[data-lens-frame]')
@@ -423,11 +505,12 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       const edges = el.dataset.rule.split(/\s+/).flatMap(side => {
         const width = parseFloat(side === 'bottom' ? style.borderBottomWidth : style.borderTopWidth) || 0
         if (!width || (side !== 'top' && side !== 'bottom')) return []
-        // (Its colour fringe first, under it: UI_FRINGE.)
-        const [red, blue] = [UI_FRINGE_RED, UI_FRINGE_BLUE].map(rgb => {
+        // (Its colour fringe first, under it: only where it crosses the band.)
+        const colours = FRINGE_COLOURS[toneOf(el)]
+        const [red, blue] = [colours.red, colours.blue].map(rgb => {
           const copy = target.appendChild(document.createElementNS(SVG, 'path'))
           copy.setAttribute('fill', 'none')
-          copy.setAttribute('stroke', `rgba(${rgb},${UI_FRINGE_ALPHA})`)
+          copy.setAttribute('stroke', `rgba(${rgb},${EDGE_FRINGE_ALPHA})`)
           copy.setAttribute('class', 'lens__fringe')
           return copy
         })
@@ -476,25 +559,30 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     edge.blue.setAttribute('d', blue)
   }
 
-  // A hairline's colour fringe (UI_FRINGE): its traced points, each moved by
-  // the fringe there (red the opposite way to blue), or '' where all of it
-  // is under FRINGE_MIN_PX.
-  function fringed(g, x0, y, x1, amount) {
+  // A hairline's colour fringe: its traced points, each moved by the fringe
+  // there (red inward, blue outward), kept only where it reaches the band
+  // (each stretch inside it its own run), or '' where none of it does.
+  function fringed(x0, y, x1, amount, g) {
     const steps = Math.max(2, Math.ceil(Math.abs(x1 - x0) / RULE_STEP))
-    const red = []
-    const blue = []
-    let any = false
+    let red = ''
+    let blue = ''
+    let open = false
     for (let i = 0; i <= steps; i++) {
       const [x, yy] = bend(g, x0 + ((x1 - x0) * i) / steps, y, amount)
-      const [dx, dy] = screenFringe(g, x, yy)
-      if (Math.hypot(dx, dy) >= FRINGE_MIN_PX) any = true
-      red.push(`${(x - dx).toFixed(1)} ${(yy - dy).toFixed(1)}`)
-      blue.push(`${(x + dx).toFixed(1)} ${(yy + dy).toFixed(1)}`)
+      const { dx, dy } = edgeFringe(band, x, yy)
+      if (Math.hypot(dx, dy) < EDGE_FRINGE_MIN_PX) {
+        open = false
+        continue
+      }
+      const join = open ? 'L' : 'M'
+      open = true
+      red += `${join}${(x - dx).toFixed(1)} ${(yy - dy).toFixed(1)}`
+      blue += `${join}${(x + dx).toFixed(1)} ${(yy + dy).toFixed(1)}`
     }
-    return any ? [`M${red.join('L')}`, `M${blue.join('L')}`] : ['', '']
+    return [red, blue]
   }
 
-  function drawRules(g, origins, liveOnly = false, fringe = false) {
+  function drawRules(g, origins, liveOnly = false) {
     for (const rule of rules) {
       if (liveOnly && !rule.live) continue
       const origin = origins.get(rule.frame)
@@ -526,8 +614,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
           setFringe(edge, ['', ''])
           continue
         }
-        // (Its fringe: at rest only, never on a view's lines.)
-        setFringe(edge, fringe && !rule.live ? fringed(g, left, y, left + w, rule.amount) : ['', ''])
+        // (Its fringe, live: where it crosses the band.)
+        setFringe(edge, band ? fringed(left, y, left + w, rule.amount, g) : ['', ''])
         const d = `M${traced(g, left, y, left + w, y, rule.amount).join('L')}`
         const width = round(edge.width * scale, 2)
         if (width !== edge.fw) {
@@ -611,7 +699,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       origin: covered || !board ? { x: 0, y: 0, scale: 1 } : board,
       dpr: scale,
     })
-    pictures?.draw(g, origins, { covered })
+    pictures?.draw(g, origins, { covered, band })
   }
 
   // A text block's pieces, split now if they never were, each with its flat
@@ -625,7 +713,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       if (!place) return []
       const was = known.get(unit)
       known.delete(unit)
-      return [{ el: unit, ...place, key: was?.key ?? '', filter: was?.filter ?? '', written: Boolean(was?.written) }]
+      return [{ el: unit, ...place, key: was?.key ?? '', fringe: was?.fringe ?? '', written: Boolean(was?.written) }]
     })
     for (const gone of known.values()) if (gone.written) resetUnit(gone)
     return units
@@ -635,8 +723,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     unit.written = false
     unit.key = ''
     unit.el.style.transform = ''
-    if (unit.filter) unit.el.style.filter = ''
-    unit.filter = ''
+    if (unit.fringe) unit.el.style.removeProperty('--lens-fringe')
+    unit.fringe = ''
   }
 
   function reset(item) {
@@ -647,18 +735,34 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     item.rim = false
     item.el.style.transform = ''
     item.el.style.filter = ''
+    if (item.fringe) item.el.style.removeProperty('--lens-fringe')
+    item.fringe = ''
+    item.fringing = false
     item.el.removeAttribute('data-lensing')
     item.el.removeAttribute('data-rim')
     item.el.removeAttribute('data-pieces')
     item.pieces = false
   }
 
-  function render() {
-    if (dirty) measure()
-    if (!enabled || !geometry) return
-    const g = geometry
-    // Where each frame's content starts; when none has moved since the last
-    // frame, nothing on the glass has either.
+  // The colour fringe's band for now: weaker on the lite tier and on the
+  // scrolling page (measured there from the visible viewport, inside the
+  // safe area), none when off. Made again when any of that changes.
+  function upkeepBand() {
+    const page = root.dataset.mode === 'page'
+    const view = page ? window.visualViewport : null
+    const rect = view ? { left: view.offsetLeft, top: view.offsetTop, width: view.width, height: view.height } : geometry
+    const key = `${root.dataset.mode}:${isLite()}:${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)}x${Math.round(rect.height)}`
+    if (key === bandKey) return false
+    bandKey = key
+    band = bandFor(geometry, root.dataset.mode).band
+    // (Everything is written again for the new band.)
+    for (const item of items) item.key = ''
+    return true
+  }
+
+  // Where each frame's content starts now (and a signature of all of it:
+  // when it hasn't changed since the last frame, nothing on the glass has moved).
+  function originsNow() {
     const origins = new Map()
     let signature = ''
     for (const frame of frames) {
@@ -680,6 +784,90 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       origins.set(frame, origin)
       signature += `${origin.x.toFixed(1)},${origin.y.toFixed(1)},${origin.scale.toFixed(4)};`
     }
+    return { origins, signature }
+  }
+
+  // A block's (or piece's) fringe written: text as --lens-fringe (index.css
+  // composes it into text-shadow), only when it changed.
+  function writeFringe(target, css) {
+    if (css === target.fringe) return
+    target.fringe = css
+    if (css) target.el.style.setProperty('--lens-fringe', css)
+    else target.el.style.removeProperty('--lens-fringe')
+  }
+
+  // The fringe a block takes now: { text, drops } (CSS, '' for none), or
+  // per piece when it is bent in pieces. Out of the band (with hysteresis:
+  // FRINGE_LEAVE) it takes none.
+  function fringeFor(item, m, w, h, scale, hidden) {
+    if (!band || hidden || item.sharp) {
+      item.fringing = false
+      return { text: '', drops: '' }
+    }
+    const outline = outlineOf(m, w, h)
+    // (Wholly off the glass: past the edge the band reads full, but nothing
+    // there can be seen.)
+    const g = geometry
+    if (outline.every(([x]) => x < g.left) || outline.every(([x]) => x > g.left + g.width) || outline.every(([, y]) => y < g.top) || outline.every(([, y]) => y > g.top + g.height)) {
+      item.fringing = false
+      return { text: '', drops: '' }
+    }
+    const reach = outlineFringe(band, outline)
+    const min = EDGE_FRINGE_MIN_PX * (item.fringing ? FRINGE_LEAVE : 1)
+    if (Math.hypot(reach.dx, reach.dy) < min) {
+      item.fringing = false
+      return { text: '', drops: '' }
+    }
+    item.fringing = true
+    const { dx, dy } = blockFringe(band, m, w, h)
+    // Icons and boxes take drop-shadows (not where filters are off: "shape"
+    // blocks and views); on the lite tier without their blur.
+    if (item.shapes) return { text: '', drops: item.shape ? '' : fringeCss(band, dx, dy, scale, item.tone, true, !isLite(), min) }
+    return { text: fringeCss(band, dx, dy, scale, item.tone, false, true, min), drops: '' }
+  }
+
+  // Under reduced motion the glass doesn't bend anything, but the fringe
+  // stays, still: worked out where the blocks lie flat, once they have
+  // settled after any scroll or resize.
+  function renderStill() {
+    if (!geometry) return
+    const bandChanged = upkeepBand()
+    const { origins, signature } = originsNow()
+    const now = performance.now()
+    if (signature !== staticAt && !bandChanged) {
+      if (!staticMoved) staticMoved = now
+      if (now - staticMoved < SETTLE_MS) return
+    } else if (!bandChanged) return
+    staticAt = signature
+    staticMoved = 0
+    for (const item of items) {
+      const origin = origins.get(item.frame)
+      if (!origin) continue
+      const scale = origin.scale
+      const w = item.w * scale
+      const h = item.h * scale
+      const left = origin.x + item.x * scale
+      const top = origin.y + item.y * scale
+      const flat = { cx: left + w / 2, cy: top + h / 2, xx: 1, xy: 0, yx: 0, yy: 1 }
+      const { text, drops } = fringeFor(item, flat, w, h, scale, false)
+      writeFringe(item, text)
+      if (drops !== item.filter) {
+        item.filter = drops
+        item.el.style.filter = drops
+      }
+    }
+  }
+
+  function render() {
+    if (dirty) measure()
+    if (!enabled) {
+      renderStill()
+      return
+    }
+    if (!geometry) return
+    const g = geometry
+    const bandChanged = upkeepBand()
+    let { origins, signature } = originsNow()
     // A full-screen view (a dialog) covers everything else: blocks outside it
     // can't be seen, so they drop their filters until it closes (some
     // browsers would keep re-running them under the moving view).
@@ -698,14 +886,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const now = performance.now()
     let changed = signature !== lastOrigins
     // (A reveal shows a rule: draw it on the next frame, moving or not. A
-    // view's lines and boxes follow it every frame.)
+    // view's lines and boxes follow it every frame. The hairlines' fringe is
+    // traced with them.)
     const viewing = Boolean(dialog?.isConnected)
-    // (The hairlines' colour fringe: on the board, at rest, not on lite.)
-    const fringeAllowed = UI_FRINGE && root.dataset.mode === 'board' && !isLite()
-    if ((changed || rulesDirty) && rules.length) {
-      rulesFringed = fringeAllowed && settled && !changed
-      drawRules(g, origins, false, rulesFringed)
-    } else if (viewing && rules.length) drawRules(g, origins, true)
+    if ((changed || rulesDirty || bandChanged) && rules.length) drawRules(g, origins)
+    else if (viewing && rules.length) drawRules(g, origins, true)
     if (viewing && boxes.length) drawBoxes(g)
     rulesDirty = false
     if (changed) {
@@ -716,25 +901,14 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       settled = true
       changed = true
     }
-    // The hairlines take their fringe once the glass rests (or drop it when
-    // the tier changes under a still board).
-    if (rules.length && fringeAllowed && settled && !rulesFringed) {
-      rulesFringed = true
-      drawRules(g, origins, false, true)
-    } else if (rules.length && rulesFringed && !fringeAllowed) {
-      rulesFringed = false
-      drawRules(g, origins, false, false)
-    }
     // How much of the rim's blur shows: on the board only; all of it at
     // rest, SOFTEN_MOVING of it while the glass moves.
     const softens = root.dataset.mode === 'board' ? (settled ? 1 : SOFTEN_MOVING) : 0
-    // (The colour fringe: on the board, at rest, not on the lite tier.)
-    const fringing = UI_FRINGE && softens === 1 && !isLite()
     const stepBefore = step
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
-    if (shared && (changed || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
-    const rest = `${softens}:${fringing}`
+    if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
+    const rest = `${softens}:${bandKey}`
     if (!changed && rest === softWritten) return
     softWritten = rest
     lastOrigins = signature
@@ -768,14 +942,13 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       const edge = Math.min(1, Math.max(0, (d2 - 0.3) / 0.7))
       const blur = hidden || item.shape || !softens ? 0 : Math.round(SOFTEN * softens * edge * edge * (3 - 2 * edge) * 4) / 4
 
-      // The colour fringe (UI_FRINGE): at rest only, as the blur. Display
-      // type bent letter by letter takes it per letter; anything else as one.
-      const fringes = fringing && !hidden && !item.shape && !item.sharp
-      const lettered = fringes && pieces && item.units.length > 0 && item.units.every(unit => unit.el.classList.contains('split-char-mask'))
-      const drops = fringes && !lettered ? fringeFilter(g, cx, cy, scale) : ''
+      // The colour fringe, live: where the block reaches the band. In pieces,
+      // each piece takes its own (text only: pieces are words and letters).
+      const { text, drops } = fringeFor(item, whole, w, h, scale, hidden)
+      const perPiece = pieces && item.fringing && !item.shapes
 
-      const key = `${matrix} ${blur} ${pieces ? 'pieces' : ''} ${drops} ${lettered ? 'letters' : ''}`
-      if (key === item.key) continue
+      const key = `${matrix} ${blur} ${pieces ? 'pieces' : ''} ${perPiece ? 'fringed' : text} ${drops}`
+      if (key === item.key && !perPiece) continue
       if (!item.written) item.el.setAttribute('data-lensing', '')
       item.written = true
       item.key = key
@@ -784,6 +957,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         item.pieces = pieces
         item.el.toggleAttribute('data-pieces', pieces)
       }
+      writeFringe(item, perPiece ? '' : text)
       if (pieces) {
         style.transform = ''
         // Each piece its own bend; pieces off the glass stay flat.
@@ -801,11 +975,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
             unit.key = own.matrix
             unit.el.style.transform = own.matrix
           }
-          const drop = lettered ? fringeFilter(g, own.cx, own.cy, scale) : ''
-          if (drop !== unit.filter) {
-            unit.filter = drop
-            unit.el.style.filter = drop
-          }
+          if (perPiece) {
+            const f = edgeFringe(band, own.cx, own.cy)
+            writeFringe(unit, fringeCss(band, f.dx, f.dy, scale, item.tone, false))
+          } else writeFringe(unit, '')
           unit.written = true
         }
       } else {
@@ -825,7 +998,6 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       }
     }
   }
-
   const invalidate = () => { dirty = true }
   const resizes = new ResizeObserver(invalidate)
   resizes.observe(root)
@@ -872,7 +1044,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       settled = true
       softWritten = null
       root.toggleAttribute('data-surface', Boolean(surface) && enabled)
-      if (!next) for (const item of items) reset(item)
+      for (const item of items) reset(item)
+      // (Written again, still or live, on the next frame.)
+      staticAt = ''
+      bandKey = ''
     },
     /** The curved rules and pictures, on or off (on: the board, full quality). */
     setCurves(next) {

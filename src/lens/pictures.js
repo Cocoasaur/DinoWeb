@@ -10,7 +10,7 @@
 
 import { canvasScale, isLite } from './quality'
 import { aspectOf, createGL, rgbOf } from './gl'
-import { FRINGE_HALF, FRINGE_SPAN, FRINGE_MIN_PX, chromaFor, fringeSpread } from './glass'
+import { EDGE_STEPS, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, outlineFringe } from './glass'
 
 export { aspectOf }
 
@@ -75,53 +75,86 @@ void main() {
   gl_FragColor = color;
 }`
 
-// ntch's colour fringe, over the pictures once they are drawn (plain, into
-// a layer the screen's size): each colour sampled along the line from the
-// middle, red centred outward, green on the point, blue inward, each sample
-// weighted by a triangle; the spread is ntch's (glass.js: fringeSpread),
-// worked out on the page and carried back onto the screen. One colour per
-// pass (pictures.draw), each blended with its own coverage, so a colour
-// spilling past a picture's edge lands over the field instead of darkening it.
+// The colour fringe (glass.js: edgeFringe, the same band as the DOM's),
+// over the pictures once they are drawn (plain, into a layer the screen's
+// size): in the thin band along the glass's edge, red is taken from a little
+// further out (so it sits inward) and blue from a little further in (so it
+// sits outward), each smeared over a few samples weighted by a triangle;
+// green stays put. One colour per pass (pictures.draw), each blended with
+// its own coverage, so a colour spilling past a picture's edge lands over
+// the field instead of darkening it. FRINGE_BAND is shared with BentImage.
+export const FRINGE_BAND = /* glsl */ `
+uniform sampler2D uEdge; // the visible edge: distance from the middle per angle (glass.js: edgeTable)
+uniform vec4 uBand;      // the band: middle x, y, depth, offset at the edge (px)
+uniform vec2 uBandShape; // the fade's power, the edge table's scale (px)
+const float EDGE_STEPS = ${EDGE_STEPS.toFixed(1)};
+
+float edgeAt(float i) {
+  vec4 t = texture2D(uEdge, vec2((i + 0.5) / (EDGE_STEPS + 1.0), 0.5));
+  return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * uBandShape.y;
+}
+
+// How far the blue moves at screen point p (px, outward; red the opposite).
+vec2 fringeAt(vec2 p) {
+  vec2 v = p - uBand.xy;
+  float r = length(v);
+  if (r < 0.001) return vec2(0.0);
+  float u = atan(abs(v.y), max(abs(v.x), 1e-6)) / 1.5707963 * EDGE_STEPS;
+  float i = min(floor(u), EDGE_STEPS - 1.0);
+  float edge = mix(edgeAt(i), edgeAt(i + 1.0), u - i);
+  float t = 1.0 - (edge - r) / uBand.z;
+  if (t <= 0.0) return vec2(0.0);
+  return v / r * uBand.w * pow(min(t, 1.0), uBandShape.x);
+}`
+
+/** The band's edge table as texture bytes (RGBA, one row): each distance in two bytes (FRINGE_BAND's edgeAt). */
+export function edgeBytes(band) {
+  const bytes = new Uint8Array((EDGE_STEPS + 1) * 4)
+  band.table.forEach((r, i) => {
+    const v = Math.round((r / band.most) * 65535)
+    bytes[i * 4] = v >> 8
+    bytes[i * 4 + 1] = v & 255
+    bytes[i * 4 + 3] = 255
+  })
+  return bytes
+}
+
+// Samples each side of a colour's centre, at most (FRINGE_TAPS on the full
+// tier, LITE_FRINGE_TAPS on lite; fewer where the offset is short).
+export const FRINGE_TAPS = 3
+export const LITE_FRINGE_TAPS = 2
+
 const FRINGE = /* glsl */ `
 precision highp float;
 varying vec2 vScreen;
 uniform vec2 uView;
-uniform vec2 uK;        // the barrel: K, FIT
-uniform vec2 uAspect;
-uniform float uChroma;  // the fringe's strength (glass.js)
 uniform float uChannel; // 0, 1, 2: red, green or blue
+uniform float uTaps;
 uniform sampler2D uLayer;
-
-const int FRINGE_HALF = ${FRINGE_HALF};
-const float FRINGE_SPAN = ${FRINGE_SPAN.toFixed(4)};
-const float FRINGE_MIN_PX = ${FRINGE_MIN_PX.toFixed(4)};
+${FRINGE_BAND}
+const float FRINGE_TAPS = ${FRINGE_TAPS.toFixed(1)};
+const float FRINGE_MIN_PX = ${EDGE_FRINGE_MIN_PX.toFixed(4)};
 
 vec4 at(vec2 s) {
   return texture2D(uLayer, vec2(s.x / uView.x, 1.0 - s.y / uView.y));
 }
 
 void main() {
-  vec2 half_ = uView * 0.5;
-  vec2 n = (vScreen - half_) / half_ * uAspect;
-  float f = (1.0 + uK.x * dot(n, n)) * uK.y;
-  vec2 from = (vScreen - half_) * f;
-  float d2 = dot(from, from) / dot(half_, half_);
-  vec2 spread = from * uChroma * (d2 + d2 * d2) / f;
-  float reach = length(spread);
+  vec2 o = fringeAt(vScreen);
+  float reach = length(o);
   vec4 color;
-  if (reach < FRINGE_MIN_PX) color = at(vScreen);
+  if (reach < FRINGE_MIN_PX || abs(uChannel - 1.0) < 0.5) color = at(vScreen);
   else {
-    float taps = min(ceil(FRINGE_SPAN * reach), float(FRINGE_HALF));
-    float gap = FRINGE_SPAN / taps;
-    float centre = 0.5 - 0.5 * uChannel;
+    float taps = clamp(ceil(reach), 1.0, uTaps);
+    float centre = 1.0 - uChannel; // red +1 (from further out), blue -1
     vec2 sum = vec2(0.0); // the colour, its coverage
     float weight = 0.0;
-    for (int i = -FRINGE_HALF; i <= FRINGE_HALF; i++) {
-      float t = float(i) * gap;
-      float w = abs(float(i)) > taps ? 0.0 : max(0.0, 1.0 - abs(2.0 * (t - centre)));
+    for (int k = 0; k <= int(4.0 * FRINGE_TAPS); k++) {
+      float t = (float(k) - 2.0 * FRINGE_TAPS) / taps;
+      float w = abs(t) > 2.0 ? 0.0 : max(0.0, 1.0 - abs(t - centre));
       if (w <= 0.0) continue;
-      vec4 c = at(vScreen + spread * t);
-      sum += vec2(uChannel < 0.5 ? c.r : (uChannel < 1.5 ? c.g : c.b), c.a) * w;
+      vec4 c = at(vScreen + o * t);
+      sum += vec2(uChannel < 0.5 ? c.r : c.b, c.a) * w;
       weight += w;
     }
     sum /= max(weight, 1e-4);
@@ -155,13 +188,11 @@ const TEXTURE_SCALE = 2 // a texture is at most this many times its box on scree
 
 // The fringe's passes: [channel, colorMask]. Green also writes the coverage.
 const CHANNELS = [[0, [true, false, false, false]], [1, [false, true, false, true]], [2, [false, false, true, false]]]
-// The fringe's pass reaches this far past the pictures (their farthest
-// spread × this: the spread is measured on the page, the glass magnifies it
-// a little on screen).
-const FRINGE_QUAD_GROW = 1.25
+// Points along each side of a picture's bent box tested against the band.
+const FRINGE_SIDE_SAMPLES = 6
 
 const UNIFORMS = ['uQuad', 'uView', 'uBox', 'uCrop', 'uK', 'uAspect', 'uAmount', 'uSweep', 'uSweepColor', 'uRadius', 'uTone', 'uFill', 'uImage']
-const FRINGE_UNIFORMS = ['uQuad', 'uView', 'uK', 'uAspect', 'uChroma', 'uChannel', 'uLayer']
+const FRINGE_UNIFORMS = ['uQuad', 'uView', 'uChannel', 'uTaps', 'uLayer', 'uEdge', 'uBand', 'uBandShape']
 
 /**
  * The layer for the pictures in `root`, on the lens's shared GL context
@@ -227,6 +258,45 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     return { texture: pixelTexture, width: source.width, height: source.height }
   }
 
+  // A canvas drawn by the page (the home's DINOWEB word), sent again only
+  // when it has been redrawn (it bumps its lensVersion).
+  const canvases = new WeakMap() // canvas -> { texture, width, height, version }
+  function pageCanvasTexture(el) {
+    if (!el.width || !el.height || !el.lensVersion) return null
+    let known = canvases.get(el)
+    if (known?.version === el.lensVersion) return known
+    known ??= { texture: gl.createTexture() }
+    gl.bindTexture(gl.TEXTURE_2D, known.texture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el)
+    Object.assign(known, { width: el.width, height: el.height, version: el.lensVersion })
+    canvases.set(el, known)
+    pageTextures.add(known.texture)
+    return known
+  }
+  const pageTextures = new Set()
+
+  // The visible edge's table as a one-row texture, made again when the
+  // band's edge changes.
+  let edgeTexture = null
+  let edgeFor = null
+  function edgeTable(band) {
+    if (edgeFor === band.table) return edgeTexture
+    edgeFor = band.table
+    edgeTexture ??= gl.createTexture()
+    const bytes = edgeBytes(band)
+    gl.bindTexture(gl.TEXTURE_2D, edgeTexture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, EDGE_STEPS + 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+    return edgeTexture
+  }
+
   function measure() {
     // (What each picture had reached, so a re-measure never replays its
     // fade-in or resets its tone.)
@@ -239,11 +309,14 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       if (!place || !el.offsetWidth) continue
       const style = getComputedStyle(el)
       const tone = TONES[el.dataset.bent] ?? TONES.plain
+      // (data-bent-translate: a picture placed with a still CSS translate,
+      // which layout doesn't count: the home's DINOWEB word.)
+      const [tx = 0, ty = 0] = el.hasAttribute('data-bent-translate') && style.translate !== 'none' ? style.translate.split(' ').map(v => parseFloat(v) || 0) : []
       pictures.push({
         el,
         frame,
-        x: place.x,
-        y: place.y,
+        x: place.x + tx,
+        y: place.y + ty,
         w: el.offsetWidth,
         h: el.offsetHeight,
         radius: parseFloat(style.borderTopLeftRadius) || 0,
@@ -277,13 +350,14 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       if (state !== 'sharp') return FILL
       return imageTexture(el.querySelector('img'), picture.w) ?? FILL
     }
+    if (el.tagName === 'CANVAS') return pageCanvasTexture(el)
     return el.tagName === 'IMG' ? imageTexture(el, picture.w) : null
   }
 
   // Drawn onto the shared canvas the lens has just sized and cleared.
   // `covered`: a full-screen view has arrived over the board (nothing here
   // can be seen).
-  function draw(g, origins, { covered = false } = {}) {
+  function draw(g, origins, { covered = false, band = null } = {}) {
     if (!on) return
     const now = performance.now()
     const dt = Math.min(0.1, (now - (lastTick || now)) / 1000)
@@ -293,11 +367,13 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       shared.canvas.dataset.drawn = 0
       return
     }
-    // The colour fringe (glass.js); none on the lite tier. Pictures it
-    // reaches are drawn plain into the layer, then fringed onto the screen
-    // in one pass per colour; the rest (and any marked data-lens-sharp) are
-    // drawn straight on.
-    const chroma = isLite() || !fringeProgram ? 0 : chromaFor(g.width, g.height)
+    // The colour fringe (glass.js: the lens's band, every tier). Pictures
+    // reaching the band are drawn plain into the layer, then fringed onto the
+    // screen in one pass per colour; the rest (and any marked
+    // data-lens-sharp) are drawn straight on.
+    const fringeBand = fringeProgram && band ? { ...band, max: band.max * PICTURE_FRINGE_SCALE } : null
+    // (How far a colour can spill past a picture: twice the offset, plus a pixel.)
+    const grow = fringeBand ? fringeBand.max * 2 + 1 : 0
     const jobs = []
     let reachX0 = Infinity
     let reachY0 = Infinity
@@ -320,11 +396,6 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       const maxX = Math.max(...points.map(([x]) => x)) + pad
       const minY = Math.min(...points.map(([, y]) => y)) - pad
       const maxY = Math.max(...points.map(([, y]) => y)) + pad
-      // How far its colours spread at its farthest corner (px): the fringe's
-      // pass reaches that much past it, so the red spilling outward isn't cut.
-      const reach = chroma && !picture.sharp ? Math.max(...[[left, top], [left + w, top], [left, top + h], [left + w, top + h]].map(([x, y]) => Math.hypot(...fringeSpread(g, x, y, chroma)))) : 0
-      const fringe = reach >= FRINGE_MIN_PX
-      const grow = fringe ? reach * FRINGE_SPAN * FRINGE_QUAD_GROW : 0
       if (maxX + grow < 0 || maxY + grow < 0 || minX - grow > g.width || minY - grow > g.height) continue
       const texture = source(picture)
       if (!texture) continue
@@ -348,6 +419,18 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       }
       const swept = picture.sweepAt ? (now - picture.sweepAt) / SWEEP_MS : 1
       if (swept < 1) dirty = true
+      // Whether any of it reaches the band: its whole bent outline is
+      // tested (FRINGE_SIDE_SAMPLES along each side), not only its corners.
+      let fringe = false
+      if (fringeBand && !picture.sharp) {
+        const outline = []
+        for (let i = 0; i < FRINGE_SIDE_SAMPLES; i++) {
+          const t = i / FRINGE_SIDE_SAMPLES
+          outline.push(bend(g, left + w * t, top), bend(g, left + w, top + h * t), bend(g, left + w * (1 - t), top + h), bend(g, left, top + h * (1 - t)))
+        }
+        const most = outlineFringe(fringeBand, outline)
+        fringe = Math.hypot(most.dx, most.dy) >= EDGE_FRINGE_MIN_PX
+      }
       if (fringe) {
         reachX0 = Math.min(reachX0, minX - grow)
         reachY0 = Math.min(reachY0, minY - grow)
@@ -375,10 +458,16 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       fringeProgram.use()
       const f = fringeProgram.u
-      gl.uniform2f(f.uK, glass.k, glass.fit)
       gl.uniform2f(f.uView, g.width, g.height)
-      gl.uniform2f(f.uAspect, ...aspectOf(g.width, g.height))
-      gl.uniform1f(f.uChroma, chroma)
+      gl.uniform1f(f.uTaps, isLite() ? LITE_FRINGE_TAPS : FRINGE_TAPS)
+      // (The band in the canvas's own px: the glass starts at g.left, g.top.)
+      gl.uniform4f(f.uBand, fringeBand.cx - g.left, fringeBand.cy - g.top, fringeBand.depth, fringeBand.max)
+      gl.uniform2f(f.uBandShape, fringeBand.power, fringeBand.most)
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, edgeTable(fringeBand))
+      gl.uniform1i(f.uEdge, 1)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.uniform1i(f.uLayer, 0)
       const x0 = Math.max(0, reachX0)
       const y0 = Math.max(0, reachY0)
       gl.uniform4f(f.uQuad, x0, y0, Math.min(g.width, reachX1) - x0, Math.min(g.height, reachY1) - y0)
@@ -478,6 +567,8 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       root.removeAttribute('data-pictures')
       for (const { texture } of textures.values()) gl.deleteTexture(texture)
       if (pixelTexture) gl.deleteTexture(pixelTexture)
+      for (const texture of pageTextures) gl.deleteTexture(texture)
+      if (edgeTexture) gl.deleteTexture(edgeTexture)
       if (layer) {
         gl.deleteTexture(layer.texture)
         gl.deleteFramebuffer(layer.fb)

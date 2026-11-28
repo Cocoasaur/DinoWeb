@@ -77,7 +77,19 @@
   }
 }
 
+/* The beam's glow, eased (index.css .beam). */
+@property --beam-glow { syntax: '<number>'; inherits: true; initial-value: 0; }
+
 @layer base {
+  /* Text shadows are composed, never replaced: an element's own shadow
+     (--ts-base: the display type's, index.css .display) and the glass's
+     colour fringe (--lens-fringe, written by the lens on blocks and pieces
+     near the glass's edge: src/lens/warp.js). "None" is always
+     0 0 transparent: a bare none inside a list would void it all. */
+  [data-lens], .lens-unit, .display {
+    text-shadow: var(--ts-base, 0 0 transparent), var(--lens-fringe, 0 0 transparent);
+  }
+
   html {
     background: var(--phosphor);
     scrollbar-width: none;
@@ -167,15 +179,19 @@
      and the pieces cool. Each piece carries its own share of the line, so
      the beam bends with the text. --beam-in / --beam-out: when the beam
      reaches the piece; --beam-time: how long it takes to cross it. */
+  /* (The glow eases through --beam-glow, never text-shadow itself: the
+     text-shadow also carries the glass's colour fringe, which changes every
+     frame the board moves, and would lag behind it.) */
   .beam {
     background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 0% 1px;
-    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s), text-shadow 0.2s linear var(--beam-out, 0s);
+    text-shadow: var(--ts-base, 0 0 transparent), 0 0 0.4em color-mix(in srgb, var(--accent) calc(var(--beam-glow) * 40%), transparent), var(--lens-fringe, 0 0 transparent);
+    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s), --beam-glow 0.2s linear var(--beam-out, 0s);
   }
   [data-lit] .beam, .beam[data-lit] {
     color: var(--accent);
     background-size: 100% 1px;
-    text-shadow: 0 0 0.4em color-mix(in srgb, var(--accent) 40%, transparent);
-    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s), text-shadow 0.2s linear var(--beam-in, 0s);
+    --beam-glow: 1;
+    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s), --beam-glow 0.2s linear var(--beam-in, 0s);
   }
   /* (Icons in a button light with it, but carry no line.) */
   svg.beam { background: none; }
@@ -192,5 +208,5 @@
 @keyframes caret { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; text-shadow: none; }
+  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; --beam-glow: 0; }
 }
