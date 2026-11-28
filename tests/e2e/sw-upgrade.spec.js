@@ -53,7 +53,7 @@ test('a visitor on the old cube shell is moved to the redesign automatically', a
   await registerNewWorker(page, scope)
 
   await expect(page.locator('html')).toHaveAttribute('data-dinoweb-shell', '2', { timeout: 30000 })
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Logic meets imagination.')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('John Jessienel Arquesola')
   expect(navigations).toBe(1)
   const caches = await page.evaluate(async () => {
     const names = await window.caches.keys()

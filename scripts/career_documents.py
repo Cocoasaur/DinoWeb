@@ -1,82 +1,140 @@
-"""Shared content and single-column styles for the résumé and curriculum vitae."""
+"""Shared content and single-column, ATS-friendly styles for the résumé and curriculum vitae.
+
+Run with python-docx: `python scripts/generate_resume.py` and `python scripts/generate_cv.py`,
+then export each .docx to PDF (`soffice --headless --convert-to pdf`)."""
 
 from pathlib import Path
 
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Mm, Pt, RGBColor
 
 
 OUTPUT = Path(__file__).resolve().parents[1] / "src" / "assets" / "resume"
-NAME = "John Jessienel Arquesola"
+NAME = "John Jessienel M. Arquesola"
+FONT = "Times New Roman"
 CONTACT = (
     ("Iloilo City, Philippines", None),
+    ("jarquesola@usa.edu.ph", "mailto:jarquesola@usa.edu.ph"),
     ("cocoasaurjl@gmail.com", "mailto:cocoasaurjl@gmail.com"),
     ("+63 961 557 0380", "tel:+639615570380"),
-    ("https://linkedin.com/in/dinoweb", "https://linkedin.com/in/dinoweb"),
-    ("https://github.com/Cocoasaur", "https://github.com/Cocoasaur"),
+    ("linkedin.com/in/jl-arquesola", "https://www.linkedin.com/in/jl-arquesola"),
+    ("github.com/Cocoasaur", "https://github.com/Cocoasaur"),
+)
+# Professional summary: built only from facts listed elsewhere in this file.
+SUMMARY = (
+    "Computer Science student building full-stack applications with JavaScript, React, and Firebase. "
+    "Leads UI/UX design for the Augustinian Developer Society and serves as Data Science Lead at the "
+    "Institute of Computer Science, University of San Agustin."
 )
 SKILLS = (
     ("Programming Languages", "JavaScript, TypeScript, Python, Java, GDScript"),
-    ("Web Development", "HTML5, CSS3, React, Three.js, Tailwind CSS, Vite, Node.js"),
+    ("Web Development", "React, HTML5, CSS3, Tailwind CSS, Vite, Node.js, Three.js, GSAP"),
     ("Cloud and Databases", "Firebase, Cloud Firestore, Cloud Functions, MySQL, SQLite"),
-    ("Development Tools", "Git, GitHub, Postman, Visual Studio Code, Figma, draw.io, Tkinter, Godot Engine"),
+    ("UI/UX Design", "User interface design, prototyping, Figma, Canva"),
+    ("Developer Tools", "Git, GitHub, Postman, Visual Studio Code, draw.io, Tkinter, Godot Engine"),
 )
+# (role, organization, dates, bullets...) newest first. Bullets start with an
+# action verb; present tense for current roles.
 LEADERSHIP = (
     (
-        "Quality Assurance Lead", "Aug 2025 - Present",
-        "Judged DevDash Hackathon submissions and audited competing teams' GitHub repositories for compliance.",
-        "Established development standards and reviewed code for performance and usability.",
+        "UI/UX Lead", "Augustinian Developer Society, University of San Agustin", "Nov 2026 - Present",
+        "Lead the design team designing the Augustinian Developer Society website.",
     ),
     (
-        "Junior Developer", "Oct 2024 - Aug 2025",
+        "Data Science Lead", "Institute of Computer Science, University of San Agustin", "Sep 2026 - Present",
+        "Facilitate the institute's events and workshops.",
+    ),
+    (
+        "Quality Assurance Lead", "Augustinian Developer Society, University of San Agustin", "Aug 2025 - Sep 2026",
+        "Judge DevDash Hackathon submissions and audit competing teams' GitHub repositories for compliance.",
+        "Set development standards and review code for performance and usability.",
+    ),
+    (
+        "Junior Developer", "Augustinian Developer Society, University of San Agustin", "Oct 2024 - Aug 2025",
         "Provided setup and on-site technical support for organization events.",
         "Participated in hackathons focused on real-world problems.",
     ),
 )
+# (title, role, link, technologies, bullets...)
 PROJECTS = (
     (
-        "Quarto", "Full-Stack Developer", ("Live application", "https://quarto-4d613.web.app"),
-        "Built JavaScript and Firebase portals for administrators and tenants to manage rooms, payments, maintenance tickets, and reports.",
+        "ADS Website 2026", "Augustinian Developer Society",
+        ("github.com/randrada-usa/ADS_website_2026", "https://github.com/randrada-usa/ADS_website_2026"),
+        "Nov 2026 - Present",
+        "Next.js, TypeScript, CSS",
+        "Spearheaded the website's visual and UI/UX design.",
+        "Built responsive front-end sections for the homepage and department pages.",
+        "Refined navigation, activity filters, layouts, and interactive motion across the site.",
+    ),
+    (
+        "Quarto", "Design Lead and Full-Stack Developer", ("quarto-4d613.web.app", "https://quarto-4d613.web.app"),
+        "JavaScript, Firebase, Cloud Functions, Cloud Firestore",
+        "Spearheaded product and interface design as part of a four-person team.",
+        "Spearheaded full-stack development of administrator and tenant portals for boarding-house management.",
         "Implemented Cloud Functions, Firestore transactions, indexed queries, role-based security rules, and audit logs.",
         "Added caching, input validation, and recovery for soft-deleted records.",
     ),
     (
-        "DinoWeb", "Full-Stack Developer", ("Live site", "https://cocoasaur.github.io/DinoWeb/"),
-        "Built and deployed a responsive portfolio with React, Three.js, real-time 3D navigation, and animation on GitHub Pages.",
-        "Implemented asset preloading for the 3D interface.",
+        "DinoWeb", "Front-End Developer", ("cocoasaur.github.io/DinoWeb", "https://cocoasaur.github.io/DinoWeb/"),
+        "React, Vite, Three.js, GSAP, GitHub Pages",
+        "Designed the interface and interactions for a responsive static web portfolio.",
+        "Built the front end with React, Three.js, and GSAP, then deployed it to GitHub Pages.",
+        "Added asset preloading to improve the portfolio's loading experience.",
     ),
     (
-        "Earth Arcade", "Full-Stack Developer",
-        ("GitHub repository", "https://github.com/FlimsyOwl12/GAME-ON-Hackathon-Earth-Arcade.git"),
-        "Developed interfaces, 2D environments, and gameplay mechanics for a Godot game about climate action.",
-        "Implemented scene transitions and coordinated the team's repository structure and version control.",
+        "Earth Arcade", "Full-Stack Game Developer",
+        ("github.com/FlimsyOwl12/GAME-ON-Hackathon-Earth-Arcade", "https://github.com/FlimsyOwl12/GAME-ON-Hackathon-Earth-Arcade"),
+        "Godot Engine, GDScript",
+        "Designed the game interfaces and scene transitions for a climate-action hackathon game.",
+        "Built the gameplay logic and supporting backend systems in Godot with GDScript.",
     ),
     (
         "TIP Airlines", "Full-Stack Developer", None,
-        "Developed passenger booking and flight scheduling in a Python and Tkinter desktop application with SQLite storage.",
+        "Python, Tkinter, SQLite",
+        "Developed passenger-booking and flight-scheduling workflows in a Python desktop application.",
+        "Connected the application to SQLite for local data storage.",
     ),
     (
         "Pastry Shop Management System", "Front-End Developer", None,
-        "Designed the interface for an academic retail-management application built with Java and MySQL.",
-        "The application manages inventory and sales transactions and includes charts for sales trends.",
+        "Java, MySQL",
+        "Designed front-end screens for inventory and sales management.",
+        "Created charts to present sales trends.",
     ),
 )
-CISCO_TRAINING = (
-    ("Python Essentials 1", "Cisco Networking Academy", "Jul 29, 2026"),
-    ("Introduction to Data Science", "Cisco Networking Academy", "Oct 30, 2025"),
+PROJECT_DATES = {
+    "Quarto": "Apr 2026",
+    "DinoWeb": "Oct-Nov 2026",
+    "Earth Arcade": "Aug 2025",
+}
+# (name, issuer, date) newest first.
+CERTIFICATIONS = (
+    ("Introduction to Cloud Computing", "Simplilearn SkillUp", "Nov 2026"),
+    ("Introduction to Modern AI", "Cisco Networking Academy", "Nov 2026"),
+    ("Introduction to Cybersecurity", "Cisco Networking Academy", "Sep 2026"),
+    ("Getting Started with Cisco Packet Tracer", "Cisco Networking Academy", "Sep 2026"),
+    ("Introduction to Data Science", "Cisco Networking Academy, DICT-ITU DTC Initiative", "Jul 2026"),
+    ("Python Essentials 1", "Cisco Networking Academy", "Jul 2026"),
+    ("Introduction to Data Science", "Cisco Networking Academy", "Oct 2025"),
+)
+RESUME_CERTIFICATIONS_2026 = tuple(
+    (name, issuer, date)
+    for name, issuer, date in CERTIFICATIONS
+    if date.endswith("2026") and issuer.startswith(("Cisco Networking Academy", "Simplilearn SkillUp"))
 )
 COURSES = (
     ("Code a Joke-Telling Talkbot", "Google for Education", "Jun 2025"),
     ("Getting Started with Microsoft Excel", "Coursera Project Network", "Jun 2025"),
-    ("Finding, Sorting, & Filtering Data in Microsoft Excel", "Coursera Project Network", "Jun 2025"),
+    ("Finding, Sorting, and Filtering Data in Microsoft Excel", "Coursera Project Network", "Jun 2025"),
 )
 ACTIVITIES = (
-    ("National AI Hackathon", "Finalist", "Aug 2025"),
-    ("DEVCON Iloilo", "Volunteer Publicity-Material Designer", "Oct 2024"),
+    ("2nd Runner-Up", "Philippine Collegiate Championship (PCC) Hackathon", "Sep 2026"),
+    ("Finalist", "National AI Hackathon", "Aug 2025"),
+    ("Volunteer Publicity-Material Designer", "DEVCON Iloilo", "Oct 2024"),
 )
 EVENTS = (
     ("A.IGNITE", "NVIDIA AI Academy Philippines", "Mar 2025"),
@@ -90,7 +148,7 @@ def style(document, name, size, before=0, after=0):
     result = styles[name] if name in styles else styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
     if name != "Normal":
         result.base_style = styles["Normal"]
-    result.font.name = "Arial"
+    result.font.name = FONT
     result.font.size = Pt(size)
     result.font.color.rgb = RGBColor(0, 0, 0)
     paragraph = result.paragraph_format
@@ -101,37 +159,87 @@ def style(document, name, size, before=0, after=0):
     return result
 
 
+def force_black_text(document):
+    """Pin Word's text to Times New Roman and black instead of theme values."""
+    def normalize_run_properties(run_properties):
+        fonts = run_properties.find(qn("w:rFonts"))
+        if fonts is None:
+            fonts = OxmlElement("w:rFonts")
+            run_properties.insert(0, fonts)
+        for font_name in ("ascii", "hAnsi", "eastAsia", "cs"):
+            fonts.set(qn(f"w:{font_name}"), FONT)
+        for attribute in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+            fonts.attrib.pop(qn(f"w:{attribute}"), None)
+
+        color = run_properties.find(qn("w:color"))
+        if color is None:
+            color = OxmlElement("w:color")
+            run_properties.append(color)
+        color.set(qn("w:val"), "000000")
+        for attribute in ("themeColor", "themeTint", "themeShade"):
+            color.attrib.pop(qn(f"w:{attribute}"), None)
+
+    for style_item in document.styles:
+        if not hasattr(style_item, "font"):
+            continue
+        style_item.font.name = FONT
+        style_item.font.color.rgb = RGBColor(0, 0, 0)
+        for run_properties in style_item.element.iter(qn("w:rPr")):
+            normalize_run_properties(run_properties)
+    for run_properties in document.styles.element.iter(qn("w:rPr")):
+        normalize_run_properties(run_properties)
+    for run_properties in document.element.iter(qn("w:rPr")):
+        normalize_run_properties(run_properties)
+
+
 def create_document(comprehensive):
     document = Document()
     page = document.sections[0]
-    page.page_width = Inches(8.5)
-    page.page_height = Inches(11)
+    page.page_width = Mm(210)
+    page.page_height = Mm(297)
     page.left_margin = page.right_margin = Inches(.48)
-    page.top_margin = page.bottom_margin = Inches(.55 if comprehensive else .48)
-    body_size = 11 if comprehensive else 10.5
+    page.top_margin = page.bottom_margin = Inches(.55 if comprehensive else .38)
+    body_size = 11 if comprehensive else 10.75
 
-    style(document, "Normal", body_size, after=2 if comprehensive else 1)
-    title = style(document, "Title", 23 if comprehensive else 22, after=4)
+    style(document, "Normal", body_size, after=1.5 if comprehensive else 1)
+    document.styles["Normal"].paragraph_format.line_spacing = 1.05
+    title = style(document, "Title", 23 if comprehensive else 21, after=4 if comprehensive else 3)
     title.font.bold = True
+    title.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title_properties = title.element.get_or_add_pPr()
     border = title_properties.find(qn("w:pBdr"))
     if border is not None:
         title_properties.remove(border)
     title.paragraph_format.keep_with_next = True
-    contact = style(document, "Contact Line", 9.15, after=9 if comprehensive else 6)
+    contact = style(document, "Contact Line", 9.15 if comprehensive else 9, after=9 if comprehensive else 5)
+    contact.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     contact.paragraph_format.keep_with_next = True
     for level, size, before, after in (
-        (1, 13 if comprehensive else 12, 10 if comprehensive else 7, 4 if comprehensive else 2),
+        (1, 13 if comprehensive else 12, 8 if comprehensive else 5, 3 if comprehensive else 2),
         (2, body_size, 5 if comprehensive else 3, 2),
     ):
         heading = style(document, f"Heading {level}", size, before, after)
         heading.font.bold = True
         heading.paragraph_format.keep_with_next = True
+        if level == 1:
+            properties = heading.element.get_or_add_pPr()
+            borders = properties.find(qn("w:pBdr"))
+            if borders is None:
+                borders = OxmlElement("w:pBdr")
+                properties.append(borders)
+            bottom = OxmlElement("w:bottom")
+            bottom.set(qn("w:val"), "single")
+            bottom.set(qn("w:sz"), "4")
+            bottom.set(qn("w:space"), "3")
+            bottom.set(qn("w:color"), "B8C1C8")
+            borders.append(bottom)
 
-    bullets = style(document, "List Bullet", body_size, after=2 if comprehensive else 1)
-    bullets.paragraph_format.left_indent = Inches(.16)
-    bullets.paragraph_format.first_line_indent = Inches(-.16)
-    bullets.paragraph_format.tab_stops.add_tab_stop(Inches(.16))
+    style(document, "List Bullet", body_size, after=1 if comprehensive else 0.5)
+    for style_name in ("Normal", "Entry Date", "Record"):
+        paragraph_style = document.styles[style_name] if style_name in document.styles else style(document, style_name, body_size, after=0)
+        paragraph_style.paragraph_format.tab_stops.add_tab_stop(Inches(7.31), WD_TAB_ALIGNMENT.RIGHT)
+
+    force_black_text(document)
 
     document.core_properties.author = NAME
     label = "Curriculum Vitae" if comprehensive else "Resume"
@@ -160,6 +268,9 @@ def hyperlink(paragraph, label, target):
     underline = OxmlElement("w:u")
     underline.set(qn("w:val"), "single")
     properties.append(underline)
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "000000")
+    properties.append(color)
     run.append(properties)
     text = OxmlElement("w:t")
     text.text = label
@@ -169,17 +280,39 @@ def hyperlink(paragraph, label, target):
 
 
 def add_bullet(document, text):
-    document.add_paragraph(text, "List Bullet")
+    paragraph = document.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    paragraph.paragraph_format.left_indent = Inches(.16)
+    paragraph.paragraph_format.first_line_indent = Inches(-.16)
+    paragraph.paragraph_format.tab_stops.clear_all()
+    paragraph.add_run(f"• {text}")
+
+
+def add_right_date(paragraph, date):
+    paragraph.add_run(f"\t{date}")
+
+
+def add_summary(document):
+    document.add_heading("Professional Summary", 1)
+    document.add_paragraph(SUMMARY)
 
 
 def add_education(document, comprehensive):
     document.add_heading("Education", 1)
-    document.add_heading("University of San Agustin | Iloilo City, Philippines", 2)
-    document.add_paragraph("Bachelor of Science in Computer Science | Expected June 2027")
+    line = document.add_paragraph()
+    line.add_run("Bachelor of Science in Computer Science").bold = True
+    line.add_run(" | University of San Agustin")
+    add_right_date(line, "Expected Jun 2027")
     if comprehensive:
-        document.add_paragraph("Academic focus: software development, algorithms, and data structures")
-        document.add_paragraph("St. Anthony’s College | Senior High School, STEM | 2021 - 2023")
-        document.add_paragraph("Dao Catholic High School, Inc. | Junior High School and Elementary | 2011 - 2020")
+        add_bullet(document, "Relevant coursework: software development, algorithms, data structures.")
+        senior = document.add_paragraph()
+        senior.add_run("Senior High School, STEM").bold = True
+        senior.add_run(" | St. Anthony's College")
+        add_right_date(senior, "2021 - 2023")
+        junior = document.add_paragraph()
+        junior.add_run("Junior High School and Elementary").bold = True
+        junior.add_run(" | Dao Catholic High School, Inc.")
+        add_right_date(junior, "2011 - 2020")
 
 
 def add_skills(document):
@@ -192,23 +325,48 @@ def add_skills(document):
 
 def add_leadership(document, comprehensive):
     document.add_heading("Leadership Experience", 1)
-    document.add_heading("Augustinian Developer Society | University of San Agustin", 2)
-    for role, dates, *bullets in LEADERSHIP:
+    for role, organization, dates, *bullets in LEADERSHIP:
         paragraph = document.add_paragraph()
-        paragraph.add_run(f"{role} | {dates}").bold = True
+        paragraph.add_run(role).bold = True
+        paragraph.add_run(f" | {organization}")
+        add_right_date(paragraph, dates)
         paragraph.paragraph_format.keep_with_next = True
-        for text in bullets if comprehensive or role == "Quality Assurance Lead" else bullets[:1]:
+        for text in bullets if comprehensive else bullets[:1]:
             add_bullet(document, text)
 
 
 def add_project(document, project, comprehensive):
-    title, role, link, *bullets = project
-    paragraph = document.add_heading(f"{title} | {role}", 2)
-    if link:
-        paragraph.add_run(" | ").bold = False
+    title, role, link, *details = project
+    project_date = None
+    if title == "ADS Website 2026":
+        project_date, technologies, *bullets = details
+    else:
+        technologies, *bullets = details
+        project_date = PROJECT_DATES.get(title)
+    paragraph = document.add_paragraph()
+    paragraph.add_run(title).bold = True
+    paragraph.add_run(f" | {role}")
+    if project_date:
+        add_right_date(paragraph, project_date)
+    elif link:
+        paragraph.add_run(" | ")
         hyperlink(paragraph, *link)
-    for text in bullets if comprehensive else bullets[:2] if title == "Quarto" else bullets[:1]:
+    paragraph.paragraph_format.keep_with_next = True
+    technology = document.add_paragraph()
+    technology.add_run("Technologies: ").italic = True
+    technology.add_run(technologies)
+    if project_date:
+        if title == "ADS Website 2026":
+            technology.add_run(" | Role: UI/UX Design and Front-End Development | Repository: ")
+        else:
+            technology.add_run(" | Link: ")
+        hyperlink(technology, *link)
+    technology.paragraph_format.keep_with_next = True
+    selected_bullets = bullets if comprehensive else bullets[:2]
+    for index, text in enumerate(selected_bullets):
         add_bullet(document, text)
+        if index < len(selected_bullets) - 1:
+            document.paragraphs[-1].paragraph_format.keep_with_next = True
 
 
 def add_records(document, title, records):
@@ -216,34 +374,46 @@ def add_records(document, title, records):
     for name, organization, date in records:
         paragraph = document.add_paragraph()
         paragraph.add_run(name).bold = True
-        paragraph.add_run(f" | {organization} | {date}")
+        paragraph.add_run(f" | {organization}\t{date}")
+
+
+def add_certifications_compact(document, records):
+    """The résumé's 2026 Cisco and Simplilearn certificates, grouped by issuer."""
+    document.add_heading("Certifications", 1)
+    issuers = {}
+    for name, issuer, date in records:
+        key = issuer.split(",")[0]
+        issuers.setdefault(key, []).append(f"{name} ({date})")
+    for issuer, names in issuers.items():
+        paragraph = document.add_paragraph()
+        paragraph.add_run(f"{issuer}: ").bold = True
+        paragraph.add_run("; ".join(names))
 
 
 def build_document(comprehensive=False):
+    """Writes the résumé (one page) or, comprehensive, the curriculum vitae
+    (two pages): one column, standard headings, plain text, no tables, so an
+    applicant tracking system reads every line in order."""
     document = create_document(comprehensive)
+    add_summary(document)
     add_education(document, comprehensive)
-    add_skills(document)
     add_leadership(document, comprehensive)
-
     document.add_heading("Projects", 1)
+    for project in PROJECTS if comprehensive else PROJECTS[:4]:
+        add_project(document, project, comprehensive)
+    add_skills(document)
     if comprehensive:
-        add_project(document, PROJECTS[0], comprehensive)
-        continuation = document.add_heading("Projects (continued)", 1)
-        continuation.paragraph_format.page_break_before = True
-        for project in PROJECTS[1:]:
-            add_project(document, project, comprehensive)
-    else:
-        for project in PROJECTS[:4]:
-            add_project(document, project, comprehensive)
-
-    if comprehensive:
-        add_records(document, "Courses and Training", CISCO_TRAINING + COURSES)
-        add_records(document, "Activities and Professional Development", ACTIVITIES + EVENTS)
-    else:
-        add_records(document, "Selected Training", CISCO_TRAINING)
+        add_records(document, "Certifications", CERTIFICATIONS)
+        add_records(document, "Courses", COURSES)
         add_records(document, "Activities", ACTIVITIES)
+        add_records(document, "Professional Development", EVENTS)
+    else:
+        add_certifications_compact(document, RESUME_CERTIFICATIONS_2026)
+        # (The résumé keeps the two hackathon results; the CV lists every activity.)
+        add_records(document, "Activities", ACTIVITIES[:2])
 
-    filename = "John_Arquesola_Curriculum_Vitae_ATS.docx" if comprehensive else "John_Arquesola_Resume_ATS.docx"
+    force_black_text(document)
+    filename = "John_Jessienel_Arquesola_Curriculum_Vitae.docx" if comprehensive else "John_Jessienel_Arquesola_Resume.docx"
     output = OUTPUT / filename
     document.save(output)
     print(output)

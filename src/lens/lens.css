@@ -1,0 +1,106 @@
+/* Layers, back to front: the screen colour, the page, a panel over the page,
+   and one canvas with the vignette, scanlines and the rim (no film grain). No frame:
+   the glass is the screen, and nothing sits in front of it. */
+.lens { --screen: var(--screen-grey); }
+.lens[data-screen='grey'] { --screen: var(--screen-grey); }
+.lens[data-screen='blue'] { --screen: var(--screen-blue); }
+.lens[data-screen='butter'] { --screen: var(--screen-butter); }
+.lens[data-screen='rose'] { --screen: var(--screen-rose); }
+.lens[data-screen='green'] { --screen: var(--screen-green); }
+.lens[data-screen='graphite'] { --screen: var(--screen-graphite); }
+.lens[data-screen='paper'] { --screen: var(--screen-paper); }
+.lens[data-screen='night'] { --screen: var(--screen-night); }
+
+.lens__screen {
+  position: fixed;
+  inset: 0;
+  background: var(--screen);
+  transition: background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.lens__fields { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+
+/* The glass's GL layer (warp.js): the open screen, the sections' fields and
+   their textures (surface.js), and over them the board's pictures
+   (pictures.js), all curved with the glass. Over the flat screen colour,
+   under the curved hairlines and the page. */
+.lens__pictures { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lens:not([data-pictures]):not([data-surface]) .lens__pictures { display: none; }
+/* The surface draws the open screen, so the flat one steps aside. */
+.lens[data-surface] .lens__screen { display: none; }
+/* The sections' colour fields are drawn curved by the surface: their CSS
+   backgrounds (and the flat fallback patterns) step aside. */
+.lens[data-fields] [data-cluster-key] { background: none; }
+/* Under a view that has arrived the surface draws the view's backdrop too
+   (data-backdrop), with its section's texture; the board beneath can't be
+   seen, so it isn't drawn at all. */
+.lens[data-surface][data-covered] [data-backdrop] { background: transparent; }
+.lens[data-surface][data-covered] :is(.page, .lens__fields) { visibility: hidden; }
+.lens[data-pictures] [data-bent] { opacity: 0; }
+.lens[data-pictures] .work__image { background: transparent; }
+/* (The hover's scanline is drawn in the curved picture instead.) */
+.lens[data-pictures] .work__sweep { display: none; }
+.lens[data-rules] [data-rule] { border-color: transparent; }
+
+.page { position: relative; }
+/* (The magnified middle carries blocks past the screen's sides; they are
+   behind the rim, never a reason to scroll sideways.) */
+.lens { overflow-x: clip; }
+
+/* On the board, everything behind the glass sits in one fixed layer. */
+[data-mode='board'] .lens__view { position: fixed; inset: 0; overflow: hidden; }
+.lens__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.lens__glass {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lens__glass { visibility: hidden; }
+
+/* The rim, after ntch's glass (outline built in Lens.jsx): black round a
+   window whose sides bow out like a curved CRT, thinnest at the middle of
+   each side, thicker at the top and bottom than at the sides, deep in the
+   corners. Along its edge the colour splits, red out into the black, blue
+   in over the page. The black border is crisp where it comes closest to the
+   middle and blurs progressively towards the corners. Drawn and blurred
+   once per screen size on this canvas (paintRim in Lens.jsx), so scrolling
+   never redraws it. */
+.lens__rim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 36;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Blocks the lens is moving get their own GPU layer, so bending them never
+   repaints the page. (Not `filter`: the rim's blur is only written at rest,
+   and promising it kept a filter-ready layer on every block.) */
+[data-lens][data-lensing] { will-change: transform; }
+
+/* warp.js writes each block's mapping about its centre. */
+[data-lens] { transform-origin: 50% 50%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lens__screen { transition: none; }
+}
+
+/* Text bent piece by piece (warp.js, units.js): each word, or each letter of
+   display type, is its own bend unit. (Not a GPU layer each: hundreds of
+   them near the rim cost more to composite than to draw.) */
+.lens-unit { display: inline-block; transform-origin: 50% 50%; }
+/* A text block keeps its own stacking, bent whole or piece by piece, so
+   what sits behind its text (a callout's colour chip) stays behind it. */
+[data-lens='words'] { isolation: isolate; }
+/* Bent piece by piece, a link's words can drift over its neighbour's flat
+   box: they sit above every link's box, so the pointer meets the link whose
+   words it is on. (Empty decorations behind the text, like a chip, stay.) */
+[data-pieces] :is(a, button) .lens-unit:not(:empty), :is(a, button)[data-pieces] .lens-unit:not(:empty) { position: relative; z-index: 1; }
+
+/* Typing a split element: the next piece shows as a block caret. */
+[data-caret] { visibility: visible !important; color: transparent !important; background: var(--accent); }
+

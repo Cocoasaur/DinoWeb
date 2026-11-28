@@ -4,19 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        paper: 'var(--paper)',
-        sheet: 'var(--sheet)',
+        concrete: 'var(--concrete)',
+        floor: 'var(--floor)',
         ink: 'var(--ink)',
-        'ink-soft': 'var(--ink-soft)',
-        'ink-faint': 'var(--ink-faint)',
-        ice: 'var(--ice)',
-        line: 'var(--line)',
-        accent: 'var(--accent)',
+        acid: 'var(--acid)',
       },
       fontFamily: {
-        sans: ['"Space Grotesk Variable"', 'system-ui', 'sans-serif'],
-        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
-        mono: ['"Martian Mono Variable"', 'ui-monospace', 'monospace'],
+        sans: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        display: ['"Unbounded Variable"', '"Arial Black"', 'sans-serif'],
       },
     },
   },

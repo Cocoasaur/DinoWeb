@@ -27,5 +27,12 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    // The portfolio must render the same in every engine: the consistency
+    // checks run in Firefox too (its own browser, not the system Chrome).
+    {
+      name: 'firefox',
+      testMatch: /consistency\.spec\.js/,
+      use: { ...devices['Desktop Firefox'], launchOptions: {} },
+    },
   ],
 })

@@ -1,0 +1,80 @@
+import { SplitText } from '../motion/gsap'
+import { splitChars } from '../motion/text'
+
+// A bend unit: a piece of a text block small enough that bending it on its
+// own (warp.js) follows the glass's curve, so a line arcs and a paragraph
+// bows instead of tilting as one slab. Words, the letters of big display
+// type, and the odd element that has no text to split (an arrow, a label
+// whose text changes live).
+
+// Display type bends letter by letter (it is big enough to show the curve
+// within a word), as does text typed letter by letter (data-lens-chars).
+const DISPLAY = '[data-r="chars"], .display, [data-lens-chars]'
+// Text that React rewrites live (a clock, a count) stays whole. (Text that
+// types itself in splits like any other: the typing shows its pieces in turn.)
+const WHOLE = '[data-lens-whole]'
+
+// Blocks split since the warp last looked (warp.js: its mutation observer
+// lets the DOM changes of a split pass instead of measuring everything
+// again). Anything that splits text inside a lens block notes it here.
+const fresh = new Set()
+// (No warp to take them, as on a page without the lens: never let it grow.)
+const FRESH_MAX = 512
+
+/** Notes that `block`'s text has just been split into pieces. */
+export function noteSplit(block) {
+  if (fresh.size > FRESH_MAX) fresh.clear()
+  fresh.add(block)
+}
+
+/** The blocks split since the last call (and forgets them). */
+export function takeFreshSplits() {
+  const blocks = [...fresh]
+  fresh.clear()
+  return blocks
+}
+
+/**
+ * Splits every not-yet-split `[data-lens="words"]` block in `root` (or
+ * `root` itself) into bend units, each marked `.lens-unit`. Idempotent.
+ */
+export function splitUnits(root) {
+  // Innermost first: a block may hold words blocks of its own (text React
+  // replaces, keyed so it arrives as a new element to split).
+  const blocks = [...root.querySelectorAll('[data-lens="words"]')].reverse()
+  if (root.matches?.('[data-lens="words"]')) blocks.push(root)
+  for (const block of blocks) {
+    if (block.hasAttribute('data-split') || !block.isConnected) continue
+    block.setAttribute('data-split', '')
+    noteSplit(block)
+    const displays = block.matches(DISPLAY)
+      ? [block]
+      : [...block.querySelectorAll(DISPLAY)].filter(el => !el.parentElement.closest(DISPLAY) && !el.closest(WHOLE))
+    // (splitChars keeps its split, so letters split for an inner block stay.)
+    for (const el of displays) {
+      splitChars(el)
+      for (const mask of el.querySelectorAll('.split-char-mask')) mask.classList.add('lens-unit')
+    }
+    if (!block.matches(DISPLAY)) {
+      const ignore = [...block.querySelectorAll(`${DISPLAY}, ${WHOLE}, [data-lens="words"]`)]
+      SplitText.create(block, { type: 'words', wordsClass: 'lens-unit lens-word', aria: 'none', ...(ignore.length ? { ignore } : {}) })
+    }
+    // Whatever is left with no unit in or around it (an icon, a whole label)
+    // is a unit of its own: the innermost such element (deepest first), so a
+    // whole label inside a link is the unit, not the list item around it.
+    for (const el of [...block.querySelectorAll('*')].reverse()) {
+      if (el.tagName === 'BR' || el.closest('.lens-unit') || el.querySelector('.lens-unit')) continue
+      // (An icon is one unit: its own shapes are not.)
+      if (el.parentElement?.closest('svg')) continue
+      if (!el.getClientRects().length) continue
+      // (Something that moves by its own transform keeps it.)
+      if (getComputedStyle(el).transform !== 'none') continue
+      el.classList.add('lens-unit')
+    }
+  }
+}
+
+/** The units of a split block, outermost only. */
+export function unitsOf(block) {
+  return [...block.querySelectorAll('.lens-unit')].filter(el => !el.parentElement.closest('.lens-unit'))
+}

@@ -25,6 +25,8 @@ import claude from '../assets/icons/skills/tools/Claude.svg';
 import godot from '../assets/icons/skills/tools/Godot_Engine.svg';
 import git from '../assets/icons/skills/tools/Git.svg';
 import github from '../assets/icons/skills/tools/Github.svg';
+import gsap from '../assets/icons/skills/frontend/GSAP.svg';
+import drawio from '../assets/icons/skills/tools/drawio.svg';
 
 export const SKILL_GROUPS = [
     {
@@ -35,7 +37,7 @@ export const SKILL_GROUPS = [
             { name: 'TypeScript', icon: typescript },
             { name: 'Python', icon: python },
             { name: 'Java', icon: java },
-            { name: 'GDScript' },
+            { name: 'GDScript', icon: godot },
         ],
     },
     {
@@ -50,7 +52,7 @@ export const SKILL_GROUPS = [
             { name: 'Vite', icon: vite },
             { name: 'Node.js', icon: node },
             // Added by this redesign; not yet on the résumé.
-            { name: 'GSAP' },
+            { name: 'GSAP', icon: gsap },
         ],
     },
     {
@@ -73,7 +75,7 @@ export const SKILL_GROUPS = [
             { name: 'Postman', icon: postman },
             { name: 'Visual Studio Code', icon: vscode },
             { name: 'Figma', icon: figma },
-            { name: 'draw.io' },
+            { name: 'draw.io', icon: drawio },
             { name: 'Tkinter', icon: tkinter },
             { name: 'Godot Engine', icon: godot },
         ],

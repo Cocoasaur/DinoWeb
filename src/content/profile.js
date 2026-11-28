@@ -7,7 +7,7 @@ export const PROFILE = {
     brand: 'DinoWeb',
     den: "JL's Dev Den",
     versionTag: 'NOT_A_FOSSIL_YET',
-    role: 'Full-Stack Developer',
+    role: 'Frontend Developer',
     study: 'BS Computer Science',
     school: 'University of San Agustin',
     graduation: 'Expected June 2027',
@@ -29,7 +29,7 @@ export const CONTACT = {
     email: 'cocoasaurjl@gmail.com',
     socials: [
         { label: 'GitHub', detail: 'Code & experiments', href: 'https://github.com/Cocoasaur' },
-        { label: 'LinkedIn', detail: 'Work & connections', href: 'https://linkedin.com/in/dinoweb' },
+        { label: 'LinkedIn', detail: 'Work & connections', href: 'https://www.linkedin.com/in/jl-arquesola' },
         { label: 'Stack Overflow', detail: 'Questions & answers', href: 'https://stackoverflow.com/users/24706411/jlkoko' },
     ],
 };

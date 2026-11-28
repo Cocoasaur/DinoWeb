@@ -1,0 +1,33 @@
+/* Board mode: the page becomes one plane (the world) that the camera moves
+   (camera.js). Each section is a cluster placed on it by layout.js, on a
+   borderless field of its own colour that the lens draws curved with the
+   glass, with open screen between the fields. */
+html[data-board], html[data-board] body { overflow: hidden; overscroll-behavior: none; }
+
+[data-mode='board'] .page {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 0;
+  transform-origin: 0 0;
+}
+/* Its own GPU layer only while it moves (camera.js: data-moving): at rest it
+   is drawn again at the zoom it stopped at, sharp close up and cheap far out. */
+html[data-moving] [data-mode='board'] .page { will-change: transform; }
+
+[data-mode='board'] [data-cluster-key] {
+  position: absolute;
+  width: 100vw;
+  /* (Its colour field is drawn curved by the lens's surface where it can:
+     lens.css [data-fields]; elsewhere it keeps its own CSS colour.) */
+}
+
+/* Text stays selectable, but a drag never starts a selection. */
+/* (On the root alone: everything inside follows it, and a rule on every
+   element would restyle the whole page each time a drag starts and ends.) */
+html[data-dragging] { -webkit-user-select: none; user-select: none; }
+
+/* The overview, or zoomed out: clusters are targets. */
+html:is([data-overview], [data-far]) [data-cluster-key] { cursor: pointer; }
+html:is([data-overview], [data-far]) [data-cluster-key] > * { pointer-events: none; }

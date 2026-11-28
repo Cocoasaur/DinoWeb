@@ -2,127 +2,195 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Z-stack identity. Navy ink and ice blue carry over from the site's earlier
-   "Demain soir bleu" theme; signal lime is the single accent and is only ever
-   used as a fill, never as text on the light sheet. */
+/* Seven tones on CRT glass (below). Two faces: Unbounded, wide and heavy,
+   for the few big words; JetBrains Mono for everything else. Sizes scale
+   with the viewport width so a cluster keeps its composition. */
 :root {
-  --paper: #f3f6fa;
-  --sheet: #ffffff;
-  --ink: #0a1e3d;
-  --ink-soft: rgba(10, 30, 61, 0.7);
-  --ink-faint: rgba(10, 30, 61, 0.44);
-  --ice: #bbdaff;
-  --ice-deep: #8fb4ea;
-  --ice-pale: #e4eefb;
-  --line: rgba(10, 30, 61, 0.16);
-  --accent: #c8f53a;
-  --gutter: clamp(20px, 3.2vw, 48px);
-  color-scheme: light;
+    /* What the glass hides of the flat page along each side (Lens.jsx sets
+       them from the curve), and what is left: full-screen layouts keep inside. */
+    --glass-top: 0px;
+    --glass-right: 0px;
+    --glass-bottom: 0px;
+    --glass-left: 0px;
+    --safe-w: calc(100vw - var(--glass-left) - var(--glass-right));
+    --safe-h: calc(100svh - var(--glass-top) - var(--glass-bottom));
+  --phosphor: #d7d6d0;
+  --surface: #d7d6d0;
+  --ink: #151513;
+  --accent: #2f7a3a;
+  --muted: #6e6d66;
+  --line: rgba(21, 21, 19, 0.17);
+  --margin: clamp(16px, 2.2vw, 48px);
+  --gutter: clamp(10px, 1.1vw, 22px);
+  --t-mega: clamp(56px, 14.5vw, 300px);
+  --t-xl: clamp(40px, 7.6vw, 168px);
+  --t-l: clamp(26px, 3.6vw, 80px);
+  --t-m: clamp(14px, 1.2vw, 24px);
+  --t-s: clamp(11px, 0.86vw, 17px);
+  --glass-h: 100svh;
+  /* One of the twelve columns, and the step to the next. */
+  --col: calc((100vw - var(--margin) * 2 - var(--gutter) * 11) / 12);
+  --step: calc(var(--col) + var(--gutter));
+  color-scheme: light dark;
+}
+
+/* Seven tones, one per section, chosen in OKLCH (perceptual lightness,
+   chroma, hue) so no section shouts:
+   - deep fields, L ≈ .44, C ≈ .10–.12: Works blue (258°), Craft green
+     (148°, the dino's), About graphite; all share one warm butter accent;
+   - light fields, L ≈ .86–.90, C ≈ .06–.08: Certificates butter (92°), Experience
+     rose (28°); each accent is a deep shade of its own hue;
+   - neutrals: Home's warm light grey (the portfolio's main colour), paper.
+   On the board light and dark alternate like a checkerboard, so every
+   neighbour contrasts. Each tone sets its own screen, ink, accent, muted and
+   hairline colours (ink and muted ≥ 4.5:1 on every surface). */
+:root {
+  --screen-grey: #d9d7d0;
+  --screen-blue: #265191;
+  --screen-green: #276434;
+  --screen-graphite: #202226;
+  --screen-butter: #f0dda5;
+  --screen-rose: #f9c2b9;
+  --screen-paper: #f6f5f1;
+  /* Zoomed out: dark glass between the colour fields. */
+  --screen-night: #0c0d10;
+}
+
+[data-screen='grey'] { --surface: #d9d7d0; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
+[data-screen='blue'] { --surface: #265191; --ink: #efece4; --accent: #f8dc86; --muted: #c5d2e5; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='green'] { --surface: #276434; --ink: #efece4; --accent: #f8dc86; --muted: #cbddcd; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='graphite'] { --surface: #202226; --ink: #efece4; --accent: #f8dc86; --muted: #b4bed2; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='butter'] { --surface: #f0dda5; --ink: #201a09; --accent: #634900; --muted: #5d553c; --line: color-mix(in srgb, #201a09 20%, transparent); color: var(--ink); }
+[data-screen='rose'] { --surface: #f9c2b9; --ink: #271513; --accent: #7e3029; --muted: #6a4d49; --line: color-mix(in srgb, #271513 20%, transparent); color: var(--ink); }
+[data-screen='paper'] { --surface: #f6f5f1; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
+[data-screen='night'] { --surface: #0c0d10; --ink: #ece8dc; --accent: #f8dc86; --muted: #8d8b85; --line: color-mix(in srgb, #ece8dc 20%, transparent); color: var(--ink); }
+
+@media (max-width: 767px) {
+  :root {
+    --margin: 18px;
+    --gutter: 10px;
+    --t-mega: 19vw;
+    --t-xl: 13vw;
+    --t-l: 8vw;
+    --t-m: 14px;
+    --t-s: 11px;
+  }
 }
 
 @layer base {
   html {
-    background: var(--paper);
+    background: var(--phosphor);
+    scrollbar-width: none;
     -webkit-text-size-adjust: 100%;
   }
 
+  html::-webkit-scrollbar { display: none; }
+
   body {
     min-width: 320px;
-    background: var(--paper);
+    background: var(--phosphor);
     color: var(--ink);
     font-family: theme('fontFamily.sans');
-    font-size: 16px;
-    line-height: 1.5;
+    font-size: var(--t-m);
+    font-weight: 400;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
-  ::selection {
-    background: var(--accent);
-    color: var(--ink);
-  }
+  ::selection { background: var(--accent); color: var(--surface); }
 
-  :focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  /* The skip link: out of sight until a keyboard reaches it, then a plain
+     chip at the top of the glass. */
+  .skip {
+    position: fixed;
+    top: 6vh;
+    left: 6vw;
+    z-index: 60;
+    padding: 0.7em 1.1em;
+    background: #f6f5f1;
+    color: #1f1a09;
+    font-size: var(--t-s);
+    text-transform: lowercase;
+    letter-spacing: 0.04em;
+    translate: 0 -200%;
+    opacity: 0;
   }
+  .skip:focus-visible { translate: none; opacity: 1; outline-color: #135d27; }
+
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; }
+  h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+  ol, ul { padding: 0; list-style: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
 
 @layer components {
-  /* Monospace metadata: indices, coordinates, status. */
-  .meta {
-    font-family: theme('fontFamily.mono');
-    font-size: 10.5px;
-    font-weight: 500;
-    font-stretch: 87.5%;
-    line-height: 1.4;
-    letter-spacing: 0.02em;
+  /* The few big words. */
+  .display {
+    font-family: theme('fontFamily.display');
+    font-weight: 800;
+    line-height: 0.88;
+    letter-spacing: -0.035em;
     text-transform: uppercase;
   }
 
-  /* The serif voice: one emphasised word per statement, swiped with the
-     accent like a highlighter. */
-  .mark {
-    font-family: theme('fontFamily.serif');
-    font-style: italic;
-    font-weight: 400;
-    letter-spacing: -0.02em;
-    padding: 0 0.1em 0 0.04em;
-    background: linear-gradient(transparent 66%, var(--accent) 66% 90%, transparent 90%);
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-  }
+  .display--light { font-weight: 300; letter-spacing: -0.03em; text-transform: none; line-height: 1.02; }
 
-  /* A plate you can press: the hard offset shadow is its thickness. */
-  .plate-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    padding: 13px 18px;
-    border: 1.5px solid var(--ink);
-    border-radius: 4px;
-    background: var(--ink);
-    color: var(--paper);
+  /* Small monospace labels: [01] SECTION. */
+  .label {
+    font-size: var(--t-s);
     font-weight: 500;
-    font-size: 15px;
-    letter-spacing: -0.01em;
-    text-decoration: none;
-    box-shadow: 5px 5px 0 var(--accent), 5px 5px 0 1.5px var(--ink);
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
 
-  .plate-button:hover {
-    transform: translate(2px, 2px);
-    box-shadow: 3px 3px 0 var(--accent), 3px 3px 0 1.5px var(--ink);
-  }
+  .label--ink { color: var(--ink); }
 
-  .plate-button:active {
-    transform: translate(5px, 5px);
-    box-shadow: 0 0 0 var(--accent), 0 0 0 1.5px var(--ink);
-  }
+  .hairline { height: 1px; background: var(--line); transform-origin: 0 50%; }
 
-  .plate-button--ghost {
-    background: var(--sheet);
-    color: var(--ink);
-    box-shadow: 5px 5px 0 var(--ice), 5px 5px 0 1.5px var(--ink);
-  }
+  .link { position: relative; white-space: nowrap; }
 
-  .plate-button--ghost:hover { box-shadow: 3px 3px 0 var(--ice), 3px 3px 0 1.5px var(--ink); }
-  .plate-button--ghost:active { box-shadow: 0 0 0 var(--ice), 0 0 0 1.5px var(--ink); }
-
-  /* Page backdrop: a dot lattice that fades toward the edges. */
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background-image: radial-gradient(circle at 1px 1px, rgba(10, 30, 61, 0.2) 1px, transparent 1.6px);
-    background-size: 26px 26px;
-    -webkit-mask-image: radial-gradient(ellipse 80% 75% at 68% 48%, #000 10%, transparent 78%);
-    mask-image: radial-gradient(ellipse 80% 75% at 68% 48%, #000 10%, transparent 78%);
+  /* Beam redraw (src/motion/text.js): pointed at or focused, a text
+     button is redrawn by the CRT's beam. A one-pixel phosphor line runs
+     along its baseline left to right, and each piece of its text (a word, a
+     letter of display type: the lens's bend pieces) turns the accent as the
+     beam passes, without moving. Let go, the beam retraces right to left
+     and the pieces cool. Each piece carries its own share of the line, so
+     the beam bends with the text. --beam-in / --beam-out: when the beam
+     reaches the piece; --beam-time: how long it takes to cross it. */
+  .beam {
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 0% 1px;
+    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s), text-shadow 0.2s linear var(--beam-out, 0s);
   }
+  [data-lit] .beam, .beam[data-lit] {
+    color: var(--accent);
+    background-size: 100% 1px;
+    text-shadow: 0 0 0.4em color-mix(in srgb, var(--accent) 40%, transparent);
+    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s), text-shadow 0.2s linear var(--beam-in, 0s);
+  }
+  /* (Icons in a button light with it, but carry no line.) */
+  svg.beam { background: none; }
+  [data-lit] svg.beam { color: var(--accent); }
+
+  /* Focus on bent text: the beam shows it on links; anything else gets the
+     ring on its words, where they are. */
+  [data-split] :is(a, button):focus-visible, :is(a, button)[data-split]:focus-visible { outline: none; }
+  :is([data-split] :is(a, button), :is(a, button)[data-split]):not(.link, [data-beam-host]):focus-visible .lens-unit { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .arrow { display: inline-block; width: 0.62em; height: 0.62em; margin-left: 0.25em; }
 }
 
+@keyframes caret { 50% { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .plate-button { transition: none; }
+  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; text-shadow: none; }
 }

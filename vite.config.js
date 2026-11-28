@@ -4,10 +4,49 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const DAY = 24 * 60 * 60
 
+// The two Latin fonts are otherwise found only once the stylesheet has
+// arrived (page → CSS → font): preload them from the page itself, so the
+// first text is drawn in its own face sooner.
+const FONTS = /(?:unbounded|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/
+// The stylesheet doesn't hold up the first paint: the loading screen (styled
+// inline) covers the page until the app is ready, so the site's CSS loads
+// alongside instead of before it.
+function asyncStyles() {
+  return {
+    name: 'dinoweb-async-styles',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html.replace(/<link rel="stylesheet"( crossorigin)? href="([^"]+\.css)">/g, (_, crossorigin = '', href) =>
+          `<link rel="preload" as="style"${crossorigin} href="${href}" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet"${crossorigin} href="${href}"></noscript>`)
+      },
+    },
+  }
+}
+
+function preloadFonts() {
+  return {
+    name: 'dinoweb-preload-fonts',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        if (!bundle) return html
+        return Object.keys(bundle).filter(file => FONTS.test(file)).map(file => ({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/DinoWeb/${file}`, crossorigin: '' },
+          injectTo: 'head',
+        }))
+      },
+    },
+  }
+}
+
 export default defineConfig({
   base: '/DinoWeb/',
   plugins: [
     react(),
+    preloadFonts(),
+    asyncStyles(),
     VitePWA({
       // New builds activate on their own. public/legacy-upgrade.js additionally
       // reloads tabs still showing the pre-redesign shell, whose own code only
@@ -19,8 +58,8 @@ export default defineConfig({
         name: 'DinoWeb — John Jessienel Arquesola',
         short_name: 'DinoWeb',
         description: 'Portfolio of John Jessienel Arquesola, full-stack developer.',
-        theme_color: '#f3f6fa',
-        background_color: '#f3f6fa',
+        theme_color: '#818388',
+        background_color: '#818388',
         display: 'standalone',
         start_url: '/DinoWeb/',
         scope: '/DinoWeb/',
@@ -36,8 +75,8 @@ export default defineConfig({
         // so an update never re-downloads the whole site.
         globPatterns: [
           '**/*.{html,webmanifest,js,css}',
-          'assets/*-latin-wght-normal-*.woff2',
-          'assets/instrument-serif-latin-400-italic-*.woff2',
+          'assets/unbounded-latin-wght-normal-*.woff2',
+          'assets/jetbrains-mono-latin-wght-normal-*.woff2',
         ],
         cleanupOutdatedCaches: true,
         navigateFallback: '/DinoWeb/index.html',

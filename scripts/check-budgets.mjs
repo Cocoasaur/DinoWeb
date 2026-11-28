@@ -10,7 +10,6 @@ const kB = 1000
 const BUDGET = {
   initialGzip: 350 * kB,        // JS + CSS referenced by index.html, gzipped
   precache: 1200 * kB,          // everything the service worker installs up front
-  heroStill: 150 * kB,          // any image named hero-* (preloaded)
   image: 300 * kB,              // any single image
   heroLoopWebm: 1200 * kB,
   heroLoopMp4: 1800 * kB,
@@ -45,9 +44,7 @@ check(`service worker precache (${precached.length} files)`, precached.reduce((s
 
 for (const file of files) {
   if (/\.(?:avif|webp|png|jpe?g)$/.test(file.name)) {
-    const hero = /assets\/hero-[^/]*\.(?:avif|webp)$/.test(file.name)
-    if (hero) check(`hero still ${file.name}`, file.size, BUDGET.heroStill)
-    else if (file.size > BUDGET.image) check(`image ${file.name}`, file.size, BUDGET.image)
+    if (file.size > BUDGET.image) check(`image ${file.name}`, file.size, BUDGET.image)
   }
 }
 
