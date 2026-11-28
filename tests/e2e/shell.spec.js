@@ -599,7 +599,8 @@ test('home carries DINOWEB, huge and faint behind the dino; the contact address 
     return inked
   }), { timeout: 5000 }).toBeGreaterThan(50)
   // Behind the dino, and faint.
-  expect(await word.evaluate(el => Number(getComputedStyle(el.parentElement).zIndex))).toBeLessThan(await page.locator('.plate__specimen').evaluate(el => Number(getComputedStyle(el).zIndex)))
+  // (Past its box-less fade wrapper.)
+  expect(await word.evaluate(el => Number(getComputedStyle(el.closest('.hero__word-in').parentElement).zIndex))).toBeLessThan(await page.locator('.plate__specimen').evaluate(el => Number(getComputedStyle(el).zIndex)))
   expect(await word.evaluate(el => getComputedStyle(el).color)).toMatch(/color\(srgb .* 0\.0\d+\)|rgba\(.*, 0\.0\d+\)/)
   await expect(page.locator('.hero__line')).toHaveCount(0)
   await page.keyboard.press('7')
@@ -1326,6 +1327,32 @@ test('the loading screen fails without a box: only the wordmark, the bar and the
     await expect(page.locator('.boot__status')).toContainText(/no signal/i)
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+test('flying to Contact keeps its email and links inside the glass, wherever the pointer leans', async ({ page }) => {
+  for (const viewport of [{ width: 2000, height: 1040 }, { width: 938, height: 733 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('./')
+    for (const side of [0.98, 0.02]) {
+      await page.mouse.move(viewport.width * side, viewport.height / 2)
+      await page.keyboard.press('7')
+      await page.waitForTimeout(3500)
+      // Where the blocks lie before the glass bends them, against what the glass hides.
+      const fit = await page.evaluate(() => {
+        const inset = n => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--glass-${n}`))
+        const flat = [...document.querySelectorAll('#contact [data-lens]')].map(el => {
+          const kept = el.style.transform
+          el.style.transform = ''
+          const box = el.getBoundingClientRect()
+          el.style.transform = kept
+          return box
+        }).filter(box => box.width > 0)
+        return { left: Math.min(...flat.map(b => b.left)) - inset('left'), right: innerWidth - inset('right') - Math.max(...flat.map(b => b.right)) }
+      })
+      expect(fit.left).toBeGreaterThanOrEqual(-1)
+      expect(fit.right).toBeGreaterThanOrEqual(-1)
+    }
+  }
 })
 
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
