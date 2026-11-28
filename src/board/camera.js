@@ -31,6 +31,12 @@ const GUIDE_Y = 0.1
 // above the glass's bottom edge (instead of GUIDE_Y past it, which left the
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
+// A section flown to keeps its content inside what the glass shows (its
+// glassInsets), with this share of the screen's width to spare: the flight
+// zooms out just enough if it wouldn't fit, and until the board is moved by
+// hand again the lean may not push it under the rim (Contact's email fills
+// the screen's width, and the lean is ~12% of it).
+const FRAME_PAD = 0.012
 // The view leans towards the pointer: twice ntch's WORLD.lookPx (90 × 60 of
 // its 1512 × 982 layout px), which across a whole section is too slight to
 // notice. The pointer is smoothed first (ntch's eye, 180 ms), then the lean
@@ -106,6 +112,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   let flight = null
   let overview = null // the pose to return to
   let focused = null // while a panel is open: the pose to return to
+  let framed = null // the content of the section a flight landed on ({ x0, x1 }, board px), until the board is moved by hand
+  let insets = null // what the glass hides along each side (glassInsets)
   let settleTimer = 0
   let layoutTimer = 0
   let nearest = -1
@@ -126,7 +134,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const all = [...boxes.values()]
     // (Measured from where the glass's visible bottom is: it hides a band
     // along the screen's bottom edge.)
-    floorInset = glassInsets(W, H).bottom
+    insets = glassInsets(W, H)
+    floorInset = insets.bottom
     floors = new Set(all.filter(b => !all.some(o => o !== b && o.y >= b.y + b.h && o.x < b.x + b.w && o.x + o.w > b.x)))
     const hero = boxes.get(clusters.find(el => el.dataset.clusterKey === 'intro')) ?? boxes.values().next().value
     home = { x: hero.x + W / 2, y: hero.y + H / 2, z: 1 }
@@ -257,6 +266,13 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       lookX = clamp((eye.x - W / 2) / (W / 2), -1, 1) * LOOK_X * W * share
       lookY = clamp((eye.y - H / 2) / (H / 2), -1, 1) * LOOK_Y * H * share
     }
+    // A section just flown to: the lean keeps its content inside the glass.
+    if (framed) {
+      const pad = FRAME_PAD * W
+      const left = (framed.x0 - cam.x) * cam.z + W / 2 - insets.left - pad
+      const right = W - insets.right - pad - ((framed.x1 - cam.x) * cam.z + W / 2)
+      lookX = clamp(lookX, -Math.max(0, right), Math.max(0, left))
+    }
     const ease = 1 - Math.exp(-dt / LOOK_EASE)
     look.x = Math.abs(lookX - look.x) < LOOK_REST ? lookX : look.x + (lookX - look.x) * ease
     look.y = Math.abs(lookY - look.y) < LOOK_REST ? lookY : look.y + (lookY - look.y) * ease
@@ -308,6 +324,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   function stop() {
+    framed = null
     flight?.kill()
     flight = null
     root.removeAttribute('data-flying')
@@ -360,8 +377,35 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const rect = el.getBoundingClientRect()
       y = cam.y + (look.y + rect.top + rect.height / 2 - H / 2) / cam.z
     }
-    y = box.h > H ? clamp(y, box.y + half, box.y + box.h - half) : box.y + box.h / 2
-    return { x: box.x + box.w / 2, y, z: 1 }
+    // Zoomed out just enough that its content fits inside what the glass
+    // shows (FRAME_PAD to spare), never in.
+    const x = box.x + box.w / 2
+    const content = contentOf(cluster)
+    const reach = content ? Math.max(x - content.x0, content.x1 - x) : 0
+    const room = W / 2 - Math.max(insets.left, insets.right) - FRAME_PAD * W
+    const z = reach > room ? clamp(room / reach, MIN_ZOOM, 1) : 1
+    const shown = H / (2 * z)
+    y = box.h > H / z ? clamp(y, box.y + shown, box.y + box.h - shown) : box.y + box.h / 2
+    return { x, y, z }
+  }
+
+  // The horizontal extent of a cluster's content (its lens blocks), board px.
+  function contentOf(cluster) {
+    let x0 = Infinity
+    let x1 = -Infinity
+    for (const el of cluster.querySelectorAll('[data-lens]')) {
+      if (!el.offsetWidth) continue
+      let x = 0
+      let node = el
+      while (node && node !== world) {
+        x += node.offsetLeft
+        node = node.offsetParent
+      }
+      if (node !== world) continue
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x + el.offsetWidth)
+    }
+    return x1 > x0 ? { x0, x1 } : null
   }
 
   function flyToElement(el, options) {
@@ -369,6 +413,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (!pose) return
     setOverview(false, { fly: false })
     flyTo(pose, options)
+    framed = contentOf(el.closest('[data-cluster-key]'))
     // (Where it lands, so that section's entrances can play on the way:
     // useReveals.)
     window.dispatchEvent(new CustomEvent('board:flight', { detail: { target: el.closest('[data-cluster-key]'), duration: options?.duration ?? 1.1 } }))
