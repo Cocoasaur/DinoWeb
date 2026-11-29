@@ -12,8 +12,9 @@ import './lens.css'
 // ntch's vignette curve (darkness = strength · smoothstep(edge, 2, r²), r² = 2
 // at the corners) as [share of the half-diagonal, darkness] stops, at a share
 // of its strength: a light page darkens much more visibly than ntch's
-// near-black one.
-const SHARE = 0.32
+// near-black one. (0.32 darkened the text near the sides enough to read as
+// soft; 0.24 keeps the falloff.)
+const SHARE = 0.24
 function vignetteStops() {
   const strength = 3 * VIGNETTE * VIGNETTE * (0.35 + 0.65 * VIGNETTE) * SHARE
   const spread = Math.min(1, VIGNETTE * VIGNETTE * (0.6 + 0.4 * CURVATURE))
@@ -39,14 +40,20 @@ const LITE_SLOW_MS = 28
 const LITE_SLOW_WINDOWS = 2
 const LITE_FAST_MS = 18
 
-// CRT scanlines: a faint dark line every few px, bowed with the glass.
-// SCAN_STEP is the pitch in CSS px, snapped to whole device pixels (so at a
-// fractional pixel ratio every line lands the same way and no moiré beats
-// through); each line is SCAN_WIDTH_DEVICE device pixels thick.
+// CRT scanlines: a faint dark line every few px, bowed with the glass, over
+// everything (text included: at 0.11 they made every line of text read
+// soft at a 1.67 pixel ratio). SCAN_STEP is the pitch in CSS px; it is drawn
+// at SCAN_STEP_DEVICE whole device pixels (3 at 1×, 5 at 1.67×), so every
+// line lands the same way and no moiré beats through; each line is
+// SCAN_WIDTH_DEVICE device pixels thick. SCAN_BOW: how much they bow with
+// the glass (RIM_BULGE, as the rim; 0: straight, each line on one pixel row).
 const SCAN_STEP = 3
 const SCAN_WIDTH_DEVICE = 1
-const SCAN_ALPHA = 0.11
+const SCAN_ALPHA = 0.06
+const SCAN_BOW = RIM_BULGE
 const SCAN_POINTS = 14 // per line: enough for a smooth bow
+/** The scanlines' pitch in whole device pixels at pixel ratio `scale`. */
+const SCAN_STEP_DEVICE = scale => Math.max(1, Math.round(SCAN_STEP * scale))
 
 /**
  * The glass window inside the rim, as an SVG path for a `width` × `height`
@@ -158,14 +165,14 @@ function paintRim(canvas, width, height, d) {
     glass.strokeStyle = `rgba(0,0,0,${SCAN_ALPHA})`
     // (In device pixels: a whole number of them per line and per pitch, each
     // line centred on a pixel row where the glass is flat, at its middle.)
-    const pitch = Math.max(1, Math.round(SCAN_STEP * scale)) / scale
+    const pitch = SCAN_STEP_DEVICE(scale) / scale
     const thick = SCAN_WIDTH_DEVICE / scale
     glass.lineWidth = thick
     glass.beginPath()
     const first = Math.round(height / 2 / pitch) * pitch - Math.ceil((height * 0.8) / pitch) * pitch + thick / 2
     for (let y = first; y < height * 1.3; y += pitch) {
       for (let step = 0; step <= SCAN_POINTS; step++) {
-        const [x, bentY] = bend(g, -width * 0.6 + (width * 2.2 * step) / SCAN_POINTS, y, RIM_BULGE)
+        const [x, bentY] = SCAN_BOW ? bend(g, -width * 0.6 + (width * 2.2 * step) / SCAN_POINTS, y, SCAN_BOW) : [-width * 0.6 + (width * 2.2 * step) / SCAN_POINTS, y]
         if (step) glass.lineTo(x, bentY)
         else glass.moveTo(x, bentY)
       }

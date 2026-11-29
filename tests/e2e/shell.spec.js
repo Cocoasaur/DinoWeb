@@ -1587,6 +1587,49 @@ test('the contact email is centred, sized from how it really renders (a share of
   }
 })
 
+test('experience: after a flight every row, company column included, stays clear of the rim, and a centre block carries no blur', async ({ browser }) => {
+  for (const [viewport, dpr] of [[{ width: 1534, height: 797 }, 1.67], [{ width: 1440, height: 900 }, 1]]) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: dpr, serviceWorkers: 'block' })
+    const page = await context.newPage()
+    await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
+    await page.goto('./')
+    await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
+    for (const side of [0.01, 0.99]) {
+      await page.mouse.move(viewport.width / 2, viewport.height / 2)
+      await page.keyboard.press('6')
+      await page.waitForTimeout(1200)
+      await page.mouse.move(viewport.width * side, viewport.height / 2)
+      await page.waitForTimeout(3500)
+      const look = await page.evaluate(() => {
+        const inset = n => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--glass-${n}`))
+        // (Where they lie flat, the bend set aside for the read.)
+        const flat = el => {
+          const all = [el, ...el.querySelectorAll('.lens-unit')]
+          const kept = all.map(node => node.style.transform)
+          all.forEach(node => { node.style.transform = '' })
+          const box = el.getBoundingClientRect()
+          all.forEach((node, i) => { node.style.transform = kept[i] })
+          return box
+        }
+        const parts = [...document.querySelectorAll('.exp__row')].flatMap(row => [...row.children].map(flat))
+        // A block in the middle of the glass, at rest: never the rim's blur.
+        const centre = [...document.querySelectorAll('[data-lens]')].map(el => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.width > 0 && Math.abs(box.left + box.width / 2 - innerWidth / 2) < innerWidth * 0.2 && Math.abs(box.top + box.height / 2 - innerHeight / 2) < innerHeight * 0.2)
+        return {
+          // FRAME_PAD (3.5% of the width) beyond what the glass hides.
+          clear: Math.min(...parts.map(b => b.left)) >= inset('left') + innerWidth * 0.03 && innerWidth - Math.max(...parts.map(b => b.right)) >= inset('right') + innerWidth * 0.03,
+          centreBlurred: centre.filter(({ el }) => /blur\(/.test(el.style.filter)).length,
+          centres: centre.length,
+        }
+      })
+      expect(look.clear).toBe(true)
+      expect(look.centres).toBeGreaterThan(0)
+      expect(look.centreBlurred).toBe(0)
+    }
+    await context.close()
+  }
+})
+
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
   const page = await context.newPage()

@@ -36,7 +36,9 @@ const CONTACT_BOTTOM_PAD = 0.04
 // zooms out just enough if it wouldn't fit, and until the board is moved by
 // hand again the lean may not push it under the rim (Contact's email fills
 // the screen's width, and the lean is ~12% of it).
-const FRAME_PAD = 0.012
+// (0.012 let a section's text sit in the rim's darkened, haloed band, where
+// it read as cut off and soft: Experience's company column.)
+const FRAME_PAD = 0.035
 // Whether that lean limit applies at all (false: the lean is as free after
 // a flight as anywhere else, and a wide section can run under the rim).
 const FLIGHT_LEAN_GUARD = true
