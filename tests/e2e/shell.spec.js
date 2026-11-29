@@ -1337,6 +1337,36 @@ for (const tier of ['full', 'lite']) {
   })
 }
 
+test('when the site keeps failing to arrive, the loading screen retries quietly three times, then asks for a reload', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.clock.install()
+  await page.route('**/assets/*.js', route => route.abort())
+  let loads = 0
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) loads++ })
+  await page.goto('./', { waitUntil: 'commit' })
+  const boot = page.locator('#boot')
+  const hint = page.locator('.boot__hint')
+  // BOOT_RETRY_MS: each wait in turn, then a reload, with no button anywhere.
+  for (const wait of [8000, 16000, 32000]) {
+    await expect(boot).toHaveAttribute('data-state', 'failed', { timeout: 8000 })
+    await expect(hint).toContainText('it will keep trying')
+    await expect(page.locator('#boot button')).toHaveCount(0)
+    const before = loads
+    await page.clock.fastForward(wait - 500)
+    await page.waitForTimeout(200)
+    expect(loads).toBe(before)
+    await page.clock.fastForward(1000)
+    await expect.poll(() => loads, { timeout: 8000 }).toBe(before + 1)
+  }
+  // After the third: no more promises, and no more reloads.
+  await expect(boot).toHaveAttribute('data-state', 'failed', { timeout: 8000 })
+  await expect(hint).toContainText('reload the page')
+  const last = loads
+  await page.clock.fastForward(120000)
+  await page.waitForTimeout(500)
+  expect(loads).toBe(last)
+})
+
 test('the loading screen fails without a box: only the wordmark, the bar and the message, in the same places as while loading', async ({ page }) => {
   for (const viewport of sizes) {
     await page.setViewportSize(viewport)

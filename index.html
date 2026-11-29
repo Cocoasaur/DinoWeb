@@ -190,6 +190,14 @@
       if (!boot) return
       var SLOW_AFTER = 5000
       var FAIL_AFTER = 45000
+      // After a failure while online (a file that never arrived, or far too
+      // long), the page quietly reloads itself after each of these waits (ms)
+      // in turn, then stops and asks for a reload. The count is kept for the
+      // tab (sessionStorage) and cleared once the site opens.
+      var BOOT_RETRY_MS = [8000, 16000, 32000]
+      var RETRY_KEY = 'boot-retries'
+      var retries = 0
+      try { retries = Number(sessionStorage.getItem(RETRY_KEY)) || 0 } catch (error) { retries = 0 }
       var GLYPHS = {
         D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
         I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
@@ -309,10 +317,18 @@
       function fail(reason) {
         if (state === 'failed' || state === 'done') return
         var offline = reason === 'offline' || navigator.onLine === false
+        var again = !offline && retries < BOOT_RETRY_MS.length
         setState('failed', offline ? 'No signal — offline' : 'No signal', offline
           ? 'You seem to be offline. DinoWeb will try again as soon as you are back.'
-          : 'DinoWeb didn’t finish loading. Check your connection and try again.')
+          : again
+            ? 'DinoWeb didn’t finish loading. Check your connection — it will keep trying.'
+            : 'DinoWeb didn’t finish loading. Check your connection and reload the page.')
         noise()
+        if (again) {
+          var wait = BOOT_RETRY_MS[retries]
+          try { sessionStorage.setItem(RETRY_KEY, String(retries + 1)) } catch (error) { /* private mode */ }
+          timers.push(setTimeout(function () { location.reload() }, wait))
+        }
       }
 
       // A script or stylesheet that never arrived.
@@ -338,6 +354,7 @@
           draw()
         },
         done: function () {
+          try { sessionStorage.removeItem(RETRY_KEY) } catch (error) { /* private mode */ }
           if (state === 'done') return
           timers.forEach(clearTimeout)
           // (It arrived after all: no more excuses.)

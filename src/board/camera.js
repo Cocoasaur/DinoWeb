@@ -37,6 +37,9 @@ const CONTACT_BOTTOM_PAD = 0.04
 // hand again the lean may not push it under the rim (Contact's email fills
 // the screen's width, and the lean is ~12% of it).
 const FRAME_PAD = 0.012
+// Whether that lean limit applies at all (false: the lean is as free after
+// a flight as anywhere else, and a wide section can run under the rim).
+const FLIGHT_LEAN_GUARD = true
 // The view leans towards the pointer: twice ntch's WORLD.lookPx (90 × 60 of
 // its 1512 × 982 layout px), which across a whole section is too slight to
 // notice. The pointer is smoothed first (ntch's eye, 180 ms), then the lean
@@ -267,7 +270,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       lookY = clamp((eye.y - H / 2) / (H / 2), -1, 1) * LOOK_Y * H * share
     }
     // A section just flown to: the lean keeps its content inside the glass.
-    if (framed) {
+    if (FLIGHT_LEAN_GUARD && framed) {
       const pad = FRAME_PAD * W
       const left = (framed.x0 - cam.x) * cam.z + W / 2 - insets.left - pad
       const right = W - insets.right - pad - ((framed.x1 - cam.x) * cam.z + W / 2)
