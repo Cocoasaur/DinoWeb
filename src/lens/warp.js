@@ -24,6 +24,13 @@ const FRINGE_LEAVE = 0.6
 // Points sampled along each side of a block's bent box to find whether any
 // of it reaches the band (the whole box, not only its corners).
 const FRINGE_SIDE_SAMPLES = 4
+// Each fringe is written in steps: its offsets (and blur) to this many
+// device pixels, its strength to 1/FRINGE_ALPHA_STEPS. Each change repaints
+// the block, so the steps set how often a block crossing the band is
+// repainted: finer steps (0.5 px, 1/16) doubled Firefox's p95 frame time
+// mid-drag (33 ms against 17), 1 px and eighths matched the fringe off.
+const FRINGE_STEP_DEVICE_PX = 1
+const FRINGE_ALPHA_STEPS = 8
 // A screen colour under this luminance (0–1) is 'ink' (FRINGE_COLOURS).
 const INK_LUMINANCE = 0.4
 // The bend stays at full strength at every zoom: zoomed out, the whole
@@ -118,14 +125,18 @@ function blockFringe(band, m, w, h) {
  * opposite) in a frame of `scale`, on a `tone` screen: a shadow list (for
  * text-shadow or, as `drop`, a filter), or '' when it is under
  * EDGE_FRINGE_MIN_PX (`min`: the threshold, lower once it is showing).
+ * In steps (FRINGE_STEP_DEVICE_PX, FRINGE_ALPHA_STEPS).
  */
 function fringeCss(band, dx, dy, scale, tone, drop, blur = true, min = EDGE_FRINGE_MIN_PX) {
   const off = Math.hypot(dx, dy)
   if (!band || off < min) return ''
   const dpr = window.devicePixelRatio || 1
-  // (A quarter of a device pixel, in the frame's own px.)
-  const q = v => `${Math.round(v * dpr * 4) / (dpr * 4) / scale}px`
-  const alpha = Math.round(32 * EDGE_FRINGE_ALPHA * Math.min(1, off / band.max)) / 32
+  // (In whole steps of device pixels, in the frame's own px.)
+  const step = FRINGE_STEP_DEVICE_PX / dpr
+  const q = v => `${Math.round(v / step) * step / scale}px`
+  // (Rounded to no offset at all it would only tint the letters: none.)
+  if (!Math.round(dx / step) && !Math.round(dy / step)) return ''
+  const alpha = Math.round(FRINGE_ALPHA_STEPS * EDGE_FRINGE_ALPHA * Math.min(1, off / band.max)) / FRINGE_ALPHA_STEPS
   if (!alpha) return ''
   const smear = blur ? q(off * EDGE_FRINGE_SMEAR) : '0px'
   const { red, blue } = FRINGE_COLOURS[tone] ?? FRINGE_COLOURS.paper
