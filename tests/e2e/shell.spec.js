@@ -1381,6 +1381,22 @@ test('flying to Contact keeps its email and links inside the glass, wherever the
   }
 })
 
+test('under reduced motion the colour fringe stays, still: along the edge once scrolling settles, never in the middle', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  const page = await context.newPage()
+  await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
+  await page.goto('./')
+  await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
+  // (Nothing bends: no transforms on the blocks.)
+  await page.evaluate(() => window.scrollTo(0, 1500))
+  await page.waitForTimeout(1200)
+  const shown = await fringed(page)
+  expect(shown.length).toBeGreaterThan(0)
+  expect(shown.filter(f => centred(f, 1440, 900))).toEqual([])
+  expect(await page.evaluate(() => [...document.querySelectorAll('[data-lens]')].some(el => /matrix/.test(el.style.transform)))).toBe(false)
+  await context.close()
+})
+
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
   const page = await context.newPage()
