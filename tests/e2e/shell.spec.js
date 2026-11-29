@@ -612,6 +612,45 @@ test('home carries DINOWEB, huge and faint behind the dino; the contact address 
   expect(look).toEqual(['rgb(255, 253, 246) / rgb(31, 26, 9)'])
 })
 
+// A screenshot's pixels, read in the page (no image library needed):
+// `regions` are { x, y, w, h } in CSS px; returns each region's RGBA bytes.
+async function screenPixels(page, regions) {
+  const shot = (await page.screenshot()).toString('base64')
+  return page.evaluate(async ({ data, regions }) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${data}`
+    await img.decode()
+    const k = img.naturalWidth / innerWidth
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    context.drawImage(img, 0, 0)
+    return regions.map(r => Array.from(context.getImageData(Math.round(r.x * k), Math.round(r.y * k), Math.max(1, Math.round(r.w * k)), Math.max(1, Math.round(r.h * k))).data))
+  }, { data: shot, regions })
+}
+
+test('home shows the faint DINOWEB title behind the dino once it has faded in', async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1040 })
+  await page.goto('./')
+  await page.mouse.move(1000, 1000)
+  // Its fade has played (on a box-less wrapper it never could) and the glass draws it.
+  await expect(page.locator('.hero__word-in')).toHaveAttribute('data-shown', '', { timeout: 6000 })
+  await expect.poll(() => page.locator('.hero__word-in').evaluate(el => Number(getComputedStyle(el).opacity))).toBe(1)
+  await expect.poll(() => page.locator('.lens__pictures').evaluate(c => Number(c.dataset.drawn))).toBeGreaterThanOrEqual(1)
+  await page.waitForTimeout(1500)
+  // On screen: the word's band is darker with it than without it (taking
+  // its data-shown away stops the glass drawing it; scanlines and dots stay).
+  // (Its last letters, clear of the dino: the word is centred in its canvas.)
+  const box = await page.locator('.hero__word-in').evaluate(el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width * 0.66, y: r.top, w: r.width * 0.18, h: r.height } })
+  const mean = bytes => { let sum = 0; for (let i = 0; i < bytes.length; i += 4) sum += 0.2126 * bytes[i] + 0.7152 * bytes[i + 1] + 0.0722 * bytes[i + 2]; return sum / (bytes.length / 4) }
+  const [withWord] = await screenPixels(page, [box])
+  await page.locator('.hero__word-in').evaluate(el => el.removeAttribute('data-shown'))
+  await page.waitForTimeout(300)
+  const [without] = await screenPixels(page, [box])
+  expect(mean(without) - mean(withWord)).toBeGreaterThan(2)
+})
+
 test('the loading screen is never lit outside the CRT rim, switch-on included', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./', { waitUntil: 'commit' })
