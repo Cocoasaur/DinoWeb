@@ -10,7 +10,7 @@
 
 import { canvasScale, isLite } from './quality'
 import { aspectOf, createGL, rgbOf } from './gl'
-import { EDGE_STEPS, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, outlineFringe } from './glass'
+import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, outlineFringe } from './glass'
 
 export { aspectOf }
 
@@ -79,51 +79,10 @@ void main() {
 // over the pictures once they are drawn (plain, into a layer the screen's
 // size): in the thin band along the glass's edge, red is taken from a little
 // further out (so it sits inward) and blue from a little further in (so it
-// sits outward), each smeared over a few samples weighted by a triangle;
-// green stays put. One colour per pass (pictures.draw), each blended with
-// its own coverage, so a colour spilling past a picture's edge lands over
-// the field instead of darkening it. FRINGE_BAND is shared with BentImage.
-export const FRINGE_BAND = /* glsl */ `
-uniform sampler2D uEdge; // the visible edge: distance from the middle per angle (glass.js: edgeTable)
-uniform vec4 uBand;      // the band: middle x, y, depth, offset at the edge (px)
-uniform vec2 uBandShape; // the fade's power, the edge table's scale (px)
-const float EDGE_STEPS = ${EDGE_STEPS.toFixed(1)};
-
-float edgeAt(float i) {
-  vec4 t = texture2D(uEdge, vec2((i + 0.5) / (EDGE_STEPS + 1.0), 0.5));
-  return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * uBandShape.y;
-}
-
-// How far the blue moves at screen point p (px, outward; red the opposite).
-vec2 fringeAt(vec2 p) {
-  vec2 v = p - uBand.xy;
-  float r = length(v);
-  if (r < 0.001) return vec2(0.0);
-  float u = atan(abs(v.y), max(abs(v.x), 1e-6)) / 1.5707963 * EDGE_STEPS;
-  float i = min(floor(u), EDGE_STEPS - 1.0);
-  float edge = mix(edgeAt(i), edgeAt(i + 1.0), u - i);
-  float t = 1.0 - (edge - r) / uBand.z;
-  if (t <= 0.0) return vec2(0.0);
-  return v / r * uBand.w * pow(min(t, 1.0), uBandShape.x);
-}`
-
-/** The band's edge table as texture bytes (RGBA, one row): each distance in two bytes (FRINGE_BAND's edgeAt). */
-export function edgeBytes(band) {
-  const bytes = new Uint8Array((EDGE_STEPS + 1) * 4)
-  band.table.forEach((r, i) => {
-    const v = Math.round((r / band.most) * 65535)
-    bytes[i * 4] = v >> 8
-    bytes[i * 4 + 1] = v & 255
-    bytes[i * 4 + 3] = 255
-  })
-  return bytes
-}
-
-// Samples each side of a colour's centre, at most (FRINGE_TAPS on the full
-// tier, LITE_FRINGE_TAPS on lite; fewer where the offset is short).
-export const FRINGE_TAPS = 3
-export const LITE_FRINGE_TAPS = 2
-
+// sits outward), each smeared over a few samples weighted by a triangle, and
+// mixed in by EDGE_FRINGE_ALPHA; green stays put. One colour per pass
+// (pictures.draw), each blended with its own coverage, so a colour spilling
+// past a picture's edge lands over the field instead of darkening it.
 const FRINGE = /* glsl */ `
 precision highp float;
 varying vec2 vScreen;
@@ -158,6 +117,8 @@ void main() {
       weight += w;
     }
     sum /= max(weight, 1e-4);
+    vec4 here = at(vScreen);
+    sum = mix(vec2(uChannel < 0.5 ? here.r : here.b, here.a), sum, uBandShape.z);
     color = vec4(vec3(sum.x), sum.y);
   }
   if (color.a <= 0.0) discard;
@@ -278,24 +239,6 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     return known
   }
   const pageTextures = new Set()
-
-  // The visible edge's table as a one-row texture, made again when the
-  // band's edge changes.
-  let edgeTexture = null
-  let edgeFor = null
-  function edgeTable(band) {
-    if (edgeFor === band.table) return edgeTexture
-    edgeFor = band.table
-    edgeTexture ??= gl.createTexture()
-    const bytes = edgeBytes(band)
-    gl.bindTexture(gl.TEXTURE_2D, edgeTexture)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, EDGE_STEPS + 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
-    return edgeTexture
-  }
 
   function measure() {
     // (What each picture had reached, so a re-measure never replays its
@@ -461,12 +404,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       gl.uniform2f(f.uView, g.width, g.height)
       gl.uniform1f(f.uTaps, isLite() ? LITE_FRINGE_TAPS : FRINGE_TAPS)
       // (The band in the canvas's own px: the glass starts at g.left, g.top.)
-      gl.uniform4f(f.uBand, fringeBand.cx - g.left, fringeBand.cy - g.top, fringeBand.depth, fringeBand.max)
-      gl.uniform2f(f.uBandShape, fringeBand.power, fringeBand.most)
-      gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D, edgeTable(fringeBand))
-      gl.uniform1i(f.uEdge, 1)
-      gl.activeTexture(gl.TEXTURE0)
+      shared.band(f, fringeBand, g.left, g.top)
       gl.uniform1i(f.uLayer, 0)
       const x0 = Math.max(0, reachX0)
       const y0 = Math.max(0, reachY0)
@@ -568,7 +506,6 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       for (const { texture } of textures.values()) gl.deleteTexture(texture)
       if (pixelTexture) gl.deleteTexture(pixelTexture)
       for (const texture of pageTextures) gl.deleteTexture(texture)
-      if (edgeTexture) gl.deleteTexture(edgeTexture)
       if (layer) {
         gl.deleteTexture(layer.texture)
         gl.deleteFramebuffer(layer.fb)

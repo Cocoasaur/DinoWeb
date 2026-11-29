@@ -20,18 +20,21 @@ export const FIT = 1 / (1 + 0.7 * CURVATURE)
 // text, icons and hairlines (warp.js) and the GL pictures (pictures.js,
 // BentImage.jsx), so they match where they meet.
 export const EDGE_FRINGE = true
-// The band's depth, as a share of the glass's short side.
-export const EDGE_FRINGE_DEPTH = 0.06
+// The band's depth, as a share of the glass's short side: narrow, so it
+// never reaches the reading area.
+export const EDGE_FRINGE_DEPTH = 0.05
 // How far each colour moves right at the edge (CSS px).
-export const EDGE_FRINGE_MAX_PX = 2.5
+export const EDGE_FRINGE_MAX_PX = 4
 // The fade across the band: over 1 hugs the edge, under 1 reaches further in.
-export const EDGE_FRINGE_POWER = 1.6
+export const EDGE_FRINGE_POWER = 1.4
 // Each colour's strength right at the edge (0–1); it fades with the offset.
-export const EDGE_FRINGE_ALPHA = 0.5
+// (In the GL layers: how far each colour moves from the plain picture
+// towards the split one.)
+export const EDGE_FRINGE_ALPHA = 0.85
 // Under this offset (CSS px) nothing is written or drawn.
 export const EDGE_FRINGE_MIN_PX = 0.25
-// Each colour is blurred by this share of its offset: a smear, never a copy.
-export const EDGE_FRINGE_SMEAR = 0.6
+// Each colour is blurred by this share of its offset: coloured edges, not a haze.
+export const EDGE_FRINGE_SMEAR = 0.3
 // The lite tier: the same band, its offsets scaled by this (and drawn the
 // cheapest way: fewer GL taps, no blur on the DOM's drop-shadows).
 export const EDGE_FRINGE_LITE = 0.6
@@ -229,7 +232,7 @@ export function edgeBand({ left, top, width, height }, { scale = 1, depth = EDGE
   }
 }
 
-const NONE = Object.freeze({ dx: 0, dy: 0, amount: 0 })
+const NONE = Object.freeze({ dx: 0, dy: 0, amount: 0, past: false })
 
 /**
  * The fringe at a screen point (viewport px) for a band (edgeBand): how
@@ -249,7 +252,58 @@ export function edgeFringe(band, x, y) {
   if (t <= 0) return NONE
   const amount = Math.min(1, t) ** band.power
   const off = band.max * amount
-  return { dx: (vx / r) * off, dy: (vy / r) * off, amount }
+  // (past: beyond the visible edge, under the rim, where nothing shows.)
+  return { dx: (vx / r) * off, dy: (vy / r) * off, amount, past: inward < 0 }
+}
+
+// ---- The band in the GL layers (pictures.js, surface.js, BentImage.jsx) ----
+
+// Samples each side of a colour's centre in the picture layers, at most
+// (fewer where the offset is short): FRINGE_TAPS on the full tier,
+// LITE_FRINGE_TAPS on lite.
+export const FRINGE_TAPS = 3
+export const LITE_FRINGE_TAPS = 2
+
+/**
+ * The band for a fragment shader: uniforms uEdge (the edge table as a
+ * texture, edgeBytes), uBand (middle x, y, depth, offset at the edge, px)
+ * and uBandShape (the fade's power, the table's scale, EDGE_FRINGE_ALPHA),
+ * and fringeAt(p): how far the blue moves at screen point p (px, outward;
+ * red the opposite), exactly edgeFringe.
+ */
+export const FRINGE_BAND = /* glsl */ `
+uniform sampler2D uEdge;
+uniform vec4 uBand;
+uniform vec3 uBandShape;
+const float EDGE_STEPS = ${EDGE_STEPS.toFixed(1)};
+
+float edgeAt(float i) {
+  vec4 t = texture2D(uEdge, vec2((i + 0.5) / (EDGE_STEPS + 1.0), 0.5));
+  return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * uBandShape.y;
+}
+
+vec2 fringeAt(vec2 p) {
+  vec2 v = p - uBand.xy;
+  float r = length(v);
+  if (r < 0.001) return vec2(0.0);
+  float u = atan(abs(v.y), max(abs(v.x), 1e-6)) / 1.5707963 * EDGE_STEPS;
+  float i = min(floor(u), EDGE_STEPS - 1.0);
+  float edge = mix(edgeAt(i), edgeAt(i + 1.0), u - i);
+  float t = 1.0 - (edge - r) / uBand.z;
+  if (t <= 0.0) return vec2(0.0);
+  return v / r * uBand.w * pow(min(t, 1.0), uBandShape.x);
+}`
+
+/** The band's edge table as texture bytes (RGBA, one row): each distance in two bytes (FRINGE_BAND's edgeAt). */
+export function edgeBytes(band) {
+  const bytes = new Uint8Array((EDGE_STEPS + 1) * 4)
+  band.table.forEach((r, i) => {
+    const v = Math.round((r / band.most) * 65535)
+    bytes[i * 4] = v >> 8
+    bytes[i * 4 + 1] = v & 255
+    bytes[i * 4 + 3] = 255
+  })
+  return bytes
 }
 
 /**

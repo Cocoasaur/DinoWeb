@@ -45,7 +45,8 @@ function leader({ facet, at, side }) {
 const Creases = memo(function Creases() {
   return (
     <div className="plate__folds" aria-hidden="true">
-      <svg className="plate__box plate__creases" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}>
+      {/* (data-lens-lines: the glass fringes each crease where it crosses the edge band.) */}
+      <svg className="plate__box plate__creases" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} data-lens-lines="">
         {CREASES.map(([x1, y1, x2, y2], index) => (
           <line key={`${x1},${y1},${x2},${y2}`} className={`plate__crease${index % 3 === 1 ? ' plate__crease--valley' : ''}`} x1={x1} y1={y1} x2={x2} y2={y2} pathLength="1" />
         ))}

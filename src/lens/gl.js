@@ -1,3 +1,5 @@
+import { EDGE_FRINGE_ALPHA, edgeBytes } from './glass'
+
 // The WebGL plumbing shared by the glass's canvas layers: the section
 // surface (surface.js) and the curved pictures (pictures.js) draw into one
 // context on one canvas, so the screen holds a single full-screen GL layer.
@@ -63,10 +65,38 @@ export function createGL(canvas) {
     }
   }
 
+  // The colour fringe's edge table (glass.js FRINGE_BAND), one texture for
+  // every layer, sent again only when the band's edge changes.
+  let edge = null
+  let edgeFor = null
+  /**
+   * Sets a program's FRINGE_BAND uniforms (its `u`) for `band` (glass.js
+   * edgeBand, viewport px) on a glass starting at (`left`, `top`), with the
+   * edge table on texture unit 1. Leaves unit 0 active.
+   */
+  function band(u, b, left = 0, top = 0) {
+    gl.activeTexture(gl.TEXTURE1)
+    if (edgeFor !== b.table) {
+      edgeFor = b.table
+      edge ??= gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, edge)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, b.table.length, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, edgeBytes(b))
+    } else gl.bindTexture(gl.TEXTURE_2D, edge)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.uniform1i(u.uEdge, 1)
+    gl.uniform4f(u.uBand, b.cx - left, b.cy - top, b.depth, b.max)
+    gl.uniform3f(u.uBandShape, b.power, b.most, EDGE_FRINGE_ALPHA)
+  }
+
   return {
     gl,
     canvas,
     program,
+    band,
     /** Sizes the canvas for a `width` × `height` (CSS px) screen at `scale` and clears it. */
     frame(width, height, scale) {
       const w = Math.max(1, Math.round(width * scale))
@@ -81,6 +111,7 @@ export function createGL(canvas) {
     },
     destroy() {
       for (const p of programs) gl.deleteProgram(p)
+      if (edge) gl.deleteTexture(edge)
       gl.deleteBuffer(buffer)
       // (Never loseContext(): React keeps this canvas, and a second mount
       // (StrictMode in development, a remount) would get a dead context.)

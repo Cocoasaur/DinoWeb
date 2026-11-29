@@ -1,6 +1,6 @@
 import { gsap } from '../motion/gsap'
 import { createPictures } from './pictures'
-import { createSurface, MARKS } from './surface'
+import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
 import { createGL, rgbOf } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, readSessionNumber, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
@@ -31,6 +31,12 @@ const FRINGE_SIDE_SAMPLES = 4
 // mid-drag (33 ms against 17), 1 px and eighths matched the fringe off.
 const FRINGE_STEP_DEVICE_PX = 1
 const FRINGE_ALPHA_STEPS = 8
+// Text takes its fringe as this many pairs of shadows per colour, each a
+// step further out and fainter (2: half the offset at full strength, all of
+// it at half): a short spectral smear, nearer ntch's than one blurred copy.
+// Drop-shadows (icons, boxes) stay one pair: chained filters shadow each
+// other's shadows.
+const TEXT_FRINGE_PAIRS = 2
 // A screen colour under this luminance (0–1) is 'ink' (FRINGE_COLOURS).
 const INK_LUMINANCE = 0.4
 // The bend stays at full strength at every zoom: zoomed out, the whole
@@ -138,10 +144,20 @@ function fringeCss(band, dx, dy, scale, tone, drop, blur = true, min = EDGE_FRIN
   if (!Math.round(dx / step) && !Math.round(dy / step)) return ''
   const alpha = Math.round(FRINGE_ALPHA_STEPS * EDGE_FRINGE_ALPHA * Math.min(1, off / band.max)) / FRINGE_ALPHA_STEPS
   if (!alpha) return ''
-  const smear = blur ? q(off * EDGE_FRINGE_SMEAR) : '0px'
   const { red, blue } = FRINGE_COLOURS[tone] ?? FRINGE_COLOURS.paper
-  const one = (x, y, rgb) => (drop ? `drop-shadow(${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha}))` : `${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha})`)
-  return drop ? `${one(-dx, -dy, red)} ${one(dx, dy, blue)}` : `${one(-dx, -dy, red)}, ${one(dx, dy, blue)}`
+  if (drop) {
+    const smear = blur ? q(off * EDGE_FRINGE_SMEAR) : '0px'
+    const one = (x, y, rgb) => `drop-shadow(${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha}))`
+    return `${one(-dx, -dy, red)} ${one(dx, dy, blue)}`
+  }
+  const pairs = []
+  for (let i = 0; i < TEXT_FRINGE_PAIRS; i++) {
+    const k = (i + 1) / TEXT_FRINGE_PAIRS
+    const a = Math.round(FRINGE_ALPHA_STEPS * alpha * (1 - i / TEXT_FRINGE_PAIRS)) / FRINGE_ALPHA_STEPS
+    const smear = blur ? q((off * EDGE_FRINGE_SMEAR) / TEXT_FRINGE_PAIRS) : '0px'
+    pairs.push(`${q(-dx * k)} ${q(-dy * k)} ${smear} rgba(${red},${a})`, `${q(dx * k)} ${q(dy * k)} ${smear} rgba(${blue},${a})`)
+  }
+  return pairs.join(', ')
 }
 
 // Whether a block draws anything but text (an icon, a picture, a chip with a
@@ -352,6 +368,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   let staticMoved = 0
   let rules = [] // the curved hairlines: { el, frame, x, y, w, edges: [{ y, width, path }] }
   let boxes = [] // the views' curved boxes: { el, frame, amount, path }
+  let extras = [] // fringe-only elements (data-lens-fringe): { el, frame, x, y, w, h, tone, filter, fringing }
+  let lineSets = [] // drawn line art fringed line by line (svg[data-lens-lines]): { svg, frame, x, y, s, vb, lines, red, blue, d }
   let curves = false
   let dialog = null // a full-screen view, while one is open
   let tone = '' // the open screen's tone, as last given to the surface
@@ -388,7 +406,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     surface = shared ? createSurface(shared, { k: K, fit: FIT }) : null
     pictures = shared && createPictures({ root, shared, bend, glass: { k: K, fit: FIT }, offsetIn })
     tone = ''
-    root.toggleAttribute('data-surface', Boolean(surface) && enabled)
+    // (Reduced motion keeps it too, flat: renderStill.)
+    root.toggleAttribute('data-surface', Boolean(surface))
   }
   build()
   // The GPU can take a context back (a driver reset, too many contexts):
@@ -450,9 +469,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     for (const gone of before.values()) if (gone.written) reset(gone)
     measureFields()
     measureRules()
+    measureExtras()
     pictures?.measure()
     dialog = root.querySelector('[role="dialog"]')
-    frames = [...new Set([...items.map(item => item.frame), ...areas.map(area => area.frame), ...rules.map(rule => rule.frame), ...(pictures?.frames ?? [])])]
+    frames = [...new Set([...items.map(item => item.frame), ...areas.map(area => area.frame), ...rules.map(rule => rule.frame), ...extras.map(extra => extra.frame), ...lineSets.map(set => set.frame), ...(pictures?.frames ?? [])])]
     // (The page itself: the surface's textures are anchored to it.)
     page = root.querySelector('.page[data-lens-frame]')
     if (page && !frames.includes(page)) frames.push(page)
@@ -467,6 +487,113 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     }
     lastOrigins = ''
     softWritten = null
+  }
+
+  // What takes the colour fringe without being bent: elements marked
+  // data-lens-fringe (the views' static) as a drop-shadow pair, and line
+  // art marked data-lens-lines (the home's crease pattern) line by line,
+  // as red and blue copies over just the stretch of each line in the band.
+  // Everything here is measured now; drawing reads no layout.
+  function measureExtras() {
+    const before = new Map(extras.map(extra => [extra.el, extra]))
+    extras = []
+    for (const el of root.querySelectorAll('[data-lens-fringe]')) {
+      const frame = el.parentElement?.closest('[data-lens-frame]')
+      const place = frame && placeOf(el, frame)
+      if (!place) continue
+      const last = before.get(el)
+      before.delete(el)
+      extras.push({ el, frame, ...place, tone: toneOf(el), shapes: true, shape: false, sharp: Boolean(el.closest('[data-lens-sharp]')), filter: last?.filter ?? '', fringing: false })
+    }
+    for (const gone of before.values()) if (gone.filter) gone.el.style.filter = ''
+    for (const set of lineSets) set.group.remove()
+    lineSets = []
+    for (const svg of root.querySelectorAll('svg[data-lens-lines]')) {
+      const frame = svg.parentElement?.closest('[data-lens-frame]')
+      const place = frame && placeOf(svg, frame)
+      const vb = svg.viewBox?.baseVal
+      if (!place || !vb?.width || !place.w) continue
+      // (The viewBox fitted into the box: preserveAspectRatio's default, centred.)
+      const s = Math.min(place.w / vb.width, place.h / vb.height)
+      const lines = [...svg.querySelectorAll('line')].map(line => {
+        const style = getComputedStyle(line)
+        const opacity = (parseFloat(style.strokeOpacity) || 1) * (parseFloat(style.opacity) || 1)
+        return { x1: line.x1.baseVal.value, y1: line.y1.baseVal.value, x2: line.x2.baseVal.value, y2: line.y2.baseVal.value, opacity, width: parseFloat(style.strokeWidth) || 1 }
+      })
+      if (!lines.length) continue
+      const colours = FRINGE_COLOURS[toneOf(svg)]
+      const group = svg.appendChild(document.createElementNS(SVG, 'g'))
+      group.setAttribute('class', 'lens__line-fringe')
+      group.setAttribute('fill', 'none')
+      // (As strong as the lines are: each copy at the lines' own opacity.)
+      const opacity = Math.max(...lines.map(line => line.opacity)) * EDGE_FRINGE_ALPHA
+      const [red, blue] = [colours.red, colours.blue].map(rgb => {
+        const path = group.appendChild(document.createElementNS(SVG, 'path'))
+        path.setAttribute('stroke', `rgba(${rgb},${opacity.toFixed(3)})`)
+        path.setAttribute('stroke-width', lines[0].width)
+        return path
+      })
+      lineSets.push({ svg, group, frame, x: place.x + (place.w - vb.width * s) / 2, y: place.y + (place.h - vb.height * s) / 2, s, vb, lines, red, blue, d: '' })
+    }
+  }
+
+  // The fringe-only elements, where they are now (flat).
+  function drawExtras(origins, cover) {
+    for (const extra of extras) {
+      const origin = origins.get(extra.frame)
+      if (!origin) continue
+      const w = extra.w * origin.scale
+      const h = extra.h * origin.scale
+      const flat = { cx: origin.x + extra.x * origin.scale + w / 2, cy: origin.y + extra.y * origin.scale + h / 2, xx: 1, xy: 0, yx: 0, yy: 1 }
+      const hidden = cover && !cover.contains(extra.el)
+      const { drops } = fringeFor(extra, flat, w, h, origin.scale, hidden)
+      if (drops !== extra.filter) {
+        extra.filter = drops
+        extra.el.style.filter = drops
+      }
+    }
+  }
+
+  // The line art's copies: each line sampled every RULE_STEP screen px; the
+  // stretches in the band get a red copy moved inward and a blue one outward
+  // (in the svg's own units, so they ride with it).
+  function drawLines(origins, cover) {
+    for (const set of lineSets) {
+      const origin = origins.get(set.frame)
+      let red = ''
+      let blue = ''
+      if (origin && band && !(cover && !cover.contains(set.svg))) {
+        const k = set.s * origin.scale // screen px per svg unit
+        const ox = origin.x + set.x * origin.scale
+        const oy = origin.y + set.y * origin.scale
+        for (const line of set.lines) {
+          const ax = ox + (line.x1 - set.vb.x) * k
+          const ay = oy + (line.y1 - set.vb.y) * k
+          const bx = ox + (line.x2 - set.vb.x) * k
+          const by = oy + (line.y2 - set.vb.y) * k
+          const steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / RULE_STEP))
+          let open = false
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps
+            const f = edgeFringe(band, ax + (bx - ax) * t, ay + (by - ay) * t)
+            if (Math.hypot(f.dx, f.dy) < EDGE_FRINGE_MIN_PX || f.past) {
+              open = false
+              continue
+            }
+            const ux = line.x1 + (line.x2 - line.x1) * t
+            const uy = line.y1 + (line.y2 - line.y1) * t
+            const join = open ? 'L' : 'M'
+            open = true
+            red += `${join}${(ux - f.dx / k).toFixed(2)} ${(uy - f.dy / k).toFixed(2)}`
+            blue += `${join}${(ux + f.dx / k).toFixed(2)} ${(uy + f.dy / k).toFixed(2)}`
+          }
+        }
+      }
+      if (red === set.d) continue
+      set.d = red
+      set.red.setAttribute('d', red)
+      set.blue.setAttribute('d', blue)
+    }
   }
 
   // The section fields: each section's box (reaching a little past it on the
@@ -694,8 +821,20 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     return [root.dataset.screen || 'grey', 1]
   }
 
-  // The glass's GL layer: the surface, then the pictures.
-  function paint(g, origins, covered) {
+  // The open screen's colour, given to the surface when it changes.
+  function upkeepTone(cover) {
+    if (!surface) return
+    const [nextTone, share] = screenTone(cover)
+    const key = `${nextTone}:${share}`
+    if (key !== tone) {
+      tone = key
+      surface.setScreen(nextTone, share)
+    }
+  }
+
+  // The glass's GL layer: the surface, then the pictures. `amount`: how
+  // strongly the surface bends (0 under reduced motion: flat).
+  function paint(g, origins, covered, amount = 1) {
     const cost = STEPS[step]
     const scale = Math.min(canvasScale(), cost.scale)
     shared.frame(g.width, g.height, scale)
@@ -709,6 +848,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       fields,
       origin: covered || !board ? { x: 0, y: 0, scale: 1 } : board,
       dpr: scale,
+      amount,
+      band,
+      taps: isLite() ? LITE_SURFACE_FRINGE_TAPS : SURFACE_FRINGE_TAPS,
     })
     pictures?.draw(g, origins, { covered, band })
   }
@@ -823,6 +965,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       item.fringing = false
       return { text: '', drops: '' }
     }
+    // (Wholly beyond the visible edge, under the rim: nothing shows either.)
+    if (outline.every(([x, y]) => edgeFringe(band, x, y).past)) {
+      item.fringing = false
+      return { text: '', drops: '' }
+    }
     const reach = outlineFringe(band, outline)
     const min = EDGE_FRINGE_MIN_PX * (item.fringing ? FRINGE_LEAVE : 1)
     if (Math.hypot(reach.dx, reach.dy) < min) {
@@ -842,9 +989,19 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // settled after any scroll or resize.
   function renderStill() {
     if (!geometry) return
+    const g = geometry
     const bandChanged = upkeepBand()
     const { origins, signature } = originsNow()
     const now = performance.now()
+    // The screen (fields, grids and their fringe) is drawn flat, and follows
+    // every scroll at once, so the fields never lag the content.
+    const cover = dialog?.isConnected && !dialog.hasAttribute('data-flying') ? dialog : null
+    upkeepTone(cover)
+    if (shared && (signature !== lastOrigins || bandChanged || surface?.dirty)) {
+      lastOrigins = signature
+      paint(g, origins, Boolean(cover), 0)
+      drawExtras(origins, cover)
+    }
     if (signature !== staticAt && !bandChanged) {
       if (!staticMoved) staticMoved = now
       if (now - staticMoved < SETTLE_MS) return
@@ -886,14 +1043,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const cover = dialog?.isConnected && !dialog.hasAttribute('data-flying') ? dialog : null
     signature += cover ? 'covered' : ''
     if (Boolean(cover) !== root.hasAttribute('data-covered')) root.toggleAttribute('data-covered', Boolean(cover))
-    if (surface) {
-      const [nextTone, share] = screenTone(cover)
-      const key = `${nextTone}:${share}`
-      if (key !== tone) {
-        tone = key
-        surface.setScreen(nextTone, share)
-      }
-    }
+    upkeepTone(cover)
     const now = performance.now()
     let changed = signature !== lastOrigins
     // (A reveal shows a rule: draw it on the next frame, moving or not. A
@@ -903,6 +1053,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     if ((changed || rulesDirty || bandChanged) && rules.length) drawRules(g, origins)
     else if (viewing && rules.length) drawRules(g, origins, true)
     if (viewing && boxes.length) drawBoxes(g)
+    if (changed || bandChanged || rulesDirty) {
+      drawExtras(origins, cover)
+      drawLines(origins, cover)
+    }
     rulesDirty = false
     if (changed) {
       movedAt = now
@@ -1022,7 +1176,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // New blocks or views arriving mean measuring again; the lens's own layers
   // (the fields, rules and boxes it draws) and text changing inside a block
   // don't (a block that changes size is caught by the resize observer).
-  const own = node => node.nodeType !== 1 || node.closest?.('.lens__fields, .lens__surface')
+  const own = node => node.nodeType !== 1 || node.closest?.('.lens__fields, .lens__surface, .lens__line-fringe')
   const mutations = new MutationObserver(records => {
     // (Text split into pieces, by this lens or by an entrance or typing
     // effect: the block itself hasn't moved, and its pieces are measured
@@ -1030,7 +1184,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // that once cost a frame each time an entrance typed in.)
     const split = takeFreshSplits()
     for (const record of records) {
-      if (record.target.closest?.('.lens__fields, .lens__surface')) continue
+      if (record.target.closest?.('.lens__fields, .lens__surface, .lens__line-fringe')) continue
       if (split.some(block => block.contains(record.target))) continue
       if ([...record.addedNodes, ...record.removedNodes].every(own)) continue
       invalidate()
@@ -1054,7 +1208,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       lastOrigins = ''
       settled = true
       softWritten = null
-      root.toggleAttribute('data-surface', Boolean(surface) && enabled)
+      root.toggleAttribute('data-surface', Boolean(surface))
       for (const item of items) reset(item)
       // (Written again, still or live, on the next frame.)
       staticAt = ''
@@ -1081,6 +1235,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       for (const item of items) reset(item)
       for (const rule of rules) for (const edge of rule.edges) for (const path of [edge.path, edge.red, edge.blue]) path.remove()
       for (const box of boxes) box.path.remove()
+      for (const extra of extras) if (extra.filter) extra.el.style.filter = ''
+      for (const set of lineSets) set.group.remove()
       root.removeAttribute('data-rules')
       root.removeAttribute('data-surface')
       root.removeAttribute('data-covered')

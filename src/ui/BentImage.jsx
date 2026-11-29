@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { K, FIT, bandFor } from '../lens/warp'
-import { aspectOf, edgeBytes, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS } from '../lens/pictures'
-import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE } from '../lens/glass'
+import { aspectOf } from '../lens/pictures'
+import { EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, edgeBytes } from '../lens/glass'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { canvasScale, isLite } from '../lens/quality'
 
@@ -51,7 +51,7 @@ void main() {
 // lens's barrel (src/lens/warp.js, ntch's), c = s · (1 + a·((1 + K·r²)·FIT − 1)), measured
 // on the whole screen. Then that point's place in the picture's flat box.
 // In the thin band along the glass's edge, the colour fringe (the same band
-// as everything else, pictures.js: FRINGE_BAND): red taken from a little
+// as everything else, glass.js: FRINGE_BAND): red taken from a little
 // further out, blue from a little further in, each smeared over a few
 // samples; green stays put. (Straight alpha: each colour carries its own
 // coverage, and the brightest coverage is the pixel's.)
@@ -103,6 +103,9 @@ void main() {
   }
   red /= max(wr, 1e-4);
   blue /= max(wb, 1e-4);
+  // (Mixed in by EDGE_FRINGE_ALPHA, from the plain picture.)
+  red = mix(vec2(here.r * here.a, here.a), red, uBandShape.z);
+  blue = mix(vec2(here.b * here.a, here.a), blue, uBandShape.z);
   float a = max(here.a, max(red.y, blue.y));
   if (a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   gl_FragColor = vec4(vec3(red.x, here.g * here.a, blue.x) / a, a);
@@ -148,7 +151,7 @@ function sharedRenderer() {
   gl.uniform2f(u('uK'), K, FIT)
   gl.uniform1i(u('uImage'), 0)
   gl.uniform1i(u('uEdge'), 1)
-  // The visible edge's table (pictures.js: edgeBytes), sent when it changes.
+  // The visible edge's table (glass.js: edgeBytes), sent when it changes.
   const edge = gl.createTexture()
   let edgeFor = null
   const textures = new Map()
@@ -200,7 +203,7 @@ function sharedRenderer() {
           gl.activeTexture(gl.TEXTURE0)
         }
         gl.uniform4f(u('uBand'), band.cx, band.cy, band.depth, band.max)
-        gl.uniform2f(u('uBandShape'), band.power, band.most)
+        gl.uniform3f(u('uBandShape'), band.power, band.most, EDGE_FRINGE_ALPHA)
       }
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)

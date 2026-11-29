@@ -17,10 +17,18 @@
 // soft, uneven patches of brightness, as on an old tube.
 
 import { aspectOf, rgbOf } from './gl'
+import { EDGE_FRINGE_MIN_PX, FRINGE_BAND } from './glass'
 
 // A field's edge fades over this many of the canvas's own pixels (measured
 // through the barrel), so its bowed outline is smooth instead of stepped.
 export const FIELD_EDGE_AA = 1
+// The colour fringe in the screen itself (glass.js: the same band as
+// everything else): in the band, red is taken from a little further out
+// and blue from a little further in, each over this many samples, so field
+// edges and every mark of the grids split into colour at the glass's edge.
+// Only band pixels pay for it (the screen is shaded again per sample).
+export const SURFACE_FRINGE_TAPS = 2
+export const LITE_SURFACE_FRINGE_TAPS = 1
 
 const FRAGMENT = `
 precision highp float;
@@ -40,6 +48,9 @@ uniform vec3 uScreenB;
 uniform float uMarkA;   // its texture (−1: night)
 uniform float uMarkB;
 uniform float uMix;
+uniform float uTaps;    // the fringe's samples per colour (0: no fringe)
+${FRINGE_BAND}
+const float FRINGE_MIN_PX = ${EDGE_FRINGE_MIN_PX.toFixed(4)};
 
 const float PITCH = 20.0;   // board px between marks
 const float FIELD_EDGE_AA = ${FIELD_EDGE_AA.toFixed(4)};
@@ -150,10 +161,31 @@ vec3 shade(vec2 s) {
 }
 
 void main() {
-  gl_FragColor = vec4(shade(vScreen), 1.0);
+  vec3 here = shade(vScreen);
+  vec2 o = uTaps > 0.0 ? fringeAt(vScreen) : vec2(0.0);
+  if (length(o) < FRINGE_MIN_PX) {
+    gl_FragColor = vec4(here, 1.0);
+    return;
+  }
+  // Red from further out, blue from further in: samples at t = k / taps
+  // (0 < t < 2) of the offset, weighted by a triangle around t = 1.
+  float red = 0.0;
+  float blue = 0.0;
+  float weight = 0.0;
+  for (int k = 1; k < 8; k++) {
+    float t = float(k) / uTaps;
+    if (t >= 2.0) break;
+    float w = 1.0 - abs(t - 1.0);
+    red += shade(vScreen + o * t).r * w;
+    blue += shade(vScreen - o * t).b * w;
+    weight += w;
+  }
+  red /= weight;
+  blue /= weight;
+  gl_FragColor = vec4(mix(here.r, red, uBandShape.z), here.g, mix(here.b, blue, uBandShape.z), 1.0);
 }`
 
-const UNIFORMS = ['uQuad', 'uView', 'uAspect', 'uK', 'uAmount', 'uDpr', 'uCount', 'uRects', 'uFills', 'uMarks', 'uOrigin', 'uScreenA', 'uScreenB', 'uMarkA', 'uMarkB', 'uMix']
+const UNIFORMS = ['uQuad', 'uView', 'uAspect', 'uK', 'uAmount', 'uDpr', 'uCount', 'uRects', 'uFills', 'uMarks', 'uOrigin', 'uScreenA', 'uScreenB', 'uMarkA', 'uMarkB', 'uMix', 'uTaps', 'uEdge', 'uBand', 'uBandShape']
 
 // Each tone's mark (index.css [data-screen]): home's dot (ntch's own), works'
 // plus, craft's triangle, about's paired dots, certificates' ring,
@@ -223,9 +255,10 @@ export function createSurface(shared, glass) {
     /**
      * Draws the screen: `fields` ({ left, top, width, height, rgb, mark },
      * flat screen px), the board at `origin` ({ x, y, scale }), on the glass
-     * `g`.
+     * `g`; the colour fringe in `band` (glass.js edgeBand, or null) with
+     * `taps` samples per colour.
      */
-    draw(g, { fields, origin, amount = 1, dpr = 1 }) {
+    draw(g, { fields, origin, amount = 1, dpr = 1, band = null, taps = SURFACE_FRINGE_TAPS }) {
       dirty = false
       if (!to) return
       program.use()
@@ -235,6 +268,8 @@ export function createSurface(shared, glass) {
       gl.uniform2f(u.uK, glass.k, glass.fit)
       gl.uniform1f(u.uAmount, amount)
       gl.uniform1f(u.uDpr, dpr)
+      gl.uniform1f(u.uTaps, band ? taps : 0)
+      if (band) shared.band(u, band, g.left, g.top)
       const count = Math.min(MAX_FIELDS, fields.length)
       for (let i = 0; i < count; i++) {
         const field = fields[i]

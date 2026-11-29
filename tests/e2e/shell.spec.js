@@ -1321,7 +1321,7 @@ for (const tier of ['full', 'lite']) {
     }
     // Small: never more than the edge's offset (the lite tier less).
     const most = Math.max(...rest.map(f => Math.abs(f.redX)))
-    expect(most).toBeLessThanOrEqual(tier === 'lite' ? 1.6 : 2.9)
+    expect(most).toBeLessThanOrEqual(tier === 'lite' ? 2.5 : 4.2)
     // A composed list never holds a bare "none" (it would void the shadow).
     expect(await page.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit, .display')].filter(el => /none/.test(getComputedStyle(el).textShadow) && getComputedStyle(el).textShadow !== 'none').length)).toBe(0)
     // data-lens-sharp opts a block out.
@@ -1436,6 +1436,93 @@ test('under reduced motion the colour fringe stays, still: along the edge once s
   await context.close()
 })
 
+test('the screen itself fringes in the band: a field edge splits red from blue at the glass edge, not in the middle', async ({ page }) => {
+  const W = 2000
+  const H = 1040
+  await page.setViewportSize({ width: W, height: H })
+  await page.goto('./')
+  await page.mouse.move(W / 2, H / 2)
+  await page.keyboard.press('2')
+  await page.waitForTimeout(3200)
+  // The right edge of the field left of Works (a light field against the
+  // blue screen Works keeps in the middle): x, and the middle of its height.
+  const seam = () => page.evaluate(() => {
+    const fields = document.querySelector('.lens__pictures').lensFields
+    const works = document.querySelector('#works').getBoundingClientRect()
+    const left = fields.filter(f => f.left + f.width < works.left && f.top < works.bottom && f.top + f.height > works.top)
+    const f = left.sort((a, b) => b.left + b.width - (a.left + a.width))[0]
+    return f ? { x: f.left + f.width, y: Math.max(f.top, works.top) + Math.min(f.height, works.height) / 2 } : null
+  })
+  const inset = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--glass-left')))
+  // Moves the board so the seam lands at (x, H / 2).
+  const place = async x => {
+    for (let pass = 0; pass < 2; pass++) {
+      const at = await seam()
+      // (Close enough: a press that barely moves is a click, and would open a card.)
+      if (Math.hypot(x - at.x, H / 2 - at.y) < 8) break
+      await page.mouse.move(W / 2, H / 2)
+      await page.mouse.down()
+      await page.mouse.move(W / 2 + x - at.x, H / 2 + H / 2 - at.y, { steps: 20 })
+      await page.waitForTimeout(200)
+      await page.mouse.up()
+      await page.mouse.move(W / 2, H / 2)
+      await page.waitForTimeout(2500)
+    }
+  }
+  // Where red and blue each cross half-way across the strongest edge of a
+  // row of pixels (sub-pixel index).
+  const crossing = bytes => {
+    const n = bytes.length / 4
+    const at = (i, c) => bytes[i * 4 + c]
+    const lum = i => at(i, 0) + at(i, 1) + at(i, 2)
+    let edge = 4
+    for (let i = 4; i < n; i++) if (Math.abs(lum(i) - lum(i - 4)) > Math.abs(lum(edge) - lum(edge - 4))) edge = i
+    edge -= 2
+    const cross = c => {
+      const from = Math.max(0, edge - 10)
+      const to = Math.min(n - 1, edge + 10)
+      const values = []
+      for (let i = from; i <= to; i++) values.push(at(i, c))
+      const mid = (Math.max(...values) + Math.min(...values)) / 2
+      for (let i = 1; i < values.length; i++) if ((values[i - 1] - mid) * (values[i] - mid) <= 0 && values[i] !== values[i - 1]) return from + i - 1 + (mid - values[i - 1]) / (values[i] - values[i - 1])
+      return NaN
+    }
+    return cross(0) - cross(2)
+  }
+  expect(await seam()).not.toBeNull()
+  // At the left edge, in the band: blue sits outward, left of red, by pixels.
+  // (The seam a little inside the visible edge; the samples start past the
+  // rim's own black edge, the strongest in the row.)
+  await place(inset + 30)
+  const [band] = await screenPixels(page, [{ x: 26, y: H / 2 - 120, w: 200, h: 1 }])
+  expect(crossing(band)).toBeGreaterThan(1.5)
+  // The same seam well inside the glass: the colours meet.
+  await place(W * 0.33)
+  const [middle] = await screenPixels(page, [{ x: W * 0.33 - 120, y: H / 2 - 120, w: 240, h: 1 }])
+  expect(Math.abs(crossing(middle))).toBeLessThan(0.5)
+})
+
+test('the home crease pattern takes red and blue copies only where it crosses the edge band', async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1040 })
+  await page.goto('./')
+  await page.mouse.move(1000, 1000)
+  await page.waitForTimeout(2500)
+  const points = await page.evaluate(() => {
+    const svg = document.querySelector('svg[data-lens-lines]')
+    const paths = [...svg.querySelectorAll('.lens__line-fringe path')]
+    const m = svg.getScreenCTM()
+    return paths.flatMap(path => [...(path.getAttribute('d') || '').matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => {
+      const p = new DOMPoint(Number(x), Number(y)).matrixTransform(m)
+      return [p.x, p.y]
+    }))
+  })
+  expect(points.length).toBeGreaterThan(0)
+  // All of them near the glass's edge: within the band (5% of the short
+  // side), the rim and the corners' rounding of the viewport's edge.
+  const far = points.filter(([x, y]) => Math.min(x, 2000 - x, y, 1040 - y) > 140)
+  expect(far).toEqual([])
+})
+
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
   const page = await context.newPage()
@@ -1451,8 +1538,8 @@ test('the scrolling page (phones) gets a weaker edge band, live while scrolling,
     const shown = await fringed(page)
     expect(shown.length).toBeGreaterThan(0)
     expect(shown.filter(f => centred(f, W, H))).toEqual([])
-    // Weaker than the board's: MOBILE_EDGE_FRINGE_SCALE of its 2.5 px.
-    expect(Math.max(...shown.map(f => Math.abs(f.redX)))).toBeLessThanOrEqual(1.6)
+    // Weaker than the board's: MOBILE_EDGE_FRINGE_SCALE (0.6) of its 4 px.
+    expect(Math.max(...shown.map(f => Math.abs(f.redX)))).toBeLessThanOrEqual(2.5)
   }
   await context.close()
 })
@@ -1760,8 +1847,10 @@ test('works: a card shows its caption when pointed at or nearest the middle, as 
   // (Once its short fade has settled.)
   await expect.poll(() => page.locator('.work').evaluateAll(cards => cards.every(card => getComputedStyle(card.querySelector('.work__caption')).opacity === (card.hasAttribute('data-near') ? '1' : '0'))), { timeout: 4000 }).toBe(true)
   // Pointed at: its caption shows.
-  const other = page.locator('.work:not([data-near])').first()
-  await other.locator('.work__image').evaluate(el => el.scrollIntoView)
+  // (Held by its place: pointing at it can make it the near one, and a
+  // ':not([data-near])' locator would then move on to another card.)
+  const index = await page.locator('.work').evaluateAll(cards => cards.findIndex(card => !card.hasAttribute('data-near')))
+  const other = page.locator('.work').nth(index)
   await other.locator('.work__image').hover({ force: true })
   await expect(other.locator('.work__caption')).toHaveCSS('opacity', '1')
 })

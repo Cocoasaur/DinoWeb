@@ -51,5 +51,6 @@ export function Static({ ref, className = '' }) {
     }
   }, [])
 
-  return <canvas ref={canvas} className={`static ${className}`} width={W} height={H} aria-hidden="true" />
+  // (data-lens-fringe: the glass gives it the colour fringe at its edge, unbent.)
+  return <canvas ref={canvas} className={`static ${className}`} width={W} height={H} aria-hidden="true" data-lens-fringe="" />
 }

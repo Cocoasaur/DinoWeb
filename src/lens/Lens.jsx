@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { createWarp, lensGeometry, bend, glassInsets, VIGNETTE, CURVATURE } from './warp'
-import { rimOutline, RIM_BULGE } from './glass'
+import { rimOutline, RIM_BULGE, EDGE_FRINGE_MAX_PX, EDGE_FRINGE_ALPHA } from './glass'
 import { canRecover, frameWindows, goFull, goLite, liteDrops, useQuality } from './quality'
 import { gsap } from '../motion/gsap'
 import { createBoardCamera } from '../board/camera'
@@ -78,6 +78,11 @@ const RIM_BANDS = [
 ]
 // The colour split itself: faint near the middle, full in the corners.
 const HALO_STOPS = [[0, 0.2], [0.5, 0.2], [0.92, 1], [1, 1]]
+// Its two strokes sit EDGE_FRINGE_MAX_PX either side of the edge (glass.js),
+// as the band's own fringe does there, each at this share of
+// EDGE_FRINGE_ALPHA: blue out over the black, red in over the page.
+const HALO_BLUE = 0.6
+const HALO_RED = 0.4
 
 // Whether this browser blurs on a canvas (older Safari doesn't).
 let canvasBlur = null
@@ -190,10 +195,12 @@ function paintRim(canvas, width, height, d) {
     const [halo, context] = sheet(soft)
     blurred(context, most * soft)
     context.lineWidth = stroke
-    for (const [k, colour] of [[1.004, 'rgba(0,150,255,0.5)'], [0.994, 'rgba(255,40,70,0.32)']]) {
+    const kx = EDGE_FRINGE_MAX_PX / (width / 2)
+    const ky = EDGE_FRINGE_MAX_PX / (height / 2)
+    for (const [k, colour] of [[1, `rgba(0,150,255,${(EDGE_FRINGE_ALPHA * HALO_BLUE).toFixed(3)})`], [-1, `rgba(255,40,70,${(EDGE_FRINGE_ALPHA * HALO_RED).toFixed(3)})`]]) {
       context.save()
       context.translate(width / 2, height / 2)
-      context.scale(k, k)
+      context.scale(1 + k * kx, 1 + k * ky)
       context.translate(-width / 2, -height / 2)
       context.strokeStyle = colour
       context.stroke(window_)
