@@ -1,5 +1,5 @@
 /* The five clusters, set in viewport units so each keeps its composition at
-   any size. Minimal: big condensed Archivo words, Figtree body, mono labels, hairlines,
+   any size. Minimal: big dot-matrix words, a hyperlegible body, broadcast-mono labels, hairlines,
    lots of dark space. Lens blocks ([data-lens]) are bent through `transform`
    by the lens, so entrances move through `translate` and `scale` instead. */
 
@@ -138,12 +138,13 @@ em { font-style: normal; color: var(--accent); }
 }
 .plate__notes {
   font-family: var(--font-mono);
+  font-stretch: var(--label-width);
   display: grid;
   gap: 0.3em;
   font-size: calc(var(--t-s) * 1.08);
   line-height: 1.4;
 }
-.plate__notes div { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 0.9em; }
+.plate__notes div { display: grid; grid-template-columns: 8.4em minmax(0, 1fr); gap: 0.9em; }
 .plate__notes dt { font-size: inherit; }
 
 
@@ -764,10 +765,10 @@ em { font-style: normal; color: var(--accent); }
    component) to its column: font-size ≤ column / (longest × this).
    --char-mask-bleed: how far a letter's mask reaches past the letter on
    every side (padding, taken back by an equal negative margin, so layout
-   never moves): wide glyphs, the display outline and hard shadow, and the
-   glass's colour fringe at the edge are never clipped, nor by the tight
-   line-height. */
-:root { --display-em-per-char: 0.56; --char-mask-bleed: calc(0.06em + var(--display-stroke) + var(--display-shadow-offset) + 2.5px); }
+   never moves): wide glyphs, the display type's glow and the glass's
+   colour fringe at the edge (up to EDGE_FRINGE_MAX_PX, 4 px) are never
+   clipped, nor by the tight line-height. */
+:root { --display-em-per-char: 0.64; --char-mask-bleed: calc(0.06em + var(--display-glow) + 5px); }
 .split-char-mask { padding: var(--char-mask-bleed); margin: calc(var(--char-mask-bleed) * -1); }
 /* (A backstop: nothing ever scrolls the page sideways.) */
 html { overflow-x: clip; }
@@ -810,7 +811,7 @@ html { overflow-x: clip; }
 [data-mode='page'] .contact__mail { font-size: min(9vw, 14svh, calc(100cqw / (var(--longest, 11) * var(--display-em-per-char)))); }
 [data-mode='page'] .hero__word { max-width: 100cqw; }
 [data-mode='page'] .plate__field { width: 100%; }
-[data-mode='page'] .plate__notes div { grid-template-columns: 6.4em minmax(0, 1fr); }
+[data-mode='page'] .plate__notes div { grid-template-columns: 7.6em minmax(0, 1fr); }
 /* The faint DINOWEB sits behind the dino, never under the menu. */
 [data-mode='page'] .hero__name { position: absolute; inset: auto 0 auto 0; top: calc(var(--glass-top) + var(--box-h) * 0.42); padding-top: 0; font-size: min(15vw, 120px); }
 @media (max-width: 479px) {

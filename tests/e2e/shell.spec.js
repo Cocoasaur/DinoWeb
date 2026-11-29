@@ -585,7 +585,7 @@ test('nothing on the board stays hidden: every entrance plays where it is seen',
   expect(await page.locator('.certs__card img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true)
 })
 
-test('home carries DINOWEB, huge and faint behind the dino; the contact address is one plain sticker', async ({ page }) => {
+test('home carries DINOWEB, huge and faint behind the dino; the contact address is plain ink', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   // (Painted on a canvas: the page's biggest word is only a backdrop. The
@@ -606,10 +606,8 @@ test('home carries DINOWEB, huge and faint behind the dino; the contact address 
   await page.keyboard.press('7')
   await expect(page.locator('.contact__mail')).toBeInViewport({ timeout: 4000 })
   await page.waitForTimeout(1500)
-  // (One fill and one ink outline for every letter: the display type's
-  // 'outlined' sticker look on a light screen, no accents mixed in.)
-  const look = await page.locator('.contact__mail').evaluate(el => [...new Set([...el.querySelectorAll('.split-char, .contact__line')].map(node => `${getComputedStyle(node).color} / ${getComputedStyle(node).webkitTextStrokeColor}`))])
-  expect(look).toEqual(['rgb(255, 253, 246) / rgb(31, 26, 9)'])
+  const colours = await page.locator('.contact__mail').evaluate(el => [...new Set([...el.querySelectorAll('.split-char, .contact__line')].map(node => getComputedStyle(node).color))])
+  expect(colours).toEqual(['rgb(31, 26, 9)'])
 })
 
 // A screenshot's pixels, read in the page (no image library needed):
@@ -1400,28 +1398,30 @@ test('the loading screen fails without a box: only the wordmark, the bar and the
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-test('typography: condensed Archivo display with an outline and hard shadow, Figtree body, mono labels and info block', async ({ page }) => {
+test('typography: Doto for the big words, Martian Mono for labels and display too small for dots, Atkinson body', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   const faces = await page.evaluate(async () => {
     await document.fonts.ready
-    const style = sel => getComputedStyle(document.querySelector(sel))
-    const display = style('.display')
+    const family = el => getComputedStyle(el).fontFamily.split(',')[0].replace(/"/g, '')
+    const displays = [...document.querySelectorAll('.display:not(.display--light)')]
     return {
-      display: display.fontFamily.split(',')[0].replace(/"/g, ''),
-      width: display.fontStretch,
-      weight: display.fontWeight,
-      stroke: parseFloat(display.webkitTextStrokeWidth) > 0,
-      // (Its own shadow is the first in the composed list: offset, unblurred.)
-      shadow: /^rgb\(\d+, \d+, \d+\) [1-9][\d.]*px [1-9][\d.]*px 0px$/.test(display.textShadow.split(/,(?![^(]*\))/)[0].trim()) ? 'hard' : 'none',
-      body: getComputedStyle(document.body).fontFamily.split(',')[0].replace(/"/g, ''),
-      label: style('.label').fontFamily.split(',')[0].replace(/"/g, ''),
-      notes: style('.plate__notes').fontFamily.split(',')[0].replace(/"/g, ''),
-      loaded: ['Archivo Variable', 'Figtree Variable', 'JetBrains Mono Variable'].map(f => document.fonts.check(`16px "${f}"`)),
-      style: document.documentElement.dataset.displayStyle,
+      body: family(document.body),
+      label: family(document.querySelector('.label')),
+      notes: family(document.querySelector('.plate__notes')),
+      // Every display word: dots at or above DOTO_MIN_PX, the caption mono below.
+      wrong: displays.filter(el => {
+        const size = parseFloat(getComputedStyle(el).fontSize)
+        return family(el) !== (size < 28 ? 'Martian Mono Variable' : 'Doto Variable')
+      }).map(el => el.className),
+      big: displays.some(el => family(el) === 'Doto Variable'),
+      small: displays.some(el => el.hasAttribute('data-display-small')),
+      loaded: ['Doto Variable', 'Atkinson Hyperlegible Next Variable', 'Martian Mono Variable'].map(f => document.fonts.check(`16px "${f}"`)),
+      // No outline anywhere (the old sticker look).
+      stroked: displays.filter(el => parseFloat(getComputedStyle(el).webkitTextStrokeWidth) > 0).length,
     }
   })
-  expect(faces).toEqual({ display: 'Archivo Variable', width: '66%', weight: '900', stroke: true, shadow: 'hard', body: 'Figtree Variable', label: 'JetBrains Mono Variable', notes: 'JetBrains Mono Variable', loaded: [true, true, true], style: 'outlined' })
+  expect(faces).toEqual({ body: 'Atkinson Hyperlegible Next Variable', label: 'Martian Mono Variable', notes: 'Martian Mono Variable', wrong: [], big: true, small: true, loaded: [true, true, true], stroked: 0 })
 })
 
 test('flying to Contact keeps its email and links inside the glass, wherever the pointer leans', async ({ page }) => {
@@ -2005,9 +2005,7 @@ test('fast navigation never leaves content half-built: a flight builds its secti
 })
 
 test('a project\'s notes: a tuning-dial rail and a cue, lines typing out at the edges, bullets bent with their lines, screenshots change like a channel', async ({ page }) => {
-  // (Short enough that the notes scroll well past the title: the condensed
-  // display face keeps a title on one line, so at 900 px they barely do.)
-  await page.setViewportSize({ width: 1440, height: 760 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
@@ -2034,9 +2032,16 @@ test('a project\'s notes: a tuning-dial rail and a cue, lines typing out at the 
   expect(dots.length).toBeGreaterThan(0)
   expect(dots.every(dot => dot.unit && dot.off < dot.half)).toBe(true)
   // Scrolled down, the title near the top edge has typed itself out…
-  const titleHidden = () => dialog.locator('.tv__title').evaluate(el => [...el.querySelectorAll('.lens-unit')].every(unit => unit.style.visibility === 'hidden'))
-  // (Scrolled past the title's own height, whatever the face makes it.)
-  await info.evaluate(el => { const title = el.querySelector('.tv__title'); el.scrollTop = title.offsetTop + title.offsetHeight })
+  // (Its first line: at 900 px the notes scroll less than the title's
+  // height, so only that line ever reaches the top edge.)
+  const titleHidden = () => dialog.locator('.tv__title').evaluate(el => {
+    // (Lines by where they lie on screen: each letter's offsetTop is its word's.)
+    const units = [...el.querySelectorAll('.lens-unit')].map(unit => ({ unit, top: unit.getBoundingClientRect().top }))
+    const top = Math.min(...units.map(u => u.top))
+    const first = units.filter(u => u.top - top < el.getBoundingClientRect().height / 4)
+    return first.length > 0 && first.length < units.length && first.every(u => u.unit.style.visibility === 'hidden')
+  })
+  await info.evaluate(el => { el.scrollTop = el.scrollHeight })
   await expect.poll(titleHidden).toBe(true)
   // …and types back in when scrolled back.
   await info.evaluate(el => { el.scrollTop = 0 })

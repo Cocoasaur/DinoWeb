@@ -24,7 +24,7 @@
        glass (the script below, the same barrel as the site), the scanlines
        bow, and the curved rim sits over it the whole time. Inline, so it
        shows before any script arrives and works when nothing does. */
-    #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #0c0d10; color: #ece8dc; font: 500 clamp(12px, 0.95vw, 16px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+    #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #0c0d10; color: #ece8dc; font: 500 clamp(12px, 0.95vw, 16px)/1.5 'Martian Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-stretch: 87.5%; letter-spacing: 0.12em; text-transform: uppercase; }
     /* The tube's falloff towards its edge (the scanlines are on the rim canvas). */
     #boot::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.65) 100%); }
     .boot__panel { position: relative; z-index: 3; display: grid; justify-items: center; gap: 22px; width: min(30em, 84vw); text-align: center; }
