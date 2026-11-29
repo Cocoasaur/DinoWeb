@@ -678,7 +678,10 @@ em { font-style: normal; color: var(--accent); }
 /* ---------- Contact ---------- */
 .contact { position: relative; min-height: var(--glass-h); padding: var(--margin); }
 
-.contact__mail { display: grid; margin-top: 5vw; font-size: min(8vw, 14svh); }
+/* The address spans the section's width (its longest line, --longest, at
+   --display-em-per-char), never taller than --contact-mail-max-h. */
+.contact { --contact-mail-max-h: 24svh; }
+.contact__mail { display: grid; margin-top: 5vw; font-size: min(var(--contact-mail-max-h), calc((100vw - var(--margin) * 2 - var(--glass-left) - var(--glass-right)) / (var(--longest, 11) * var(--display-em-per-char)))); }
 .contact__line { display: block; }
 .contact__line--host { padding-left: 0.6em; }
 /* The address in plain ink. */
