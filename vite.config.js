@@ -4,10 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const DAY = 24 * 60 * 60
 
-// The two Latin fonts are otherwise found only once the stylesheet has
+// The three Latin fonts are otherwise found only once the stylesheet has
 // arrived (page → CSS → font): preload them from the page itself, so the
 // first text is drawn in its own face sooner.
-const FONTS = /(?:unbounded|jetbrains-mono)-latin-wght-normal-[\w-]+\.woff2$/
+const FONTS = /(?:archivo-latin-wdth|figtree-latin-wght|jetbrains-mono-latin-wght)-normal-[\w-]+\.woff2$/
 // The stylesheet doesn't hold up the first paint: the loading screen (styled
 // inline) covers the page until the app is ready, so the site's CSS loads
 // alongside instead of before it.
@@ -75,7 +75,8 @@ export default defineConfig({
         // so an update never re-downloads the whole site.
         globPatterns: [
           '**/*.{html,webmanifest,js,css}',
-          'assets/unbounded-latin-wght-normal-*.woff2',
+          'assets/archivo-latin-wdth-normal-*.woff2',
+          'assets/figtree-latin-wght-normal-*.woff2',
           'assets/jetbrains-mono-latin-wght-normal-*.woff2',
         ],
         cleanupOutdatedCaches: true,

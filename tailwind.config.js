@@ -10,8 +10,12 @@ export default {
         acid: 'var(--acid)',
       },
       fontFamily: {
-        sans: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
-        display: ['"Unbounded Variable"', '"Arial Black"', 'sans-serif'],
+        // Body copy: a rounded geometric sans.
+        sans: ['"Figtree Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Labels, the info block and the views' HUDs: the CRT's own voice.
+        mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        // The few big words: heavy and condensed (Archivo's width axis).
+        display: ['"Archivo Variable"', '"Arial Narrow"', 'sans-serif-condensed', 'sans-serif'],
       },
     },
   },

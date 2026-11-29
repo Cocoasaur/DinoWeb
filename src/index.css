@@ -2,9 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Seven tones on CRT glass (below). Two faces: Unbounded, wide and heavy,
-   for the few big words; JetBrains Mono for everything else. Sizes scale
-   with the viewport width so a cluster keeps its composition. */
+/* Seven tones on CRT glass (below). Three faces: Archivo, heavy and
+   condensed, for the few big words (a sticker look: outlined, with a hard
+   shadow); Figtree, a rounded geometric sans, for body copy; JetBrains Mono
+   for labels, the info block and the views' HUDs. Sizes scale with the
+   viewport width so a cluster keeps its composition. */
 :root {
     /* What the glass hides of the flat page along each side (Lens.jsx sets
        them from the curve), and what is left: full-screen layouts keep inside. */
@@ -28,6 +30,18 @@
   --t-m: clamp(14px, 1.2vw, 24px);
   --t-s: clamp(11px, 0.86vw, 17px);
   --glass-h: 100svh;
+  /* Type. The faces, for stylesheets outside Tailwind. */
+  --font-mono: theme('fontFamily.mono');
+  /* Body copy is set this much larger than --t-m: Figtree's x-height is
+     0.50 em against JetBrains Mono's 0.55, so at the same px it read
+     smaller (matched by x-height). */
+  --body-scale: 1.1;
+  /* The display face. DISPLAY_WIDTH: Archivo's width axis (62% … 125%). */
+  --display-width: 66%;
+  /* DISPLAY_STROKE: the outline drawn outside each letter (0: none). */
+  --display-stroke: 0.035em;
+  /* DISPLAY_SHADOW: the hard shadow's offset, down and right (0: none). */
+  --display-shadow-offset: 0.06em;
   /* One of the twelve columns, and the step to the next. */
   --col: calc((100vw - var(--margin) * 2 - var(--gutter) * 11) / 12);
   --step: calc(var(--col) + var(--gutter));
@@ -43,7 +57,10 @@
    - neutrals: Home's warm light grey (the portfolio's main colour), paper.
    On the board light and dark alternate like a checkerboard, so every
    neighbour contrasts. Each tone sets its own screen, ink, accent, muted and
-   hairline colours (ink and muted ≥ 4.5:1 on every surface). */
+   hairline colours (ink and muted ≥ 4.5:1 on every surface), and the
+   display type's sticker colours (--sticker-fill, --sticker-edge: paper
+   with an ink outline on the light screens, the accent with a near-black
+   one on the dark). */
 :root {
   --screen-grey: #d9d7d0;
   --screen-blue: #265191;
@@ -56,14 +73,14 @@
   --screen-night: #0c0d10;
 }
 
-[data-screen='grey'] { --surface: #d9d7d0; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
-[data-screen='blue'] { --surface: #265191; --ink: #efece4; --accent: #f8dc86; --muted: #c5d2e5; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
-[data-screen='green'] { --surface: #276434; --ink: #efece4; --accent: #f8dc86; --muted: #cbddcd; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
-[data-screen='graphite'] { --surface: #202226; --ink: #efece4; --accent: #f8dc86; --muted: #b4bed2; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
-[data-screen='butter'] { --surface: #f0dda5; --ink: #201a09; --accent: #634900; --muted: #5d553c; --line: color-mix(in srgb, #201a09 20%, transparent); color: var(--ink); }
-[data-screen='rose'] { --surface: #f9c2b9; --ink: #271513; --accent: #7e3029; --muted: #6a4d49; --line: color-mix(in srgb, #271513 20%, transparent); color: var(--ink); }
-[data-screen='paper'] { --surface: #f6f5f1; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
-[data-screen='night'] { --surface: #0c0d10; --ink: #ece8dc; --accent: #f8dc86; --muted: #8d8b85; --line: color-mix(in srgb, #ece8dc 20%, transparent); color: var(--ink); }
+[data-screen='grey'] { --surface: #d9d7d0; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); --sticker-fill: #fffdf6; --sticker-edge: var(--ink); }
+[data-screen='blue'] { --surface: #265191; --ink: #efece4; --accent: #f8dc86; --muted: #c5d2e5; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); --sticker-fill: var(--accent); --sticker-edge: #0e0d0b; }
+[data-screen='green'] { --surface: #276434; --ink: #efece4; --accent: #f8dc86; --muted: #cbddcd; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); --sticker-fill: var(--accent); --sticker-edge: #0e0d0b; }
+[data-screen='graphite'] { --surface: #202226; --ink: #efece4; --accent: #f8dc86; --muted: #b4bed2; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); --sticker-fill: var(--accent); --sticker-edge: #0e0d0b; }
+[data-screen='butter'] { --surface: #f0dda5; --ink: #201a09; --accent: #634900; --muted: #5d553c; --line: color-mix(in srgb, #201a09 20%, transparent); color: var(--ink); --sticker-fill: #fffdf6; --sticker-edge: var(--ink); }
+[data-screen='rose'] { --surface: #f9c2b9; --ink: #271513; --accent: #7e3029; --muted: #6a4d49; --line: color-mix(in srgb, #271513 20%, transparent); color: var(--ink); --sticker-fill: #fffdf6; --sticker-edge: var(--ink); }
+[data-screen='paper'] { --surface: #f6f5f1; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); --sticker-fill: #fffdf6; --sticker-edge: var(--ink); }
+[data-screen='night'] { --surface: #0c0d10; --ink: #ece8dc; --accent: #f8dc86; --muted: #8d8b85; --line: color-mix(in srgb, #ece8dc 20%, transparent); color: var(--ink); --sticker-fill: var(--accent); --sticker-edge: #0e0d0b; }
 
 @media (max-width: 767px) {
   :root {
@@ -103,8 +120,8 @@
     background: var(--phosphor);
     color: var(--ink);
     font-family: theme('fontFamily.sans');
-    font-size: var(--t-m);
-    font-weight: 400;
+    font-size: calc(var(--t-m) * var(--body-scale));
+    font-weight: 500;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -147,16 +164,32 @@
   /* The few big words. */
   .display {
     font-family: theme('fontFamily.display');
-    font-weight: 800;
-    line-height: 0.88;
-    letter-spacing: -0.035em;
+    font-weight: 900;
+    font-stretch: var(--display-width);
+    line-height: 0.86;
+    letter-spacing: -0.02em;
     text-transform: uppercase;
+    /* The sticker look (DISPLAY_STYLE, src/typography.js: data-display-style
+       on <html>): an outline drawn outside the letters (stroke under the
+       fill, so the fill keeps its shape) and a hard shadow, composed with
+       the glass's fringe (--ts-base, above). */
+    -webkit-text-stroke: calc(var(--display-stroke) * 2) var(--display-edge);
+    paint-order: stroke fill;
+    --ts-base: var(--display-shadow-offset) var(--display-shadow-offset) 0 var(--display-drop);
   }
+  /* 'solid': ink letters, thickened by an ink outline, the shadow in the
+     section's accent. (Set on the type itself, so --ink and --accent are
+     its own section's.) */
+  [data-display-style='solid'] .display { --display-edge: var(--ink); --display-drop: var(--accent); }
+  /* 'outlined' (ntch's): a fill that stands off the screen, a dark outline
+     and a dark shadow (each tone's --sticker-fill / --sticker-edge, below). */
+  [data-display-style='outlined'] .display { --display-edge: var(--sticker-edge); --display-drop: var(--sticker-edge); color: var(--sticker-fill); }
 
-  .display--light { font-weight: 300; letter-spacing: -0.03em; text-transform: none; line-height: 1.02; }
+  .display--light { font-weight: 300; font-stretch: 100%; letter-spacing: -0.03em; text-transform: none; line-height: 1.02; -webkit-text-stroke: 0; --ts-base: 0 0 transparent; }
 
   /* Small monospace labels: [01] SECTION. */
   .label {
+    font-family: theme('fontFamily.mono');
     font-size: var(--t-s);
     font-weight: 500;
     line-height: 1.4;

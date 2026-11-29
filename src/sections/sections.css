@@ -1,5 +1,5 @@
 /* The five clusters, set in viewport units so each keeps its composition at
-   any size. Minimal: big Unbounded words, mono everywhere else, hairlines,
+   any size. Minimal: big condensed Archivo words, Figtree body, mono labels, hairlines,
    lots of dark space. Lens blocks ([data-lens]) are bent through `transform`
    by the lens, so entrances move through `translate` and `scale` instead. */
 
@@ -137,6 +137,7 @@ em { font-style: normal; color: var(--accent); }
   width: min(25vw, 28em);
 }
 .plate__notes {
+  font-family: var(--font-mono);
   display: grid;
   gap: 0.3em;
   font-size: calc(var(--t-s) * 1.08);
@@ -760,9 +761,12 @@ em { font-style: normal; color: var(--accent); }
    average, for fitting a heading's longest word (--longest, set by the
    component) to its column: font-size ≤ column / (longest × this).
    --char-mask-bleed: how far a letter's mask reaches past the letter on
-   each side, so wide glyphs aren't clipped while they rise in. */
-:root { --display-em-per-char: 1; --char-mask-bleed: 0.06em; }
-.split-char-mask { padding-inline: var(--char-mask-bleed); margin-inline: calc(var(--char-mask-bleed) * -1); }
+   every side (padding, taken back by an equal negative margin, so layout
+   never moves): wide glyphs, the display outline and hard shadow, and the
+   glass's colour fringe at the edge are never clipped, nor by the tight
+   line-height. */
+:root { --display-em-per-char: 0.56; --char-mask-bleed: calc(0.06em + var(--display-stroke) + var(--display-shadow-offset) + 2.5px); }
+.split-char-mask { padding: var(--char-mask-bleed); margin: calc(var(--char-mask-bleed) * -1); }
 /* (A backstop: nothing ever scrolls the page sideways.) */
 html { overflow-x: clip; }
 /* The columns headings fit (cqw below is a share of these). */

@@ -166,6 +166,9 @@ function HeroWord() {
       const mixed = style.color.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/)
       context.fillStyle = mixed ? `rgba(${mixed.slice(1, 4).map(v => Math.round(v * 255)).join(',')},${mixed[4] ?? 1})` : style.color
       context.font = `${style.fontWeight} ${parseFloat(style.fontSize)}px ${style.fontFamily}`
+      // (A canvas takes the face's width only as a keyword: the nearest one.)
+      const stretch = parseFloat(style.fontStretch) || 100
+      context.fontStretch = [[50, 'ultra-condensed'], [62.5, 'extra-condensed'], [75, 'condensed'], [87.5, 'semi-condensed'], [100, 'normal']].reduce((a, b) => (Math.abs(b[0] - stretch) < Math.abs(a[0] - stretch) ? b : a))[1]
       context.letterSpacing = style.letterSpacing
       context.textAlign = 'center'
       context.textBaseline = 'alphabetic'
