@@ -678,12 +678,14 @@ em { font-style: normal; color: var(--accent); }
 /* ---------- Contact ---------- */
 .contact { position: relative; min-height: var(--glass-h); padding: var(--margin); }
 
-/* The address spans the section's width (its longest line, --longest, at
-   --display-em-per-char), never taller than --contact-mail-max-h. */
-.contact { --contact-mail-max-h: 24svh; }
-.contact__mail { display: grid; margin-top: 5vw; font-size: min(var(--contact-mail-max-h), calc((100vw - var(--margin) * 2 - var(--glass-left) - var(--glass-right)) / (var(--longest, 11) * var(--display-em-per-char)))); }
+/* The address, centred, at a share of the section's width
+   (--contact-mail-fill) and never taller than --contact-mail-max-h.
+   Contact.jsx measures the lines as they render and sets --mail-size; the
+   calc here (from --longest at --display-em-per-char) is only the first
+   paint's estimate. */
+.contact { --contact-mail-fill: 0.72; --contact-mail-max-h: 16svh; }
+.contact__mail { display: grid; justify-items: center; text-align: center; margin-top: 5vw; font-size: var(--mail-size, min(var(--contact-mail-max-h), calc(var(--contact-mail-fill) * (100vw - var(--margin) * 2 - var(--glass-left) - var(--glass-right)) / (var(--longest, 11) * var(--display-em-per-char))))); }
 .contact__line { display: block; }
-.contact__line--host { padding-left: 0.6em; }
 /* The address in plain ink. */
 .contact__mail { color: var(--ink); }
 
@@ -755,7 +757,7 @@ em { font-style: normal; color: var(--accent); }
   .craft__head { font-size: 6.4vw; }
   .certs__cards { grid-template-columns: 1fr 1fr; gap: 4vw; margin-top: 6vw; }
 
-  .contact__mail { margin-top: 14vw; font-size: 9vw; }
+  .contact__mail { margin-top: 14vw; font-size: var(--mail-size, 9vw); }
   .contact__foot { position: static; grid-template-columns: 1fr 1fr; margin-top: 14vw; row-gap: 6vw; }
 }
 
@@ -811,7 +813,7 @@ html { overflow-x: clip; }
 [data-mode='page'] .work { container-type: inline-size; }
 [data-mode='page'] .work__caption { font-size: min(10vw, 72px, calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
 [data-mode='page'] .about__statement { font-size: min(7.4vw, calc(var(--t-l) * 1.3), calc(100cqw / (var(--longest, 11) * var(--display-em-per-char)))); }
-[data-mode='page'] .contact__mail { font-size: min(9vw, 14svh, calc(100cqw / (var(--longest, 11) * var(--display-em-per-char)))); }
+[data-mode='page'] .contact__mail { font-size: var(--mail-size, min(9vw, 14svh, calc(var(--contact-mail-fill) * 100cqw / (var(--longest, 11) * var(--display-em-per-char))))); }
 [data-mode='page'] .hero__word { max-width: 100cqw; }
 [data-mode='page'] .plate__field { width: 100%; }
 [data-mode='page'] .plate__notes div { grid-template-columns: 7.6em minmax(0, 1fr); }

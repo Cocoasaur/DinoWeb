@@ -1553,6 +1553,40 @@ test('the home crease pattern takes red and blue copies only where it crosses th
   expect(far).toEqual([])
 })
 
+test('the contact email is centred, sized from how it really renders (a share of its column), inside the glass', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1870, height: 1270 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('./')
+    if (viewport.width > 767) {
+      await page.mouse.move(viewport.width / 2, viewport.height / 2)
+      await page.keyboard.press('7')
+    } else await page.evaluate(() => document.getElementById('contact').scrollIntoView())
+    await page.waitForTimeout(3500)
+    const look = await page.evaluate(() => {
+      const mail = document.querySelector('.contact__mail')
+      const inset = n => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--glass-${n}`))
+      // (Where the lines lie flat, the bend set aside for the read.)
+      const flat = el => {
+        const all = [el, ...el.querySelectorAll('.lens-unit')]
+        const kept = all.map(node => node.style.transform)
+        all.forEach(node => { node.style.transform = '' })
+        const box = el.getBoundingClientRect()
+        all.forEach((node, i) => { node.style.transform = kept[i] })
+        return box
+      }
+      const column = mail.getBoundingClientRect()
+      const lines = [...mail.querySelectorAll('.contact__line')].map(flat)
+      const fill = parseFloat(getComputedStyle(mail.closest('.contact')).getPropertyValue('--contact-mail-fill'))
+      return {
+        centred: lines.every(line => Math.abs((line.left + line.right) / 2 - (column.left + column.right) / 2) <= 1),
+        fits: Math.max(...lines.map(line => line.width)) <= column.width * fill + 1,
+        inside: lines.every(line => line.left >= inset('left') && line.right <= innerWidth - inset('right')),
+      }
+    })
+    expect(look).toEqual({ centred: true, fits: true, inside: true })
+  }
+})
+
 test('the scrolling page (phones) gets a weaker edge band, live while scrolling, never in the middle', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' })
   const page = await context.newPage()
