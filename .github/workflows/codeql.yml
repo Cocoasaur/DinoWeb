@@ -12,6 +12,8 @@ on:
   workflow_dispatch:
 
 permissions:
+  # (The CodeQL action reads its own workflow run.)
+  actions: read
   contents: read
   security-events: write
 
