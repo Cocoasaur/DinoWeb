@@ -1327,6 +1327,9 @@ test('lite after a slow start (the runtime fallback) still curves every picture'
 test('phones: text arcs with the bulge word by word near the rim, the tier is lite, the curve stays', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
   const page = await context.newPage()
+  // (Word by word throughout: on a slow machine the page would turn calm and
+  // bend blocks whole while moving. Calm has its own tests.)
+  await page.addInitScript(() => sessionStorage.setItem('lens-calm-pin', 'off'))
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('html')).toHaveAttribute('data-quality', 'lite')

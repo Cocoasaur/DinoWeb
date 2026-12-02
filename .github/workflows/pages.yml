@@ -23,9 +23,15 @@ env:
 
 jobs:
   test:
-    name: Lint, build and test
+    name: Lint, build and test (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # The suite in four parts, each on its own runner (one test at a time:
+    # playwright.config.js), so the board's WebGL tests get a whole machine.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,13 +48,13 @@ jobs:
         run: |
           npx vite preview --port 4173 --strictPort &
           npx --yes wait-on@8.0.3 --timeout 60000 http://localhost:4173/DinoWeb/
-      - name: Run every test
-        run: npx playwright test
+      - name: Run this part of the suite
+        run: npx playwright test --shard=${{ matrix.shard }}/4
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

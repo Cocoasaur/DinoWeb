@@ -11,9 +11,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  // (The board's camera tests time real flights: two at a time on CI's
-  // small runners, so load doesn't slow them past their windows.)
-  workers: process.env.CI ? 2 : undefined,
+  // GitHub's runners have two cores and no GPU: WebGL is drawn on the CPU
+  // there. One test at a time per runner (the suite is sharded across
+  // runners instead, ci.yml), and longer waits, so the board's real flights
+  // aren't timed out by the machine.
+  workers: process.env.CI ? 1 : undefined,
+  timeout: process.env.CI ? 90_000 : 30_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4173/DinoWeb/',
