@@ -93,7 +93,7 @@
   }
 
   html {
-    background: var(--phosphor);
+    background: #000;
     scrollbar-width: none;
     -webkit-text-size-adjust: 100%;
   }
@@ -102,7 +102,10 @@
 
   body {
     min-width: 320px;
-    background: var(--phosphor);
+    /* (Behind the glass, never seen, except for the moment a phone's address
+       bar takes to slide away (as html's): black there reads as the set's
+       bezel, where the page's own light grey read as a gap.) */
+    background: #000;
     color: var(--ink);
     font-family: theme('fontFamily.sans');
     /* (Body copy a step above --t-m, as it always was.) */

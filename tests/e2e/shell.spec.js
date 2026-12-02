@@ -2792,3 +2792,37 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     })
   }
 }
+
+test('phones: when the address bar slides away the glass grows with the screen; the rim is painted once per height and the insets keep still', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 788 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await page.locator('#experience').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(800)
+  const layers = '.lens__screen, .lens__pictures, .lens__fields, .lens__glass, .lens__rim-view'
+  const state = () => page.evaluate(layers => ({
+    height: innerHeight,
+    // Each layer that shows: where its bottom is.
+    bottoms: [...document.querySelectorAll(layers)].filter(el => getComputedStyle(el).display !== 'none').map(el => Math.round(el.getBoundingClientRect().bottom)),
+    canvas: Math.round(document.querySelector('.lens__pictures').getBoundingClientRect().height),
+    sides: ['left', 'right', 'top', 'bottom'].map(side => document.documentElement.style.getPropertyValue(`--glass-${side}`)).join(),
+    rim: document.querySelector('.lens__rim-view').getAttribute('src'),
+  }), layers)
+  const before = await state()
+  const rims = new Set([before.rim])
+  // The bar slides away: the screen is 56px taller, the width the same.
+  for (const height of [844, 788, 844]) {
+    await page.setViewportSize({ width: 390, height })
+    await page.evaluate(() => window.scrollBy(0, 300))
+    await page.waitForTimeout(700)
+    const now = await state()
+    expect(now.bottoms.every(bottom => Math.abs(bottom - height) <= 1), `every glass layer reaches the bottom at ${height}px: ${now.bottoms}`).toBe(true)
+    expect(now.canvas, 'the GL layer is as tall as the screen').toBe(height)
+    expect(now.sides, 'the insets keep still (no relayout for the bar)').toBe(before.sides)
+    rims.add(now.rim)
+  }
+  // One painted rim per height; going back to either swaps in the one kept.
+  expect(rims.size, 'one rim image per height').toBe(2)
+  await context.close()
+})

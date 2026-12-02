@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { createPageZoom } from '../board/pageZoom'
 import { createWarp, lensGeometry, bend, glassInsets, VIGNETTE, CURVATURE } from './warp'
@@ -308,25 +308,64 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     }
   }, [quality, mode, reducedMotion])
 
+  // The glass is as tall as what is on screen (lens.css: --view-h): on a
+  // phone that changes whenever the address bar slides in or out, and the
+  // glass follows within the frame.
+  useLayoutEffect(() => {
+    // (Written at once, a write only: the lens reads the glass's new size
+    // on its next frame.)
+    const html = document.documentElement
+    const apply = () => {
+      const height = `${window.innerHeight}px`
+      if (html.style.getPropertyValue('--view-h') !== height) html.style.setProperty('--view-h', height)
+    }
+    apply()
+    window.addEventListener('resize', apply)
+    window.visualViewport?.addEventListener('resize', apply)
+    return () => {
+      window.removeEventListener('resize', apply)
+      window.visualViewport?.removeEventListener('resize', apply)
+    }
+  }, [])
+
   // The rim's outline follows the screen size.
   useEffect(() => {
     // Each step of the paint runs at a quiet moment of its own, so the first
     // paint never holds up the page's first frames.
     const idle = callback => (window.requestIdleCallback ? window.requestIdleCallback(callback, { timeout: 300 }) : window.setTimeout(callback, 30))
     let pending = 0
+    // Each size's painted rim, kept: a phone's address bar switches between
+    // two heights all the time, and each is painted once (a few full-screen
+    // blurs), then only swapped in.
+    const painted = new Map()
+    // The size the insets were last written for.
+    let insetFor = null
     const draw = () => {
       const width = window.innerWidth
       const height = window.innerHeight
       const d = rimPath(width, height)
       // What the glass hides of the flat page along each side, for layouts
       // that fill the screen (the full-screen views): --glass-top/right/bottom/left.
-      const inset = glassInsets(width, height)
-      for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
+      // (Not again for the address bar's few dozen pixels: they move the
+      // insets by a pixel or two, and writing them lays the whole page out
+      // again, in the middle of a scroll.)
+      if (!insetFor || insetFor.width !== width || Math.abs(height - insetFor.height) > insetFor.height * 0.25) {
+        insetFor = { width, height }
+        const inset = glassInsets(width, height)
+        for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
+      }
+      if (window.cancelIdleCallback) window.cancelIdleCallback(pending)
+      window.clearTimeout(pending)
+      const key = `${width}x${height}`
+      if (painted.has(key)) {
+        swapIn(painted.get(key), d)
+        return
+      }
       const steps = paintRim(rim.current, width, height, d)
       const run = () => {
         steps.shift()()
         if (steps.length) pending = idle(run)
-        else show(d)
+        else show(d, key)
       }
       pending = idle(run)
     }
@@ -334,41 +373,46 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     // a canvas this size was produced again for every frame the page
     // scrolled (half the main thread's work on a tablet), an image never
     // is. (The canvas stays, hidden, as the paint's source.)
-    let url = ''
     let shown = 0
-    const show = d => {
-      const done = () => {
-        setOutline(d)
-        // (The boot screen's stand-in rim can step aside now.)
-        window.dispatchEvent(new Event('rim:painted'))
-      }
-      const canvas = rim.current
+    const done = d => {
+      setOutline(d)
+      // (The boot screen's stand-in rim can step aside now.)
+      window.dispatchEvent(new Event('rim:painted'))
+    }
+    const swapIn = (url, d) => {
       const img = rimView.current
       const ticket = ++shown
-      if (!canvas || !img || !canvas.toBlob) {
-        done()
+      if (!img) return done(d)
+      img.src = url
+      const swap = () => {
+        if (ticket !== shown) return
+        rim.current?.setAttribute('data-imaged', '')
+        done(d)
+      }
+      img.decode().then(swap, swap)
+    }
+    const show = (d, key) => {
+      const canvas = rim.current
+      if (!canvas || !rimView.current || !canvas.toBlob) {
+        done(d)
         return
       }
+      const ticket = shown
       canvas.toBlob(blob => {
         if (ticket !== shown || !blob) return
-        const next = URL.createObjectURL(blob)
-        img.src = next
-        const swap = () => {
-          if (ticket !== shown) return
-          if (url) URL.revokeObjectURL(url)
-          url = next
-          canvas.setAttribute('data-imaged', '')
-          done()
-        }
-        img.decode().then(swap, swap)
+        const url = URL.createObjectURL(blob)
+        painted.set(key, url)
+        // (Kept either way; shown only if the screen is still this size.)
+        if (key === `${window.innerWidth}x${window.innerHeight}`) swapIn(url, d)
       })
     }
     draw()
-    // Painting the rim takes a few full-screen blurs; wait for the resize to settle.
+    // Painting the rim takes a few full-screen blurs; wait for the resize to
+    // settle. (A size painted before is swapped in at once.)
     let timer = 0
     const later = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(draw, 150)
+      timer = window.setTimeout(draw, painted.has(`${window.innerWidth}x${window.innerHeight}`) ? 0 : 150)
     }
     window.addEventListener('resize', later)
     return () => {
@@ -377,7 +421,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       window.clearTimeout(pending)
       window.removeEventListener('resize', later)
       shown++
-      if (url) URL.revokeObjectURL(url)
+      for (const url of painted.values()) URL.revokeObjectURL(url)
     }
   }, [])
 
