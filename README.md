@@ -4,7 +4,7 @@
 
 ## Overview
 
-DinoWeb is the personal portfolio of John Jessienel Arquesola (JL). In this version, a cube rendered in WebGL holds the site: each face is a section. Drag the cube to turn it, then click a face to zoom in and open that page. The front face carries the origami dinosaur, the side, back and top faces open Projects, Skills, Contacts and About, and the bottom face switches between the light and dark themes.
+DinoWeb is my personal portfolio. In this version, a cube rendered in WebGL holds the site: each face is a section. Drag the cube to turn it, then click a face to zoom in and open that page. The front face carries the origami dinosaur, the side, back and top faces open Projects, Skills, Contacts and About, and the bottom face switches between the light and dark themes.
 
 ## Screenshots
 
