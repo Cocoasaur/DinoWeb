@@ -19,8 +19,7 @@ NAME = "John Jessienel M. Arquesola"
 FONT = "Times New Roman"
 CONTACT = (
     ("Iloilo City, Philippines", None),
-    ("jarquesola@usa.edu.ph", "mailto:jarquesola@usa.edu.ph"),
-    ("cocoasaurjl@gmail.com", "mailto:cocoasaurjl@gmail.com"),
+    ("arquesola.jl@gmail.com", "mailto:arquesola.jl@gmail.com"),
     ("+63 961 557 0380", "tel:+639615570380"),
     ("linkedin.com/in/jl-arquesola", "https://www.linkedin.com/in/jl-arquesola"),
     ("github.com/Cocoasaur", "https://github.com/Cocoasaur"),
@@ -81,9 +80,9 @@ PROJECTS = (
     ),
     (
         "DinoWeb", "Front-End Developer", ("cocoasaur.github.io/DinoWeb", "https://cocoasaur.github.io/DinoWeb/"),
-        "React, Vite, Three.js, GSAP, GitHub Pages",
+        "React, Vite, GSAP, WebGL, GitHub Pages",
         "Designed the interface and interactions for a responsive static web portfolio.",
-        "Built the front end with React, Three.js, and GSAP, then deployed it to GitHub Pages.",
+        "Built the front end with React, GSAP, and WebGL shaders, then deployed it to GitHub Pages.",
         "Added asset preloading to improve the portfolio's loading experience.",
     ),
     (
@@ -108,7 +107,7 @@ PROJECTS = (
 )
 PROJECT_DATES = {
     "Quarto": "Apr 2026",
-    "DinoWeb": "Oct-Nov 2026",
+    "DinoWeb": "Oct 2026 - Nov 2026",
     "Earth Arcade": "Aug 2025",
 }
 # (name, issuer, date) newest first.
@@ -246,7 +245,7 @@ def create_document(comprehensive):
     document.core_properties.title = f"{NAME} | {label}"
     document.core_properties.subject = "Computer science and software development"
 
-    document.add_paragraph(NAME, "Title")
+    document.add_paragraph(NAME.upper(), "Title")
     paragraph = document.add_paragraph(style="Contact Line")
     for index, (label, target) in enumerate(CONTACT):
         if index:
