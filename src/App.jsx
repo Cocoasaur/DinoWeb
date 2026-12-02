@@ -51,6 +51,9 @@ export default function App() {
   const [cert, setCert] = useState(null)
   const [doc, setDoc] = useState(null)
   const opener = useRef(null)
+  // Focus back to what opened a view, as it closes (the board doesn't follow
+  // it; the phone's page zoom has nothing to follow).
+  const giveBack = el => (camera.current?.handBack ? camera.current.handBack(el) : el?.focus?.({ preventScroll: true }))
   const screen = useRef(null)
   const busy = useRef(false)
 
@@ -80,7 +83,7 @@ export default function App() {
     const back = () => {
       hide()
       camera.current?.release({ duration: reducedMotion ? 0 : ZOOM })
-      opener.current?.focus?.({ preventScroll: true })
+      giveBack(opener.current)
     }
     if (reducedMotion) back()
     else screen.current?.cut(back)
@@ -101,7 +104,7 @@ export default function App() {
   const closedChannel = useCallback(() => {
     setChannel(null)
     // (Once the board is no longer inert.)
-    requestAnimationFrame(() => opener.current?.focus?.({ preventScroll: true }))
+    requestAnimationFrame(() => giveBack(opener.current))
   }, [])
   const openCert = useCallback((index, el) => {
     loadCert()
@@ -114,7 +117,7 @@ export default function App() {
   const closedCert = useCallback(() => {
     setCert(null)
     // (Once the board is no longer inert.)
-    requestAnimationFrame(() => opener.current?.focus?.({ preventScroll: true }))
+    requestAnimationFrame(() => giveBack(opener.current))
   }, [])
   const openDoc = useCallback((id, el) => {
     loadDoc()
