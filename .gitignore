@@ -118,3 +118,10 @@ __pycache__/
 
 # Project-level Claude Code skills (installed via skills.sh, not committed)
 .claude/skills/
+
+# Agent scratch dirs
+.codex/
+
+# Lighthouse CI
+.lighthouseci/
+lighthouse-live.json

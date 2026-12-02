@@ -1,0 +1,69 @@
+# Lighthouse, mobile and desktop: on every pull request against its own
+# build (served locally, three runs each, the median judged), and against
+# the live site after each deploy. Fails below the scores and paint budgets
+# in .github/lighthouse/; each report is linked from the run's log.
+name: Lighthouse
+
+on:
+  pull_request:
+  workflow_run:
+    workflows: [Pages]
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://cocoasaur.github.io/DinoWeb/
+
+jobs:
+  build:
+    name: Lighthouse on the build (${{ matrix.form }})
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [mobile, desktop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: treosh/lighthouse-ci-action@v12
+        with:
+          configPath: .github/lighthouse/${{ matrix.form }}.json
+          uploadArtifacts: true
+          temporaryPublicStorage: true
+
+  live:
+    name: Lighthouse on the live site (${{ matrix.form }})
+    # (Only once a deploy has gone green.)
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [mobile, desktop]
+    steps:
+      - uses: actions/checkout@v4
+      # The same budgets, pointed at the published site instead of a local server.
+      - name: Point the config at the live site
+        run: |
+          jq --arg url "$SITE_URL" 'del(.ci.collect.startServerCommand, .ci.collect.startServerReadyPattern) | .ci.collect.url = [$url]' \
+            .github/lighthouse/${{ matrix.form }}.json > lighthouse-live.json
+      - uses: treosh/lighthouse-ci-action@v12
+        with:
+          configPath: lighthouse-live.json
+          uploadArtifacts: true
+          temporaryPublicStorage: true
