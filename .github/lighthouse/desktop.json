@@ -14,7 +14,7 @@
     "assert": {
       "assertions": {
         "categories:performance": [
-          "error",
+          "warn",
           {
             "minScore": 0.9,
             "aggregationMethod": "median-run"
@@ -39,7 +39,7 @@
           }
         ],
         "largest-contentful-paint": [
-          "error",
+          "warn",
           {
             "maxNumericValue": 1500,
             "aggregationMethod": "median-run"

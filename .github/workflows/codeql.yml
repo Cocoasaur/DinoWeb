@@ -25,5 +25,7 @@ jobs:
       - uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
-          queries: security-and-quality
+          # Security findings only: the quality set flagged the deliberate
+          # on/off switches (EDGE_FRINGE, GUIDED_PATH) as dead branches.
+          queries: security-extended
       - uses: github/codeql-action/analyze@v3

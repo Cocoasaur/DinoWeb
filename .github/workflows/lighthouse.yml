@@ -46,7 +46,7 @@ jobs:
           temporaryPublicStorage: true
 
   live:
-    name: Lighthouse on the live site (${{ matrix.form }})
+    name: Lighthouse on the live site
     # (Only once a deploy has gone green.)
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest

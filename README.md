@@ -104,9 +104,9 @@ The previous WebGL cube site is kept on [`backup/old-portfolio-cube`](../../tree
 
 Every pull request runs, in GitHub Actions (`.github/`):
 
-- **CI** (`ci.yml`): lint, an audit of the runtime dependencies (fails on high-severity advisories), the production build with its size budgets (`scripts/check-budgets.mjs`), and the whole Playwright suite in Chromium and Firefox.
-- **Lighthouse** (`lighthouse.yml`, budgets in `.github/lighthouse/`): mobile and desktop, three runs each, judged on the median. It fails below 90 for performance or 95 for accessibility, best practices and SEO, or past the paint budgets (largest paint 2.5 s on mobile, 1.5 s on desktop; layout shift 0.1). It runs again on the live site after every deploy.
-- **CodeQL** (`codeql.yml`): code scanning of the JavaScript, also weekly.
+- **CI** (`ci.yml`): lint, an audit of the runtime dependencies (fails on high-severity advisories), the production build with its size budgets (`scripts/check-budgets.mjs`), and the whole Playwright suite in Chromium and Firefox, split across four runners (one test at a time on each, with longer waits: GitHub's runners draw WebGL on the CPU).
+- **Lighthouse** (`lighthouse.yml`, budgets in `.github/lighthouse/`): mobile and desktop, three runs each, judged on the median. It fails below 95 for accessibility, best practices and SEO, or past a layout shift of 0.1. Performance (target 90), the largest paint (2.5 s mobile, 1.5 s desktop) and blocking time (300 ms) are warnings: the runners have no GPU, so the CRT glass is drawn on the CPU there and those numbers read far lower than on a visitor's device. It runs again on the live site after every deploy.
+- **CodeQL** (`codeql.yml`): security scanning of the JavaScript (the `security-extended` queries), also weekly.
 - **Dependabot** (`dependabot.yml`): weekly, grouped update PRs for npm and the Actions themselves.
 
 Merging to `main` publishes the site (`pages.yml`): the same gate, then the build to the `gh-pages` branch, then the responsiveness spec against the live site.
