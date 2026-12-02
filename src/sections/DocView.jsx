@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useZoomGestures } from '../hooks/useZoomGestures'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
 import { Static } from '../ui/Static'
@@ -30,7 +31,6 @@ export function DocView({ id, onClose }) {
   // Where to keep still while zooming: a point of the pages (0–1 of their
   // scrolling size) and where it is on screen.
   const anchor = useRef(null)
-  const pan = useRef(null)
   const reducedMotion = useReducedMotion()
   const root = useRef(null)
   const backdrop = useRef(null)
@@ -54,6 +54,19 @@ export function DocView({ id, onClose }) {
     const overflow = html.style.overflow
     html.style.overflow = 'hidden'
     return () => { html.style.overflow = overflow }
+  }, [])
+
+  // The pages centre in the room above the details bar, which wraps to two
+  // rows on narrow screens: its height, for the strip's padding (sections.css).
+  useLayoutEffect(() => {
+    const bar = hud.current
+    const view = root.current
+    if (!bar || !view) return undefined
+    const write = () => view.style.setProperty('--doc-hud', `${bar.offsetHeight}px`)
+    write()
+    const observer = new ResizeObserver(write)
+    observer.observe(bar)
+    return () => observer.disconnect()
   }, [])
 
   // The page counter follows the scroll.
@@ -88,39 +101,9 @@ export function DocView({ id, onClose }) {
     document.dispatchEvent(new Event('lens:measure'))
   }, [zoom])
 
-  // Ctrl/⌘ + wheel (and a trackpad's pinch) zooms; dragging pans when zoomed.
-  useEffect(() => {
-    const el = strip.current
-    const wheel = event => {
-      if (!event.ctrlKey && !event.metaKey) return
-      event.preventDefault()
-      zoomTo(zoom + (event.deltaY < 0 ? 1 : -1), { x: event.clientX, y: event.clientY })
-    }
-    const down = event => {
-      if (zoom === 0 || event.button !== 0 || !event.target.closest('.doc__page')) return
-      pan.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop }
-      el.setAttribute('data-panning', '')
-    }
-    const move = event => {
-      if (!pan.current) return
-      el.scrollLeft = pan.current.left - (event.clientX - pan.current.x)
-      el.scrollTop = pan.current.top - (event.clientY - pan.current.y)
-    }
-    const up = () => {
-      pan.current = null
-      el.removeAttribute('data-panning')
-    }
-    el.addEventListener('wheel', wheel, { passive: false })
-    el.addEventListener('pointerdown', down)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    return () => {
-      el.removeEventListener('wheel', wheel)
-      el.removeEventListener('pointerdown', down)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-  })
+  // Ctrl/⌘ + wheel or a trackpad's pinch, two fingers on a touch screen,
+  // or a double tap zoom; dragging pans when zoomed (useZoomGestures).
+  useZoomGestures(strip, { zoom, zoomTo, isPicture: target => Boolean(target.closest?.('.doc__page')) })
 
   function go(step) {
     const next = Math.max(0, Math.min(count - 1, page + step))
@@ -135,8 +118,9 @@ export function DocView({ id, onClose }) {
     onClose()
   }
 
-  // Keys: ← → ↑ ↓ pages, Esc back.
-  useEffect(() => {
+  // Keys: ← → ↑ ↓ pages, Esc back. (Before the first paint: the view shows
+  // on it, and a key pressed the moment it appears must not be missed.)
+  useLayoutEffect(() => {
     const onKey = event => {
       if (event.key === 'Escape') dismiss()
       else if (event.key === '+' || event.key === '=') zoomTo(zoom + 1)

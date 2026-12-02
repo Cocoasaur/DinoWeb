@@ -26,7 +26,7 @@ export const PROFILE = {
 };
 
 export const CONTACT = {
-    email: 'cocoasaurjl@gmail.com',
+    email: 'arquesola.jl@gmail.com',
     socials: [
         { label: 'GitHub', detail: 'Code & experiments', href: 'https://github.com/Cocoasaur' },
         { label: 'LinkedIn', detail: 'Work & connections', href: 'https://www.linkedin.com/in/jl-arquesola' },

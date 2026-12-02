@@ -19,7 +19,9 @@ export const FIT = 1 / (1 + 0.7 * CURVATURE)
 // in, the middle untouched. One model (edgeFringe) for everything: the DOM's
 // text, icons and hairlines (warp.js) and the GL pictures (pictures.js,
 // BentImage.jsx), so they match where they meet.
-export const EDGE_FRINGE = true
+// Off for now (2026-11-30): the type reads cleaner and the glass runs lighter
+// without it. Everything below stays, so turning it on again is this line.
+export const EDGE_FRINGE = false
 // The band's depth, as a share of the glass's short side: narrow, so it
 // never reaches the reading area.
 export const EDGE_FRINGE_DEPTH = 0.05
@@ -41,7 +43,7 @@ export const EDGE_FRINGE_LITE = 0.6
 // The pictures' offsets relative to the DOM's (over 1: pictures smear more).
 export const PICTURE_FRINGE_SCALE = 1
 // The scrolling page (phones, touch screens: page mode): a weaker band.
-export const MOBILE_EDGE_FRINGE = true
+export const MOBILE_EDGE_FRINGE = false
 export const MOBILE_EDGE_FRINGE_SCALE = 0.6
 export const MOBILE_EDGE_FRINGE_DEPTH = 0.05
 // The colours, per screen tone: 'paper' (light screens) and 'ink' (dark

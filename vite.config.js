@@ -4,10 +4,6 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const DAY = 24 * 60 * 60
 
-// The three Latin fonts are otherwise found only once the stylesheet has
-// arrived (page → CSS → font): preload them from the page itself, so the
-// first text is drawn in its own face sooner.
-const FONTS = /(?:doto-latin-full|atkinson-hyperlegible-next-latin-wght|martian-mono-latin-wdth)-normal-[\w-]+\.woff2$/
 // The stylesheet doesn't hold up the first paint: the loading screen (styled
 // inline) covers the page until the app is ready, so the site's CSS loads
 // alongside instead of before it.
@@ -24,28 +20,10 @@ function asyncStyles() {
   }
 }
 
-function preloadFonts() {
-  return {
-    name: 'dinoweb-preload-fonts',
-    transformIndexHtml: {
-      order: 'post',
-      handler(html, { bundle }) {
-        if (!bundle) return html
-        return Object.keys(bundle).filter(file => FONTS.test(file)).map(file => ({
-          tag: 'link',
-          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/DinoWeb/${file}`, crossorigin: '' },
-          injectTo: 'head',
-        }))
-      },
-    },
-  }
-}
-
 export default defineConfig({
   base: '/DinoWeb/',
   plugins: [
     react(),
-    preloadFonts(),
     asyncStyles(),
     VitePWA({
       // New builds activate on their own. public/legacy-upgrade.js additionally
@@ -70,15 +48,10 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['legacy-upgrade.js'],
-        // Precache only the shell: markup, code, styles and the Latin fonts.
-        // Images, other font subsets and video are cached at runtime instead,
+        // Precache only the shell: markup, code and styles (the type is the
+        // device's own font). Images and video are cached at runtime instead,
         // so an update never re-downloads the whole site.
-        globPatterns: [
-          '**/*.{html,webmanifest,js,css}',
-          'assets/doto-latin-full-normal-*.woff2',
-          'assets/atkinson-hyperlegible-next-latin-wght-normal-*.woff2',
-          'assets/martian-mono-latin-wdth-normal-*.woff2',
-        ],
+        globPatterns: ['**/*.{html,webmanifest,js,css}'],
         cleanupOutdatedCaches: true,
         navigateFallback: '/DinoWeb/index.html',
         runtimeCaching: [
@@ -88,14 +61,6 @@ export default defineConfig({
             options: {
               cacheName: 'dinoweb-v2-images',
               expiration: { maxEntries: 80, maxAgeSeconds: 30 * DAY, purgeOnQuotaError: true },
-            },
-          },
-          {
-            urlPattern: /\.woff2$/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'dinoweb-v2-fonts',
-              expiration: { maxEntries: 12, maxAgeSeconds: 180 * DAY },
             },
           },
           {

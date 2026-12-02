@@ -1,10 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/doto/full.css'
-import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
-import '@fontsource-variable/martian-mono/wdth.css'
 import './index.css'
-import './typography'
 import App from './App.jsx'
 import { signalBooted, report, whenAppReady } from './boot'
 import { glassInsets } from './lens/glass'
@@ -27,11 +23,13 @@ createRoot(document.getElementById('root')).render(
     <App />
   </StrictMode>,
 )
-// The loading screen lifts once what the first screen needs is in; then
-// everything else loads in the background, views' code last.
+// The loading screen lifts once everything is in (preload.js) and every
+// section is mounted; whatever is still missing then (a thrifty connection,
+// or the screen's ceiling reached) loads in the background.
 const board = isBoard()
-signalBooted(Promise.all([preloadCritical({ board, progress: report }), whenAppReady()])).then(() => {
-  preloadRest({ board, views: [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')] })
+const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
+signalBooted(Promise.all([preloadCritical({ board, progress: report, views }), whenAppReady()])).then(() => {
+  preloadRest({ board, views })
 })
 
 // Register after load so the worker's precache never competes with first paint.

@@ -10,12 +10,19 @@ import { whenBooted } from '../boot'
 // while the entrance played.
 export const REVEAL_BLEED = 0.2
 const BLEED = `${REVEAL_BLEED * -100}%`
+// The same above a block, for masks that open downwards: near the top of the
+// glass the bend carries a block's first line up past its box, and a mask
+// flush with the box's top sliced it (home's "species · frontend developer"
+// row, cut off until its entrance ended). A mask that starts empty opens
+// from this far above the box to this far below it.
+const TOP_BLEED = '-25%'
+const SHUT = '125%' // a bottom inset that, with TOP_BLEED on top, shows nothing
 
 // Entrances for anything marked data-r, by kind. They move the element
 // through CSS variables read by its `translate` and `scale` (sections.css),
 // because the lens owns `transform`.
 const REVEALS = {
-  up: { from: { clipPath: `inset(0 ${BLEED} 100% ${BLEED})`, '--ry': '0.7em' }, to: { clipPath: `inset(0 ${BLEED} -20% ${BLEED})`, '--ry': '0em' }, duration: 0.9, ease: 'power4.out' },
+  up: { from: { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.7em' }, to: { clipPath: `inset(${TOP_BLEED} ${BLEED} -20% ${BLEED})`, '--ry': '0em' }, duration: 0.9, ease: 'power4.out' },
   rule: { from: { '--rsx': 0 }, to: { '--rsx': 1 }, duration: 1.1, ease: 'power4.inOut' },
   fade: { from: { autoAlpha: 0 }, to: { autoAlpha: 1 }, duration: 0.5, ease: 'steps(4)' },
   pop: { from: { '--rs': 0 }, to: { '--rs': 1 }, duration: 0.45, ease: 'steps(3)' },
@@ -45,7 +52,7 @@ const INSIDE = {
   },
   // A block slides up out of a mask.
   lines(el, delay) {
-    return gsap.fromTo(el, { clipPath: `inset(0 ${BLEED} 100% ${BLEED})`, '--ry': '0.9em' }, { clipPath: `inset(0 ${BLEED} -25% ${BLEED})`, '--ry': '0em', duration: 1, ease: 'crt', delay, onComplete: () => { el.style.removeProperty('clip-path'); el.style.removeProperty('--ry') } })
+    return gsap.fromTo(el, { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.9em' }, { clipPath: `inset(${TOP_BLEED} ${BLEED} -25% ${BLEED})`, '--ry': '0em', duration: 1, ease: 'crt', delay, onComplete: () => { el.style.removeProperty('clip-path'); el.style.removeProperty('--ry') } })
   },
 }
 const MAX_ANIMATED = 16

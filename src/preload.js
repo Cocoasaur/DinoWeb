@@ -3,34 +3,46 @@ import { TRAINING, DOCUMENTS } from './content/experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from './content/skills'
 import portrait from './assets/images/profile/me.webp'
 
-// What the site loads, and when. The loading screen holds for what the first
-// screen and smooth motion need (critical); the moment it lifts, everything
-// else loads in the background in the order a visitor is likely to reach it,
-// so it is ready before they fly there.
+// What the site loads, and when. The loading screen holds until everything
+// the portfolio shows is in: every picture and icon fetched and decoded, and
+// the full-screen views' code, so nothing pops in after it lifts. Two
+// exceptions: a thrifty connection (data saver, 2G) waits only for what the
+// first screen needs, and past boot.js BOOT_CEILING_MS the screen opens
+// anyway; either way the rest goes on loading in the background.
 
 const unique = list => [...new Set(list.filter(Boolean))]
 
-// Board (a wide screen with a mouse): the camera can fly to any project at
-// once, so each project's first screenshot is critical. The scrolling page
-// starts on the home plate, which has no pictures.
-function critical(board) {
+// What the first screen needs: on the board (a wide screen with a mouse) the
+// camera can fly to any project at once, so each project's first
+// screenshot. The scrolling page starts on the home plate: no pictures.
+function essentials(board) {
   return board ? unique(PROJECTS.map(project => project.images[0])) : []
 }
 
-function rest(board) {
+// Every picture and icon on the site, roughly in the order a visitor reaches them.
+function everything(board) {
   return unique([
-    ...(board ? [] : PROJECTS.map(project => project.images[0])),
+    ...essentials(board),
+    ...PROJECTS.map(project => project.images[0]),
     portrait,
     ...[...SKILL_GROUPS.flatMap(group => group.skills), ...WORKFLOW_TOOLS].map(skill => skill.icon),
     ...TRAINING.map(item => item.image),
     ...PROJECTS.flatMap(project => project.images.slice(1)),
     ...DOCUMENTS.flatMap(doc => doc.images),
-  ]).filter(url => !critical(board).includes(url))
+  ])
 }
+
+// How many pictures load at once behind the loading screen (nothing else
+// competes for the line then).
+const PRELOAD_PARALLEL = 6
+
+// What has been fetched (or tried) already, so nothing is fetched twice.
+const started = new Map()
 
 // One image fetched and decoded (so drawing it later costs nothing).
 function load(url, priority) {
-  return new Promise(resolve => {
+  if (started.has(url)) return started.get(url)
+  const loading = new Promise(resolve => {
     const img = new Image()
     img.decoding = 'async'
     if ('fetchPriority' in img) img.fetchPriority = priority
@@ -38,6 +50,20 @@ function load(url, priority) {
     img.onerror = resolve
     img.src = url
   })
+  started.set(url, loading)
+  return loading
+}
+
+// A list loaded `parallel` at a time, `each` called as each one lands.
+async function pool(list, parallel, priority, each = () => {}) {
+  const queue = [...list]
+  const worker = async () => {
+    while (queue.length) {
+      await load(queue.shift(), priority)
+      each()
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, worker))
 }
 
 // (A truly idle moment, or at the latest two seconds on.)
@@ -51,16 +77,25 @@ const thrifty = () => {
 }
 
 /**
- * Loads what the first screen needs, reporting `progress(0…1)` as it goes;
- * resolves when all of it is fetched and decoded.
+ * Loads everything behind the loading screen (on a thrifty connection only
+ * what the first screen needs), reporting `progress(0…1)` as it goes:
+ * the stylesheet, the fonts, the views' code (`views`, import functions)
+ * and every picture, fetched and decoded. Resolves when all of it is in.
  */
-export async function preloadCritical({ board, progress = () => {} }) {
-  const list = thrifty() ? [] : critical(board)
+export async function preloadCritical({ board, progress = () => {}, views = [] }) {
+  const lean = thrifty()
+  const list = lean ? essentials(board) : everything(board)
+  const code = lean ? [] : views
   const fonts = document.fonts?.ready ?? Promise.resolve()
-  const total = list.length + 2
+  const total = list.length + code.length + 2
   let done = 0
   const step = () => progress(++done / total)
-  await Promise.all([styles().then(step), fonts.then(step), ...list.map(url => load(url, 'high').then(step))])
+  await Promise.all([
+    styles().then(step),
+    fonts.then(step),
+    ...code.map(view => view().catch(() => {}).then(step)),
+    pool(list, PRELOAD_PARALLEL, 'high', step),
+  ])
 }
 
 // The site's stylesheet, which loads alongside the first paint (vite.config.js:
@@ -76,16 +111,17 @@ function styles() {
 }
 
 /**
- * Loads everything else in the background: the full-screen views' code,
- * then (after the first entrances) every image, two at a time, each when
- * the main thread is idle.
+ * After the loading screen: whatever is not in yet (a thrifty connection,
+ * or the screen opened at its ceiling), in the background: the views' code,
+ * then the pictures, two at a time, each when the main thread is idle.
+ * Anything already loaded or on its way is not fetched again.
  */
 export async function preloadRest({ board, views = [] }) {
-  // The views' code first (small, and a click may want it any moment).
   await Promise.all(views.map(view => view().catch(() => {})))
-  // The images once the first entrances have played, so they keep the frame.
+  const queue = everything(board).filter(url => !started.has(url))
+  if (!queue.length) return
+  // (Once the first entrances have played, so they keep the frame.)
   await wait(1500)
-  const queue = rest(board)
   const worker = async () => {
     while (queue.length) {
       await idle()

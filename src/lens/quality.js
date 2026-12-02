@@ -130,8 +130,14 @@ function modest() {
   return (memory !== undefined && memory < 4) || (cores !== undefined && cores <= 2) || Boolean(navigator.connection?.saveData)
 }
 
+// A touch-only device (a phone or tablet): it scrolls the page, where the
+// lighter tier keeps the scroll smooth (the curve stays on every tier).
+function touchOnly() {
+  return Boolean(window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches)
+}
+
 // Lite because of what the device is, not how it ran: it never steps up.
-const born = typeof window === 'undefined' ? false : modest() || isSoftware()
+const born = typeof window === 'undefined' ? false : modest() || touchOnly() || isSoftware()
 
 function initial() {
   if (typeof window === 'undefined') return 'full'

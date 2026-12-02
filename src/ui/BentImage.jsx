@@ -3,7 +3,7 @@ import { K, FIT, bandFor } from '../lens/warp'
 import { aspectOf } from '../lens/pictures'
 import { EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, edgeBytes } from '../lens/glass'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { canvasScale, isLite } from '../lens/quality'
+import { isLite } from '../lens/quality'
 
 // How far past its own box the canvas reaches on each side (a share of the
 // box): the glass magnifies its middle and bows its edges, carrying a picture
@@ -267,8 +267,12 @@ export function BentImage({ src, alt, ratio: fallback = 1.6, className = '', sty
       const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc},${fringe.key}`
       if (key === last) return
       last = key
-      // (Capped at about 12 MP: a page zoomed far in stays light to draw.)
-      const scale = Math.min(canvasScale(2), Math.sqrt(12e6 / Math.max(1, c.width * c.height)))
+      // At the screen's own sharpness (up to 2x), on every quality tier: a
+      // view's picture is drawn again only when it moves, never per scroll
+      // frame of the page, and at 1x (the lite tier's) a document's small
+      // print smeared on a phone. (Capped at about 12 MP: a page zoomed far
+      // in stays light to draw.)
+      const scale = Math.min(Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(12e6 / Math.max(1, c.width * c.height)))
       const width = Math.max(1, Math.round(c.width * scale))
       const height = Math.max(1, Math.round(c.height * scale))
       if (el.width !== width || el.height !== height) {

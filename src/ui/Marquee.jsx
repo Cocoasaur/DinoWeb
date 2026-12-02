@@ -19,9 +19,18 @@ export function Marquee({ as: Tag = 'span', className = '', children, ...rest })
     const text = inner.current
     if (!box || !text) return undefined
     const measure = () => {
-      const over = Math.ceil(text.scrollWidth - box.clientWidth)
-      if (over > 1) {
-        box.setAttribute('data-overflow', '')
+      // Measured with data-overflow on: the swipe's trailing room (padding
+      // past the last letter, under the fade) counts, or the shift falls
+      // short and the last letters never leave the fade. (The observer
+      // watches content boxes, so a padding change alone never re-measures.)
+      box.setAttribute('data-overflow', '')
+      // (The room the line has: the box less its padding, which is bleed
+      // for the glass's bend, not space for words.)
+      const own = getComputedStyle(box)
+      const room = box.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight)
+      const over = Math.ceil(text.offsetWidth - room)
+      const words = text.offsetWidth - parseFloat(getComputedStyle(text).paddingRight)
+      if (words > room + 1) {
         box.style.setProperty('--shift', `${-over}px`)
         // (Rests take half the cycle: a quarter at each end.)
         box.style.setProperty('--time', `${Math.max(MIN_TIME, ((over * 2) / SPEED) * 2).toFixed(2)}s`)

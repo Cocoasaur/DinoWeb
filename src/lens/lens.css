@@ -67,7 +67,7 @@
    middle and blurs progressively towards the corners. Drawn and blurred
    once per screen size on this canvas (paintRim in Lens.jsx), so scrolling
    never redraws it. */
-.lens__rim {
+.lens__rim, .lens__rim-view {
   position: fixed;
   top: 0;
   left: 0;
@@ -76,11 +76,21 @@
   height: 100%;
   pointer-events: none;
 }
+/* Shown as a still image once painted (Lens.jsx): the canvas steps aside. */
+.lens__rim[data-imaged] { visibility: hidden; }
+.lens__rim-view:not([src]) { display: none; }
 
 /* Blocks the lens is moving get their own GPU layer, so bending them never
    repaints the page. (Not `filter`: the rim's blur is only written at rest,
    and promising it kept a filter-ready layer on every block.) */
 [data-lens][data-lensing] { will-change: transform; }
+/* …and so do a block's pieces while it bends piece by piece (near the rim):
+   each moves on its own every frame the page scrolls, and as plain boxes
+   they repainted and re-rasterised their block's whole layer each time. */
+[data-pieces] .lens-unit { will-change: transform; }
+/* (Not inside a swiping line: there a layer per word made its one-line box
+   measure taller than its line, clipping it on small phones.) */
+.marquee [data-pieces] .lens-unit, [data-pieces].marquee .lens-unit { will-change: auto; }
 
 /* warp.js writes each block's mapping about its centre. */
 [data-lens] { transform-origin: 50% 50%; }

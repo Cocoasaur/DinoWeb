@@ -11,55 +11,43 @@
   <link rel="icon" type="image/webp" href="/dino-icon.webp" />
   <link rel="apple-touch-icon" href="/pwa-192x192.webp" />
   <meta name="theme-color" content="#2340b4" />
-  <title>DinoWeb — John Jessienel Arquesola</title>
+  <title>DinoWeb</title>
   <style>
     html, body { margin: 0; background: #000; color: #ece8dc; }
-    /* The boot screen: the set warming up. A dark tube, the DinoWeb wordmark
-       lighting up pixel by pixel, a bar of segments filling as the site
-       arrives, a status line and a hint. Amber on a slow line, red with
-       static when nothing arrives. No box around any of it: the parts sit
-       straight on the screen, kept legible by a soft, edgeless darkening
-       behind them and a faint shadow on the text, in every state alike (so
-       nothing moves when it fails). Its parts bend with the
-       glass (the script below, the same barrel as the site), the scanlines
-       bow, and the curved rim sits over it the whole time. Inline, so it
-       shows before any script arrives and works when nothing does. */
-    #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #0c0d10; color: #ece8dc; font: 500 clamp(12px, 0.95vw, 16px)/1.5 'Martian Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-stretch: 87.5%; letter-spacing: 0.12em; text-transform: uppercase; }
+    /* The boot screen: a VCR's blue input screen. A small on-screen label in
+       the corner (DINOWEB) and one centred line (LOADING... 37%), both in
+       chunky pixel capitals drawn as SVG (the script below), and on a slow
+       line or a failure one plain sentence under it. Blue in every state:
+       the centre line says what is happening (WEAK SIGNAL, NO SIGNAL), never
+       a colour. Its parts bend with the glass (the same barrel as the site),
+       the scanlines bow, and the curved rim sits over it the whole time.
+       Inline, so it shows before any script arrives and works when nothing does. */
+    #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #1f3fd8; color: #ece8dc; font: 500 clamp(13px, 1vw, 16px)/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
     /* The tube's falloff towards its edge (the scanlines are on the rim canvas). */
-    #boot::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.65) 100%); }
-    .boot__panel { position: relative; z-index: 3; display: grid; justify-items: center; gap: 22px; width: min(30em, 84vw); text-align: center; }
-    /* The darkening: a radial fade from the middle of the parts to nothing,
-       never an edge. --boot-shade: its strength at the middle (0.78 keeps the
-       hint at 4.6:1 or more over the brightest static, WCAG AA). */
-    #boot { --boot-shade: 0.78; }
-    .boot__panel::before { content: ''; position: absolute; inset: -55% -35%; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(12, 13, 16, var(--boot-shade)), rgba(12, 13, 16, calc(var(--boot-shade) * 0.77)) 45%, rgba(12, 13, 16, 0) 100%); }
-    .boot__status, .boot__hint { text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.8); }
-    .boot__mark { width: min(22em, 70vw); height: auto; shape-rendering: crispEdges; fill: currentColor; }
-    .boot__mark rect { opacity: 0; animation: boot-pixel 0.01s steps(1) forwards; }
-    .boot__bar { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; width: 100%; height: 10px; }
-    .boot__bar i { background: rgba(236, 232, 220, 0.12); }
-    .boot__bar i.on { background: #ece8dc; }
-    .boot__status { margin: 0; }
-    .boot__hint { min-height: 3em; margin: 0; color: #8d8b85; letter-spacing: 0.06em; text-transform: none; }
-    .boot__snow { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; image-rendering: pixelated; }
-    #boot[data-state='slow'] .boot__status { color: #f4bc1c; }
-    #boot[data-state='slow'] .boot__bar i.on { background: #f4bc1c; }
-    #boot[data-state='failed'] .boot__status { color: #ff6b5b; }
-    #boot[data-state='failed'] .boot__bar i { background: rgba(255, 107, 91, 0.22); }
-    #boot[data-state='failed'] .boot__bar i.on { background: #ff6b5b; }
-    #boot[data-state='failed'] .boot__snow { opacity: 0.22; }
-    #boot[data-state='failed'] .boot__mark { animation: boot-flicker 1.6s steps(1) infinite; }
+    #boot::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%); }
+    /* The pixel lettering: --osd-corner and --osd-line are the two heights. */
+    #boot { --osd-corner: clamp(10px, 1.1vw, 16px); --osd-line: clamp(18px, 2.4vw, 40px); }
+    .boot__corner, .boot__osd { display: block; width: auto; shape-rendering: crispEdges; fill: currentColor; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.35)); }
+    .boot__corner { position: absolute; z-index: 2; left: 7vw; top: 8vh; height: var(--osd-corner); }
+    .boot__center { position: relative; z-index: 2; display: grid; justify-items: center; gap: 1.4em; width: max-content; max-width: 92vw; text-align: center; }
+    /* The centre line is what sits in the middle of the screen, in every
+       state: centred even when its lettering is wider than the column (flex
+       centres an overflowing item on both sides), and shrunk to fit a narrow
+       screen, its proportions kept by the viewBox. */
+    .boot__status { display: flex; justify-content: center; margin: 0; }
+    .boot__osd { height: var(--osd-line); max-width: 92vw; }
+    .boot__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* A failure's sentence hangs under the line, outside the centring, so
+       the line never moves between states; none shows while loading. */
+    .boot__hint { position: absolute; top: 100%; left: 50%; width: min(30em, 84vw); margin: 1.4em 0 0; translate: -50% 0; color: rgba(236, 232, 220, 0.85); }
+    .boot__hint:empty { display: none; }
     /* Locked on: the picture collapses to a line, and the set is on (the rim stays). */
     #boot[data-state='done'] { pointer-events: none; animation: boot-off 0.55s cubic-bezier(0.7, 0, 0.84, 0) forwards; }
     /* Nothing lit until the rim is over it (html.rim-ready): never a picture past the glass. */
     html:not(.rim-ready) #boot { visibility: hidden; }
     #boot-rim { position: fixed; inset: 0; z-index: 10000; width: 100%; height: 100%; pointer-events: none; transition: opacity 0.25s linear; }
-    @keyframes boot-pixel { to { opacity: 1; } }
-    @keyframes boot-flicker { 0%, 100% { opacity: 1; } 8% { opacity: 0.25; } 12% { opacity: 1; } 52% { opacity: 0.6; } 56% { opacity: 1; } }
     @keyframes boot-off { 0% { transform: none; filter: none; } 55% { transform: scaleY(0.004); filter: brightness(3); opacity: 1; } 100% { transform: scale(0, 0.004); opacity: 0; } }
     @media (prefers-reduced-motion: reduce) {
-      .boot__mark rect { animation: none; opacity: 1; }
-      #boot[data-state='failed'] .boot__mark { animation: none; }
       #boot[data-state='done'] { animation: boot-fade 0.2s linear forwards; }
       @keyframes boot-fade { to { opacity: 0; } }
     }
@@ -68,11 +56,9 @@
 
 <body>
   <div id="boot" data-state="loading" role="status" aria-live="polite">
-    <canvas class="boot__snow" width="160" height="100" aria-hidden="true"></canvas>
-    <div class="boot__panel">
-      <svg class="boot__mark" data-bend aria-label="DinoWeb" role="img"></svg>
-      <div class="boot__bar" data-bend aria-hidden="true"></div>
-      <p class="boot__status" data-bend><span class="boot__text">Tuning in</span> · <span class="boot__pct">0</span>%</p>
+    <svg class="boot__corner" data-bend aria-hidden="true"></svg>
+    <div class="boot__center">
+      <p class="boot__status" data-bend><svg class="boot__osd" aria-hidden="true"></svg><span class="boot__sr">Loading... 0%</span></p>
       <p class="boot__hint" data-bend></p>
     </div>
   </div>
@@ -198,35 +184,71 @@
       var RETRY_KEY = 'boot-retries'
       var retries = 0
       try { retries = Number(sessionStorage.getItem(RETRY_KEY)) || 0 } catch (error) { retries = 0 }
+      // The OSD's letters, 5 × 7 pixels each.
       var GLYPHS = {
+        A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+        B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
+        C: ['01110', '10001', '10000', '10000', '10000', '10001', '01110'],
         D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'],
+        E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+        F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+        G: ['01110', '10001', '10000', '10111', '10001', '10001', '01111'],
+        H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
         I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
+        J: ['00111', '00010', '00010', '00010', '00010', '10010', '01100'],
+        K: ['10001', '10010', '10100', '11000', '10100', '10010', '10001'],
+        L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+        M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'],
         N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
         O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+        P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+        Q: ['01110', '10001', '10001', '10001', '10101', '10010', '01101'],
+        R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+        S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+        T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+        U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'],
+        V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
         W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'],
-        E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
-        B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
+        X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+        Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
+        Z: ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+        0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+        1: ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+        2: ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+        3: ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
+        4: ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+        5: ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+        6: ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+        7: ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+        8: ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+        9: ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+        '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+        '%': ['11000', '11001', '00010', '00100', '01000', '10011', '00011'],
+        '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+        ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
       }
-      // The wordmark, pixel by pixel, each lighting up a beat after the last.
-      var mark = boot.querySelector('.boot__mark')
-      var rects = ''
-      var n = 0
-      'DINOWEB'.split('').forEach(function (letter, index) {
-        GLYPHS[letter].forEach(function (row, y) {
-          row.split('').forEach(function (cell, x) {
-            if (cell === '1') rects += '<rect x="' + (index * 6 + x) + '" y="' + y + '" width="1" height="1" style="animation-delay:' + (0.12 + (n++ % 41) * 0.012).toFixed(3) + 's"/>'
+      // A line of pixel capitals into an SVG: 6 units a letter (5 and a gap),
+      // sized by its height in CSS so its width follows.
+      function pixelText(svg, text) {
+        var rects = ''
+        text.toUpperCase().split('').forEach(function (letter, index) {
+          (GLYPHS[letter] || GLYPHS[' ']).forEach(function (row, y) {
+            row.split('').forEach(function (cell, x) {
+              if (cell === '1') rects += '<rect x="' + (index * 6 + x) + '" y="' + y + '" width="1" height="1"/>'
+            })
           })
         })
-      })
-      mark.setAttribute('viewBox', '0 0 41 7')
-      mark.innerHTML = rects
-      var bar = boot.querySelector('.boot__bar')
-      for (var c = 0; c < 20; c++) bar.appendChild(document.createElement('i'))
-      var cells = bar.children
-      var status = boot.querySelector('.boot__text')
-      var pctEl = boot.querySelector('.boot__pct')
+        svg.setAttribute('viewBox', '0 0 ' + Math.max(1, text.length * 6 - 1) + ' 7')
+        svg.innerHTML = rects
+      }
+      pixelText(boot.querySelector('.boot__corner'), 'DINOWEB')
+      var osd = boot.querySelector('.boot__osd')
+      var spoken = boot.querySelector('.boot__sr')
       var hint = boot.querySelector('.boot__hint')
-      var snow = boot.querySelector('.boot__snow')
+      // What the centre line says: LOADING (or WEAK SIGNAL on a slow line)
+      // and the count; on a failure only its own words.
+      var label = 'Loading'
+      var shownLine = ''
       var start = Date.now()
       var pct = 0
       var state = 'loading'
@@ -271,19 +293,25 @@
       bendText()
       window.addEventListener('resize', bendText)
 
+      function say(text) {
+        if (text === shownLine) return
+        shownLine = text
+        pixelText(osd, text)
+        spoken.textContent = text
+        bendText()
+      }
       function draw() {
-        var on = Math.round(pct / 5)
-        for (var i = 0; i < cells.length; i++) cells[i].className = i < on ? 'on' : ''
-        var shown = Math.round(pct)
-        if (pctEl.textContent !== String(shown)) {
-          pctEl.textContent = shown
-          bendText()
-        }
+        if (state === 'failed') return
+        say(label + '... ' + Math.round(pct) + '%')
       }
       function setState(next, text, help) {
         state = next
         boot.setAttribute('data-state', next)
-        status.textContent = text
+        if (next === 'failed') say(text)
+        else {
+          label = text
+          draw()
+        }
         if (help != null) hint.textContent = help
         bendText()
       }
@@ -299,31 +327,18 @@
       }
       function slow() {
         if (state !== 'loading') return
-        setState('slow', 'Weak signal — still tuning', 'Your connection looks slow. DinoWeb is still on its way; it will open by itself.')
-      }
-      // Static, while nothing is coming in.
-      function noise() {
-        if (state !== 'failed') return
-        var context = snow.getContext('2d')
-        var image = context.createImageData(snow.width, snow.height)
-        for (var i = 0; i < image.data.length; i += 4) {
-          var v = Math.random() * 255
-          image.data[i] = image.data[i + 1] = image.data[i + 2] = v
-          image.data[i + 3] = 255
-        }
-        context.putImageData(image, 0, 0)
-        timers.push(setTimeout(function () { requestAnimationFrame(noise) }, 70))
+        // (The centre line says it all: no sentence under it.)
+        setState('slow', 'Weak signal', '')
       }
       function fail(reason) {
         if (state === 'failed' || state === 'done') return
         var offline = reason === 'offline' || navigator.onLine === false
         var again = !offline && retries < BOOT_RETRY_MS.length
-        setState('failed', offline ? 'No signal — offline' : 'No signal', offline
+        setState('failed', offline ? 'No signal - offline' : 'No signal', offline
           ? 'You seem to be offline. DinoWeb will try again as soon as you are back.'
           : again
             ? 'DinoWeb didn’t finish loading. Check your connection — it will keep trying.'
             : 'DinoWeb didn’t finish loading. Check your connection and reload the page.')
-        noise()
         if (again) {
           var wait = BOOT_RETRY_MS[retries]
           try { sessionStorage.setItem(RETRY_KEY, String(retries + 1)) } catch (error) { /* private mode */ }
@@ -360,10 +375,9 @@
           // (It arrived after all: no more excuses.)
           hint.textContent = ''
           pct = 100
-          setState('loading', 'Signal locked')
-          draw()
+          setState('loading', 'Loading')
           setTimeout(function () {
-            setState('done', 'Signal locked')
+            setState('done', 'Loading')
             window.removeEventListener('resize', bendText)
             window.__booted = true
             window.dispatchEvent(new Event('boot:done'))

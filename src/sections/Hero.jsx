@@ -17,10 +17,10 @@ import { two } from '../ui/format'
 // `ink` is the text colour on the section's colour.
 const CALLOUTS = [
   { id: 'works', ink: '#efece4', name: 'Works', note: `${two(PROJECTS.length)} projects`, facet: 'body', color: '#265191', at: [-40, 350], side: 'left' },
-  { id: 'craft', ink: '#efece4', name: 'Craft', note: `${two(MANIFESTO.principles.length)} principles`, facet: 'crown', color: '#276434', at: [500, 170], side: 'right' },
+  { id: 'experience', ink: '#efece4', name: 'Experience', note: `${two(LEADERSHIP.length)} roles`, facet: 'crown', color: '#276434', at: [500, 170], side: 'right' },
   { id: 'about', ink: '#efece4', name: 'About', note: 'who is behind it', facet: 'face', color: '#202226', at: [-40, 190], side: 'left' },
   { id: 'certificates', ink: '#201a09', name: 'Certificates', note: `${two(TRAINING.filter(item => item.image).length)} on file`, facet: 'foot', color: '#f0dda5', at: [-40, 425], side: 'left' },
-  { id: 'experience', ink: '#271513', name: 'Experience', note: `${two(LEADERSHIP.length)} roles`, facet: 'tail', color: '#f9c2b9', at: [-40, 270], side: 'left' },
+  { id: 'craft', ink: '#271513', name: 'Craft', note: `${two(MANIFESTO.principles.length)} principles`, facet: 'tail', color: '#f9c2b9', at: [-40, 270], side: 'left' },
   { id: 'contact', ink: '#1f1a09', name: 'Contact', note: 'say hello', facet: 'snout', color: '#f6f5f1', at: [500, 0], side: 'right' },
 ]
 // The seventh facet opens the whole board (there is no board on phones).

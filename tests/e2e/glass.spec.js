@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
+import { EDGE_FRINGE, lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
 
 // ntch.design's CRT shader, transcribed: a screen uv shows the page at warped.
 function ntch(uv, width, height) {
@@ -52,6 +52,7 @@ test('round, magnified in the middle, the corners on the corners', () => {
 })
 
 test('the colour fringe is an edge band: none in the middle, strongest at the visible edge, fading to nothing inward, pointing outward', () => {
+  test.skip(!EDGE_FRINGE, 'the colour fringe is off for now (glass.js EDGE_FRINGE)')
   for (const [width, height] of [[2000, 1040], [1440, 900], [938, 733], [390, 844]]) {
     const band = edgeBand({ left: 0, top: 0, width, height })
     const depth = EDGE_FRINGE_DEPTH * Math.min(width, height)
@@ -95,6 +96,7 @@ test('the colour fringe is an edge band: none in the middle, strongest at the vi
 })
 
 test('the DOM\'s fringe (glass.js) and the GL pictures\' fringe (pictures.js FRINGE_BAND) agree at every screen point', () => {
+  test.skip(!EDGE_FRINGE, 'the colour fringe is off for now (glass.js EDGE_FRINGE)')
   // pictures.js's fringeAt, transcribed: the edge table as the texture holds
   // it (two bytes per entry), read by angle and interpolated.
   const shader = (band, px, py) => {

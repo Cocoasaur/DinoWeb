@@ -15,7 +15,12 @@ function paint(canvas, image, columns) {
   const source = image.naturalWidth / image.naturalHeight
   const width = source > ratio ? image.naturalHeight * ratio : image.naturalWidth
   const height = source > ratio ? image.naturalHeight : image.naturalWidth / ratio
-  canvas.getContext('2d').drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2, width, height, 0, 0, columns, rows)
+  // (Kept in memory, not on the GPU: the lens sends this canvas to WebGL as
+  // a texture (pictures.js), and a GPU canvas would have to be read back
+  // from the GPU for that, stalling the frame.)
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2, width, height, 0, 0, columns, rows)
+  // (So the lens sends it again only when it has changed.)
+  canvas.lensVersion = (canvas.lensVersion || 0) + 1
 }
 
 /**
@@ -28,6 +33,9 @@ export function PixelMedia({ sources, alt = '', className = '', cycle = 0, index
   const [own, setOwn] = useState(0)
   const [entered, setEntered] = useState(false)
   const index = controlled ?? own
+  // (Keyed by the picture itself, not the array: a parent re-rendering with
+  // an equal, new `sources` array must not replay the pixel step.)
+  const src = sources[index]
   const shown = useRef(-1)
   const reducedMotion = useReducedMotion()
 
@@ -40,7 +48,7 @@ export function PixelMedia({ sources, alt = '', className = '', cycle = 0, index
     const image = figure.querySelector('img')
     const canvas = figure.querySelector('canvas')
     if (reducedMotion) {
-      image.src = sources[index]
+      image.src = src
       figure.dataset.state = 'sharp'
       return undefined
     }
@@ -58,10 +66,10 @@ export function PixelMedia({ sources, alt = '', className = '', cycle = 0, index
     timeline.call(() => {
       timeline.pause()
       const next = new Image()
-      next.src = sources[index]
+      next.src = src
       next.decode().catch(() => {}).then(() => {
         if (!alive) return
-        image.src = sources[index]
+        image.src = src
         image.decode().catch(() => {}).then(() => {
           if (!alive) return
           proxy.step = first ? 0 : 1
@@ -77,7 +85,7 @@ export function PixelMedia({ sources, alt = '', className = '', cycle = 0, index
       alive = false
       timeline.kill()
     }
-  }, [entered, index, sources, reducedMotion, delay])
+  }, [entered, index, src, reducedMotion, delay])
 
   useEffect(() => {
     if (!entered || !cycle || reducedMotion || sources.length < 2 || controlled !== undefined) return undefined
@@ -86,7 +94,7 @@ export function PixelMedia({ sources, alt = '', className = '', cycle = 0, index
   }, [entered, cycle, reducedMotion, sources.length, controlled])
 
   return (
-    <figure ref={root} className={`pm ${className}`} data-state="blank" {...rest}>
+    <figure ref={root} className={`pm ${className}`} data-state="blank" data-first={sources[0]} {...rest}>
       <img alt={alt} decoding="async" draggable={false} />
       <canvas aria-hidden="true" width="1" height="1" />
     </figure>

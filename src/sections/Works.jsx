@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMode } from '../board/useMode'
 import { PixelMedia } from '../ui/PixelMedia'
 import { Arrow } from '../ui/Arrow'
@@ -92,19 +92,154 @@ export default function Works({ onOpen }) {
     }
   }, [board])
 
+  const head = (
+    <header className="works__head">
+      <p className="label" data-lens="words" data-r="scramble">[01] channel guide — {two(PROJECTS.length)} works</p>
+      <h2 id="works-title" className="works__title display" data-lens="words" data-r="chars">Works</h2>
+    </header>
+  )
+  const all = GITHUB && <a className="works__all link" href={GITHUB} target="_blank" rel="noreferrer" data-lens="words">all repositories <Arrow /></a>
+
   return (
     <section ref={section} id="works" className={`works${board ? ' works--board' : ''}`} data-screen="blue" data-cluster-key="works" data-cluster-name="Works" aria-labelledby="works-title">
-      <header className="works__head">
-        <p className="label" data-lens="words" data-r="scramble">[01] channel guide — {two(PROJECTS.length)} works</p>
-        <h2 id="works-title" className="works__title display" data-lens="words" data-r="chars">Works</h2>
-      </header>
-      {PROJECTS.map((project, index) => (
-        <Work key={project.slug} project={project} index={index} spot={board ? SPOTS[index % SPOTS.length] : null} onOpen={onOpen} />
-      ))}
-      {GITHUB && (
-        <a className="works__all link" href={GITHUB} target="_blank" rel="noreferrer" data-lens="words">all repositories <Arrow /></a>
-      )}
+      {board ? (
+        <>
+          {head}
+          {PROJECTS.map((project, index) => <Work key={project.slug} project={project} index={index} spot={SPOTS[index % SPOTS.length]} onOpen={onOpen} />)}
+          {all}
+        </>
+      ) : <Reel section={section} head={head} all={all} onOpen={onOpen} />}
     </section>
+  )
+}
+
+// Scroll-driven animations (sections.css runs the slide natively where
+// they exist; elsewhere a scroll listener moves the row the same way).
+const SCROLL_DRIVEN = typeof CSS !== 'undefined' && CSS.supports?.('(animation-timeline: scroll()) and (animation-range: 0% 100%)')
+// The progress meter's cells, each bent with the glass, so the row curves.
+const SEGMENTS = Array.from({ length: 20 }, (_, i) => i)
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * On phones and tablets (the scrolling page) the page's own scroll slides
+ * the works: the section pins, and scrolling down moves the row of cards in
+ * from the right, scrubbed both ways, until the last card is in front; then
+ * the page carries on. (The section is the row's run taller than the
+ * screen; sections.css ties the row to the section's view timeline.) The
+ * pin and the row are lens frames, so the cards bend where they show. With
+ * reduced motion nothing pins: the cards stack.
+ */
+function Reel({ section, head, all, onOpen }) {
+  const pin = useRef(null)
+  const track = useRef(null)
+  const [at, setAt] = useState(0)
+  const count = PROJECTS.length
+
+  useEffect(() => {
+    const host = section.current
+    const box = pin.current
+    const row = track.current
+    if (!host || !box || !row) return undefined
+    let run = 0
+    let frame = 0
+    // Read once per layout, never per scroll frame (a read there, after the
+    // lens has written its bends, forced the browser to restyle mid-frame):
+    // where the section starts on the page, how long it stays pinned, and
+    // where each card starts along the row.
+    let top = 0
+    let span = 0
+    let starts = []
+    // How far the row has to travel: until the last card rests where the
+    // first one did (centred, sections.css).
+    const measure = () => {
+      const first = row.firstElementChild
+      const last = row.lastElementChild
+      run = still() || !first ? 0 : Math.max(0, Math.round(last.offsetLeft - first.offsetLeft))
+      host.style.setProperty('--works-run', `${run}px`)
+      y = window.scrollY
+      top = host.getBoundingClientRect().top + y
+      span = host.offsetHeight - box.offsetHeight
+      starts = [...row.children].map(card => card.offsetLeft - (first?.offsetLeft ?? 0))
+      shown = -1
+      follow()
+    }
+    // Where the page is in the section's pinned span (0 → 1). The scroll
+    // offset is read in the scroll event, never here: in the frame callback,
+    // after the lens has written its bends, reading it forced the browser to
+    // restyle and lay out the whole page mid-frame, on every frame of every
+    // scroll, the biggest single cost of scrolling on a phone.
+    let y = window.scrollY
+    let shown = -1 // the progress last applied
+    const follow = () => {
+      frame = 0
+      const p = span > 0 ? Math.min(1, Math.max(0, (y - top) / span)) : 0
+      // (Elsewhere on the page it stays at 0 or 1: nothing to do.)
+      if (p === shown) return
+      shown = p
+      if (!SCROLL_DRIVEN && !still()) {
+        row.style.translate = `${(-p * run).toFixed(1)}px 0`
+        box.querySelectorAll('.works__fill').forEach((fill, i) => { fill.style.opacity = p * SEGMENTS.length > i ? '1' : '0' })
+      }
+      // (The card in front: the one whose start the row has slid to.)
+      const slid = p * run
+      let best = 0
+      starts.forEach((start, index) => { if (Math.abs(start - slid) < Math.abs(starts[best] - slid)) best = index })
+      setAt(p >= 0.999 ? count - 1 : best)
+    }
+    const onScroll = () => {
+      y = window.scrollY
+      if (!frame) frame = requestAnimationFrame(follow)
+    }
+    // Tabbing to a card scrolls the page to where that card is in front.
+    const onFocus = event => {
+      const card = event.target.closest?.('.work')
+      if (!card || still()) return
+      const first = row.children[0]
+      const span = host.offsetHeight - box.offsetHeight
+      // (How far through the run this card's start lines up with the first's.)
+      const share = run ? Math.min(1, (card.offsetLeft - first.offsetLeft) / run) : 0
+      // (A frame on, after the browser's own scroll to the focused element,
+      // which would otherwise cut this one short.)
+      requestAnimationFrame(() => {
+        const top = window.scrollY + host.getBoundingClientRect().top + span * share
+        window.scrollTo({ top, behavior: 'smooth' })
+      })
+    }
+    measure()
+    const sizes = new ResizeObserver(measure)
+    sizes.observe(row)
+    sizes.observe(box)
+    // (Anything above growing or shrinking moves where the section starts.)
+    sizes.observe(document.body)
+    document.fonts?.ready.then(measure)
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    motion.addEventListener('change', measure)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    row.addEventListener('focusin', onFocus)
+    return () => {
+      sizes.disconnect()
+      motion.removeEventListener('change', measure)
+      window.removeEventListener('scroll', onScroll)
+      row.removeEventListener('focusin', onFocus)
+      cancelAnimationFrame(frame)
+      host.style.removeProperty('--works-run')
+    }
+  }, [section, count])
+
+  return (
+    <div ref={pin} className="works__pin" data-lens-frame="">
+      {head}
+      <div ref={track} className="works__track" data-lens-frame="" role="group" aria-roledescription="carousel" aria-label="Works">
+        {PROJECTS.map((project, index) => <Work key={project.slug} project={project} index={index} spot={null} onOpen={onOpen} />)}
+      </div>
+      <div className="works__progress label">
+        <span className="works__rail" data-lens="words" aria-hidden="true" style={{ '--n': SEGMENTS.length }}>
+          {SEGMENTS.map(i => <span key={i} className="works__seg lens-unit" style={{ '--i': i }}><span className="works__fill" /></span>)}
+        </span>
+        <p className="works__count" data-lens="" aria-live="polite">{two(at + 1)} / {two(count)}</p>
+      </div>
+      {all}
+    </div>
   )
 }
 

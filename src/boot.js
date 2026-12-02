@@ -19,10 +19,15 @@ export function whenBooted(callback) {
  * percentage through `report`) and the app has drawn a couple of quiet
  * frames. Resolves when the boot screen starts to lift.
  */
+// The longest the loading screen waits for everything (ms): past it the site
+// opens anyway and the rest keeps loading in the background (a slow line
+// never reaches index.html's FAIL_AFTER "no signal" just from loading).
+const BOOT_CEILING_MS = 20000
+
 export function signalBooted(critical = Promise.resolve()) {
   if (typeof window === 'undefined' || !window.__boot) return Promise.resolve()
   // (Never held for ever: a stalled asset doesn't keep the site shut.)
-  const late = new Promise(resolve => setTimeout(resolve, 12000))
+  const late = new Promise(resolve => setTimeout(resolve, BOOT_CEILING_MS))
   return Promise.race([critical, late]).then(() => new Promise(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       window.__boot.done()

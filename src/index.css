@@ -2,13 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Seven tones on CRT glass (below). Three faces, from the set itself:
-   Doto, a dot-matrix face like the pixel wordmark and cursors, for the big
-   words (lit like phosphor, a faint glow); Martian Mono, a broadcast-caption
-   mono, for labels, captions, the info block, the HUDs and display type too
-   small for dots (src/typography.js: DOTO_MIN_PX); Atkinson Hyperlegible
-   Next for body copy. Sizes scale with the viewport width so a cluster
-   keeps its composition. */
+/* Seven tones on CRT glass (below). One plain face, the device's own UI
+   font (tailwind.config.js), for everything. Sizes scale with the viewport
+   width so a cluster keeps its composition. */
 :root {
     /* What the glass hides of the flat page along each side (Lens.jsx sets
        them from the curve), and what is left: full-screen layouts keep inside. */
@@ -26,28 +22,18 @@
   --line: rgba(21, 21, 19, 0.17);
   --margin: clamp(16px, 2.2vw, 48px);
   --gutter: clamp(10px, 1.1vw, 22px);
-  --t-mega: clamp(56px, 14.5vw, 300px);
-  --t-xl: clamp(40px, 7.6vw, 168px);
-  --t-l: clamp(26px, 3.6vw, 80px);
-  --t-m: clamp(14px, 1.2vw, 24px);
-  --t-s: clamp(11px, 0.86vw, 17px);
+  /* The type scale (15% up from the dot-matrix system's). */
+  --t-mega: clamp(64px, 16.7vw, 345px);
+  --t-xl: clamp(46px, 8.74vw, 193px);
+  --t-l: clamp(30px, 4.14vw, 92px);
+  --t-m: clamp(16px, 1.38vw, 28px);
+  --t-s: clamp(13px, 1vw, 20px);
+  /* Room between a hairline and the text beside it (in the element's own
+     em; the glass's bulge draws lines nearer the rim closer to their text). */
+  --rule-gap: max(1em, 1.6svh);
   --glass-h: 100svh;
-  /* Type. The faces, for stylesheets outside Tailwind. */
+  /* Type. The face, for stylesheets outside Tailwind. */
   --font-mono: theme('fontFamily.mono');
-  /* Body copy is set this much larger than --t-m (the size the old mono was
-     set at): Atkinson's x-height is 0.51 em against the mono's 0.55
-     (matched by x-height). */
-  --body-scale: 1.08;
-  /* Labels: Martian Mono's x-height is large (0.61 em), so a little smaller. */
-  --label-scale: 0.9;
-  /* The labels' width (Martian Mono's width axis: 75% … 112.5%). */
-  --label-width: 87.5%;
-  /* The big words' phosphor glow: its reach, and its strength in the accent. */
-  --display-glow: 0.08em;
-  --display-glow-alpha: 25%;
-  /* Display type too small for dots (DOTO_MIN_PX): Martian Mono this wide and heavy. */
-  --display-small-width: 112.5%;
-  --display-small-weight: 800;
   /* One of the twelve columns, and the step to the next. */
   --col: calc((100vw - var(--margin) * 2 - var(--gutter) * 11) / 12);
   --step: calc(var(--col) + var(--gutter));
@@ -56,9 +42,9 @@
 
 /* Seven tones, one per section, chosen in OKLCH (perceptual lightness,
    chroma, hue) so no section shouts:
-   - deep fields, L ≈ .44, C ≈ .10–.12: Works blue (258°), Craft green
+   - deep fields, L ≈ .44, C ≈ .10–.12: Works blue (258°), Experience green
      (148°, the dino's), About graphite; all share one warm butter accent;
-   - light fields, L ≈ .86–.90, C ≈ .06–.08: Certificates butter (92°), Experience
+   - light fields, L ≈ .86–.90, C ≈ .06–.08: Certificates butter (92°), Craft
      rose (28°); each accent is a deep shade of its own hue;
    - neutrals: Home's warm light grey (the portfolio's main colour), paper.
    On the board light and dark alternate like a checkerboard, so every
@@ -89,25 +75,21 @@
   :root {
     --margin: 18px;
     --gutter: 10px;
-    --t-mega: 19vw;
-    --t-xl: 13vw;
-    --t-l: 8vw;
-    --t-m: 14px;
-    --t-s: 11px;
+    --t-mega: 21.8vw;
+    --t-xl: 15vw;
+    --t-l: 9.2vw;
+    --t-m: 16px;
+    --t-s: 13px;
   }
 }
 
-/* The beam's glow, eased (index.css .beam). */
-@property --beam-glow { syntax: '<number>'; inherits: true; initial-value: 0; }
-
 @layer base {
-  /* Text shadows are composed, never replaced: an element's own shadow
-     (--ts-base: the display type's, index.css .display) and the glass's
-     colour fringe (--lens-fringe, written by the lens on blocks and pieces
-     near the glass's edge: src/lens/warp.js). "None" is always
-     0 0 transparent: a bare none inside a list would void it all. */
+  /* The glass's colour fringe (--lens-fringe, written by the lens on blocks
+     and pieces near the glass's edge: src/lens/warp.js). Off for now
+     (EDGE_FRINGE, src/lens/glass.js), so nothing is written and no text
+     carries a shadow. */
   [data-lens], .lens-unit, .display {
-    text-shadow: var(--ts-base, 0 0 transparent), var(--lens-fringe, 0 0 transparent);
+    text-shadow: var(--lens-fringe, none);
   }
 
   html {
@@ -123,8 +105,9 @@
     background: var(--phosphor);
     color: var(--ink);
     font-family: theme('fontFamily.sans');
-    font-size: calc(var(--t-m) * var(--body-scale));
-    font-weight: 450;
+    /* (Body copy a step above --t-m, as it always was.) */
+    font-size: calc(var(--t-m) * 1.08);
+    font-weight: 400;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -133,7 +116,10 @@
 
   ::selection { background: var(--accent); color: var(--surface); }
 
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  /* No highlight boxes anywhere. Keyboard focus shows on a control's own
+     words instead: the accent colour, underlined (below). */
+  :focus, :focus-visible { outline: none; }
+  :is(a, button, [role="button"], summary):focus-visible { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 
   /* The skip link: out of sight until a keyboard reaches it, then a plain
      chip at the top of the glass. */
@@ -146,12 +132,10 @@
     background: #f6f5f1;
     color: #1f1a09;
     font-size: var(--t-s);
-    text-transform: lowercase;
-    letter-spacing: 0.04em;
     translate: 0 -200%;
     opacity: 0;
   }
-  .skip:focus-visible { translate: none; opacity: 1; outline-color: #135d27; }
+  .skip:focus-visible { translate: none; opacity: 1; color: #135d27; }
 
   a { color: inherit; text-decoration: none; }
   button { font: inherit; color: inherit; }
@@ -167,36 +151,19 @@
   /* The few big words. */
   .display {
     font-family: theme('fontFamily.display');
-    font-weight: 900;
-    line-height: 0.9;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    /* The dots lit like phosphor: a faint glow in the section's accent,
-       composed with the glass's fringe (--ts-base, above). */
-    --ts-base: 0 0 var(--display-glow) color-mix(in srgb, var(--accent) var(--display-glow-alpha), transparent);
-  }
-  /* Display type smaller than DOTO_MIN_PX (src/typography.js marks it): dots
-     that small sink into the scanlines, so it takes the caption mono, wide
-     and heavy, and keeps its place in the hierarchy. No glow. */
-  .display[data-display-small] {
-    font-family: theme('fontFamily.mono');
-    font-stretch: var(--display-small-width);
-    font-weight: var(--display-small-weight);
-    letter-spacing: 0.01em;
-    --ts-base: 0 0 transparent;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
   }
 
-  .display--light { font-family: theme('fontFamily.sans'); font-weight: 300; letter-spacing: -0.01em; text-transform: none; line-height: 1.02; --ts-base: 0 0 transparent; }
+  .display--light { font-family: theme('fontFamily.sans'); font-weight: 300; letter-spacing: -0.01em; line-height: 1.02; }
 
-  /* Small monospace labels: [01] SECTION. */
+  /* Small labels: [01] section. */
   .label {
     font-family: theme('fontFamily.mono');
-    font-stretch: var(--label-width);
-    font-size: calc(var(--t-s) * var(--label-scale));
-    font-weight: 500;
+    font-size: var(--t-s);
+    font-weight: 600;
     line-height: 1.4;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
     color: var(--muted);
   }
 
@@ -214,28 +181,23 @@
      and the pieces cool. Each piece carries its own share of the line, so
      the beam bends with the text. --beam-in / --beam-out: when the beam
      reaches the piece; --beam-time: how long it takes to cross it. */
-  /* (The glow eases through --beam-glow, never text-shadow itself: the
-     text-shadow also carries the glass's colour fringe, which changes every
-     frame the board moves, and would lag behind it.) */
   .beam {
     background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 0% 1px;
-    text-shadow: var(--ts-base, 0 0 transparent), 0 0 0.4em color-mix(in srgb, var(--accent) calc(var(--beam-glow) * 40%), transparent), var(--lens-fringe, 0 0 transparent);
-    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s), --beam-glow 0.2s linear var(--beam-out, 0s);
+    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s);
   }
   [data-lit] .beam, .beam[data-lit] {
     color: var(--accent);
     background-size: 100% 1px;
-    --beam-glow: 1;
-    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s), --beam-glow 0.2s linear var(--beam-in, 0s);
+    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s);
   }
   /* (Icons in a button light with it, but carry no line.) */
   svg.beam { background: none; }
   [data-lit] svg.beam { color: var(--accent); }
 
-  /* Focus on bent text: the beam shows it on links; anything else gets the
-     ring on its words, where they are. */
-  [data-split] :is(a, button):focus-visible, :is(a, button)[data-split]:focus-visible { outline: none; }
-  :is([data-split] :is(a, button), :is(a, button)[data-split]):not(.link, [data-beam-host]):focus-visible .lens-unit { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Focus on bent text: the beam shows it on links; anything else takes the
+     accent on its words, where they are (each word is bent on its own, so
+     the underline is drawn under each). */
+  :is([data-split] :is(a, button), :is(a, button)[data-split]):not(.link, [data-beam-host]):focus-visible .lens-unit { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 
   .arrow { display: inline-block; width: 0.62em; height: 0.62em; margin-left: 0.25em; }
 }
@@ -243,5 +205,5 @@
 @keyframes caret { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; --beam-glow: 0; }
+  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; }
 }

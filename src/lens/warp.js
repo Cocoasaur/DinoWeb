@@ -5,7 +5,7 @@ import { createGL, rgbOf } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, readSessionNumber, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
-import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
+import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
 
 export { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms }
 export const VIGNETTE = 0.6
@@ -59,6 +59,11 @@ const FIELD_BLEED = 0.026
 // between the two ways while the board pans.
 const PIECES_ENTER = 0.5
 const PIECES_LEAVE = 0.35
+// On the scrolling page (phones) text bends piece by piece too, so every
+// line arcs with the bulge there as well. (Only blocks that stray from one
+// bend are split, near the rim: measured at under 0.1ms a scroll frame on a
+// 4x-throttled phone.)
+const PAGE_PIECES = true
 // What the glass's GL layer costs, in steps: each draws fewer pixels than
 // the one before. Where frames run clearly slow while the board moves, it
 // steps down; where they then run fast for long enough, it steps back up
@@ -95,7 +100,9 @@ const SVG = 'http://www.w3.org/2000/svg'
 // glass moves blocks get SOFTEN_MOVING of it (0: none), since a blurred
 // layer is blurred again every frame it moves (that was most of the cost of
 // panning); the full blur comes back in the exact pass once it rests.
-const SOFTEN = 3
+// 0 since 2026-11-30: content is never blurred (text near the edge read as
+// out of focus at rest). The rim's own edge (Lens.jsx) still softens.
+const SOFTEN = 0
 const SOFTEN_MOVING = 0
 
 // A box's bent outline (the affine map `m` from mapping(), around its
@@ -308,10 +315,38 @@ export function flatRect(el) {
   const at = frame && offsetIn(el, frame)
   if (!at) return null
   const box = frame.getBoundingClientRect()
-  const scale = frame.lensScale ?? frame.parentElement?.closest('[data-lens-frame]')?.lensScale ?? 1
+  const scale = zoomOf(frame)
   const x = box.left + (frame.clientLeft - frame.scrollLeft) * scale
   const y = box.top + (frame.clientTop - frame.scrollTop) * scale
   return { left: x + at.x * scale, top: y + at.y * scale, width: el.offsetWidth * scale, height: el.offsetHeight * scale }
+}
+
+// The box a view's line scrolls in (its nearest ancestor that scrolls), if any.
+// How much a frame is zoomed: its own lensScale, or the nearest framing
+// ancestor's that has one (the board's world, or the page zoomed in on
+// something opening), however deep it sits.
+function zoomOf(frame) {
+  for (let node = frame; node; node = node.parentElement?.closest('[data-lens-frame]')) {
+    if (node.lensScale !== undefined) return node.lensScale
+  }
+  return 1
+}
+function scrollBoxOf(el) {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node
+  }
+  return null
+}
+// Where a scroll box shows its lines, on screen: inside the band where its
+// text stays typed in (scrollType's EDGE: a line within 3% of the screen's
+// height of the box's edge types itself out), so a hairline leaves with
+// the words beside it.
+const SCROLL_EDGE = 0.03
+function contentBand(box) {
+  const r = box.getBoundingClientRect()
+  const scale = r.height / (box.offsetHeight || 1)
+  const edge = window.innerHeight * SCROLL_EDGE * scale
+  return { top: r.top + edge, bottom: r.bottom - edge }
 }
 
 // A frame with data-lens-split="off" bends its blocks but never filters them
@@ -459,8 +494,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // (Its pieces are split and measured only once it needs them: near the
       // rim and big on screen. Ones already in use are measured again here.)
       const words = el.dataset.lens === 'words' && enabled
-      const units = words && last?.units ? measureUnits(el, frame, last.units) : null
-      items.push({ el, frame, ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written) })
+      // (Blocks split ahead (splitAhead) are measured here, with the rest of
+      // the layout reads, never mid-frame.)
+      const units = words && (last?.units || el.hasAttribute('data-split')) ? measureUnits(el, frame, last?.units ?? []) : null
+      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written) })
       // Watch it: when it (or what moves it) changes size, measure again.
       watch(el)
       const cluster = el.closest('[data-cluster-key]')
@@ -487,6 +524,30 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     }
     lastOrigins = ''
     softWritten = null
+    if (enabled && !ahead && root.querySelector('[data-lens="words"]:not([data-split])')) ahead = idle(splitAhead, { timeout: 1500 })
+  }
+
+  // Every text block split into its bend pieces ahead of need, a few per
+  // idle moment: split the first time it neared the rim, mid-scroll, the
+  // page split some seventy blocks (about 900 pieces) and measured each,
+  // in the middle of frames, all the way down on a first scroll. Then the
+  // pieces are measured with the next layout read (measure()).
+  const idle = window.requestIdleCallback ? (callback, options) => window.requestIdleCallback(callback, options) : callback => window.setTimeout(() => callback({ timeRemaining: () => 8 }), 60)
+  const cancelIdle = id => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
+  let ahead = 0
+  function splitAhead(deadline) {
+    ahead = 0
+    if (!enabled) return
+    let split = false
+    for (const el of root.querySelectorAll('[data-lens="words"]:not([data-split])')) {
+      if (split && deadline.timeRemaining() < 3) {
+        ahead = idle(splitAhead, { timeout: 1500 })
+        break
+      }
+      splitUnits(el)
+      split = true
+    }
+    if (split) dirty = true
   }
 
   // What takes the colour fringe without being bent: elements marked
@@ -497,7 +558,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   function measureExtras() {
     const before = new Map(extras.map(extra => [extra.el, extra]))
     extras = []
-    for (const el of root.querySelectorAll('[data-lens-fringe]')) {
+    // (With the fringe off (EDGE_FRINGE) there is nothing to measure or draw.)
+    for (const el of EDGE_FRINGE ? root.querySelectorAll('[data-lens-fringe]') : []) {
       const frame = el.parentElement?.closest('[data-lens-frame]')
       const place = frame && placeOf(el, frame)
       if (!place) continue
@@ -508,7 +570,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     for (const gone of before.values()) if (gone.filter) gone.el.style.filter = ''
     for (const set of lineSets) set.group.remove()
     lineSets = []
-    for (const svg of root.querySelectorAll('svg[data-lens-lines]')) {
+    for (const svg of EDGE_FRINGE ? root.querySelectorAll('svg[data-lens-lines]') : []) {
       const frame = svg.parentElement?.closest('[data-lens-frame]')
       const place = frame && placeOf(svg, frame)
       const vb = svg.viewBox?.baseVal
@@ -661,7 +723,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // (In a view the lines drift with its parallax and fade in with it:
       // read from the element itself each frame.)
       const live = Boolean(el.closest('[role="dialog"]'))
-      rules.push({ el, frame, x: at.x, y: at.y, w: el.offsetWidth, amount: frameAmount(frame), live, gate: el.closest('[data-r]') ?? el.querySelector('[data-r]'), edges })
+      // (Inside a box that scrolls (a view's notes) a line shows only within
+      // it: the surface it is drawn on is never clipped by the box.)
+      const clip = live ? scrollBoxOf(el) : null
+      rules.push({ el, frame, x: at.x, y: at.y, w: el.offsetWidth, amount: frameAmount(frame), live, clip, gate: el.closest('[data-r]') ?? el.querySelector('[data-r]'), edges })
       watch(el)
     }
     for (const el of root.querySelectorAll('[data-surface]')) {
@@ -721,6 +786,12 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   function drawRules(g, origins, liveOnly = false) {
+    // (Each scroll box's shown band, read once per pass.)
+    const bands = new Map()
+    const bandOf = box => {
+      if (!bands.has(box)) bands.set(box, contentBand(box))
+      return bands.get(box)
+    }
     for (const rule of rules) {
       if (liveOnly && !rule.live) continue
       const origin = origins.get(rule.frame)
@@ -744,9 +815,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         top = origin.y + rule.y * scale
         w = rule.w * scale
       }
+      const clip = shown && rule.clip ? bandOf(rule.clip) : null
       for (const edge of rule.edges) {
         const y = shown ? top + edge.y * scale : 0
-        if (!shown || y < g.top - g.height * MARGIN || y > g.top + g.height * (1 + MARGIN) || left > g.left + g.width * 2 || left + w < g.left - g.width) {
+        if (!shown || (clip && (y < clip.top || y > clip.bottom)) || y < g.top - g.height * MARGIN || y > g.top + g.height * (1 + MARGIN) || left > g.left + g.width * 2 || left + w < g.left - g.width) {
           if (edge.d !== '') edge.path.setAttribute('d', '')
           edge.d = ''
           setFringe(edge, ['', ''])
@@ -855,6 +927,69 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     pictures?.draw(g, origins, { covered, band })
   }
 
+  // How far a swiping line (Marquee) has moved, in its own px: read once a
+  // frame (its swipe is a CSS animation of translate).
+  const shifts = new Map()
+  function shiftOf(swipe) {
+    if (!swipe) return 0
+    let shift = shifts.get(swipe)
+    if (shift === undefined) {
+      shift = parseFloat(getComputedStyle(swipe).translate) || 0
+      shifts.set(swipe, shift)
+    }
+    return shift
+  }
+
+  // A swiping line's box takes the bend one bend for the whole line would
+  // give it (its move, stretch and lean), so its clip covers the line as
+  // the glass shows it; its pieces then bend relative to that. (Moving the
+  // box without stretching it left the ends of a magnified line outside
+  // it: the first letter was clipped.) In the block's own px, about its
+  // centre (cx, cy).
+  const liftOf = (whole, item, scale) => ({ a: whole.xx, b: whole.xy, c: whole.yx, d: whole.yy, tx: (whole.cx - whole.midX) / scale, ty: (whole.cy - whole.midY) / scale, cx: item.x + item.w / 2, cy: item.y + item.h / 2 })
+  // A piece's bend (`own`), as its own transform inside the lifted box: the
+  // box's bend undone from it. (`unit`: where the piece sits flat, plus
+  // `shift`, how far its swiping line has moved.)
+  function lifted(own, lift, scale, unit, shift = 0) {
+    if (!lift) return own.matrix
+    const { a, b, c, d } = lift
+    const det = a * d - b * c || 1
+    // Linear part: the box's undone, then the piece's own.
+    const l11 = (d * own.xx - c * own.xy) / det
+    const l21 = (-b * own.xx + a * own.xy) / det
+    const l12 = (d * own.yx - c * own.yy) / det
+    const l22 = (-b * own.yx + a * own.yy) / det
+    // Its shift: where its centre must land, seen from inside the box.
+    const dx = unit.x + shift + unit.w / 2 - lift.cx
+    const dy = unit.y + unit.h / 2 - lift.cy
+    const vx = dx + (own.cx - own.midX) / scale - lift.tx
+    const vy = dy + (own.cy - own.midY) / scale - lift.ty
+    const x = (d * vx - c * vy) / det - dx
+    const y = (-b * vx + a * vy) / det - dy
+    return `matrix(${round(l11, 4)},${round(l21, 4)},${round(l12, 4)},${round(l22, 4)},${round(x, 1)},${round(y, 1)})`
+  }
+
+  // While the glass holds still, swiping lines in pieces still move under
+  // it: their pieces follow the curve as they go.
+  function followSwipes(g, origins) {
+    for (const item of items) {
+      if (!item.swipes || !item.pieces || !item.units) continue
+      const origin = origins.get(item.frame)
+      if (!origin) continue
+      const scale = origin.scale
+      for (const unit of item.units) {
+        if (!unit.swipe || !unit.written) continue
+        const shift = shiftOf(unit.swipe)
+        const own = mapping(g, origin.x + (unit.x + shift) * scale, origin.y + unit.y * scale, unit.w * scale, unit.h * scale, item.amount, scale)
+        const matrix = lifted(own, item.lift, scale, unit, shift)
+        if (matrix !== unit.key) {
+          unit.key = matrix
+          unit.el.style.transform = matrix
+        }
+      }
+    }
+  }
+
   // A text block's pieces, split now if they never were, each with its flat
   // place in the frame (keeping what the old ones had written).
   function measureUnits(el, frame, old = []) {
@@ -866,7 +1001,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       if (!place) return []
       const was = known.get(unit)
       known.delete(unit)
-      return [{ el: unit, ...place, key: was?.key ?? '', fringe: was?.fringe ?? '', written: Boolean(was?.written) }]
+      // (A piece of a swiping line (Marquee) is measured where it rests;
+      // the swipe's shift is added as it moves.)
+      const swipe = unit.closest('.marquee__text')
+      return [{ el: unit, ...place, swipe: swipe && el.contains(swipe) ? swipe : null, key: was?.key ?? '', fringe: was?.fringe ?? '', written: Boolean(was?.written) }]
     })
     for (const gone of known.values()) if (gone.written) resetUnit(gone)
     return units
@@ -884,6 +1022,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     if (item.units) for (const unit of item.units) if (unit.written) resetUnit(unit)
     item.written = false
     item.key = ''
+    item.lift = null
     item.filter = ''
     item.rim = false
     item.el.style.transform = ''
@@ -902,6 +1041,17 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // safe area), none when off. Made again when any of that changes.
   function upkeepBand() {
     const page = root.dataset.mode === 'page'
+    // (With the fringe off here there is no band to keep: no viewport reads,
+    // which would force the last frame's writes through layout, and the
+    // phone's URL bar coming and going rewrites nothing.)
+    if (!EDGE_FRINGE || (page && !MOBILE_EDGE_FRINGE)) {
+      const key = `${root.dataset.mode}:off`
+      if (key === bandKey) return false
+      bandKey = key
+      band = null
+      for (const item of items) item.key = ''
+      return true
+    }
     const view = page ? window.visualViewport : null
     const rect = view ? { left: view.offsetLeft, top: view.offsetTop, width: view.width, height: view.height } : geometry
     const key = `${root.dataset.mode}:${isLite()}:${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)}x${Math.round(rect.height)}`
@@ -931,7 +1081,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         const box = frame.getBoundingClientRect()
         // A frame inside a zoomed one (a scrolling panel on the board) is
         // scaled with it.
-        const scale = frame.lensScale ?? frame.parentElement?.closest('[data-lens-frame]')?.lensScale ?? 1
+        const scale = zoomOf(frame)
         origin = { x: box.left + (frame.clientLeft - frame.scrollLeft) * scale, y: box.top + (frame.clientTop - frame.scrollTop) * scale, scale }
       }
       origins.set(frame, origin)
@@ -1074,7 +1224,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     if (shared) steps.sample(now, changed && !settled)
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
-    if (!changed && rest === softWritten) return
+    shifts.clear()
+    if (!changed && rest === softWritten) {
+      followSwipes(g, origins)
+      return
+    }
     softWritten = rest
     lastOrigins = signature
     for (const item of items) {
@@ -1097,7 +1251,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // A text block bends piece by piece where one bend for all of it would
       // stray from the glass by half a pixel or more (towards the rim, and
       // large on screen), so its lines arc with the glass.
-      const pieces = Boolean(item.words) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
+      const pieces = (root.dataset.mode !== 'page' || PAGE_PIECES) && Boolean(item.words) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
       if (pieces && !item.units) item.units = measureUnits(item.el, item.frame)
 
       // The rim softens: the blur starts a third of the way out.
@@ -1124,10 +1278,15 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       }
       writeFringe(item, perPiece ? '' : text)
       if (pieces) {
-        style.transform = ''
+        // (A swiping line clips its words to its box: the box takes the
+        // whole line's bend, and its pieces bend from there.)
+        const lift = item.swipes ? liftOf(whole, item, scale) : null
+        style.transform = lift ? matrix : ''
+        item.lift = lift
         // Each piece its own bend; pieces off the glass stay flat.
         for (const unit of item.units) {
-          const uLeft = origin.x + unit.x * scale
+          const shift = shiftOf(unit.swipe)
+          const uLeft = origin.x + (unit.x + shift) * scale
           const uTop = origin.y + unit.y * scale
           const uw = unit.w * scale
           const uh = unit.h * scale
@@ -1136,9 +1295,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
             continue
           }
           const own = mapping(g, uLeft, uTop, uw, uh, amount, scale)
-          if (own.matrix !== unit.key) {
-            unit.key = own.matrix
-            unit.el.style.transform = own.matrix
+          const local = lifted(own, item.lift, scale, unit, shift)
+          if (local !== unit.key) {
+            unit.key = local
+            unit.el.style.transform = local
           }
           if (perPiece) {
             const f = edgeFringe(band, own.cx, own.cy)
@@ -1148,6 +1308,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         }
       } else {
         style.transform = matrix
+        item.lift = null
         if (item.units) for (const unit of item.units) if (unit.written) resetUnit(unit)
       }
       // (Filters work in the block's own px, before the frame's scale.)
@@ -1226,6 +1387,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     },
     get moving() { return performance.now() - movedAt < 250 },
     destroy() {
+      if (ahead) cancelIdle(ahead)
       gsap.ticker.remove(render)
       steps.stop()
       resizes.disconnect()

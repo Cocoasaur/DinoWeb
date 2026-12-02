@@ -206,17 +206,50 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     return null
   }
 
+  // A picture's texture made ahead, from its address (a pixel reveal's
+  // first picture, data-first, or a lazy image's src): its own decoded copy
+  // (already in the cache: preload.js), so the element itself need not have
+  // loaded. Textures are keyed by address, so the element finds it later.
+  const warmed = new Set()
+  function warm(picture) {
+    const { el } = picture
+    const img = el.tagName === 'IMG' ? el : el.querySelector?.('img')
+    const src = img?.currentSrc || img?.src || el.dataset?.first
+    if (!src || warmed.has(src)) return
+    warmed.add(src)
+    const copy = new Image()
+    copy.src = new URL(src, document.baseURI).href
+    copy.decode().then(() => imageTexture(copy, picture.w), () => {})
+  }
+
   // The pixel reveal's own little canvas (PixelMedia), re-sent while it steps.
-  let pixelTexture = null
+  // (One texture per canvas: two pictures revealing at once, as the works'
+  // front card and the one peeking in, each keep their own. A single shared
+  // one held only the last picture sent, so both drew it.)
+  const pixelTextures = new Map() // canvas -> { texture, width, height, version }
   function canvasTexture(source) {
-    pixelTexture ??= gl.createTexture()
-    gl.bindTexture(gl.TEXTURE_2D, pixelTexture)
+    let known = pixelTextures.get(source)
+    // (Sent again only when the reveal has painted a new step: lensVersion,
+    // PixelMedia. Sending it every frame while it stepped stalled the page.)
+    if (known && known.version === source.lensVersion) return known
+    if (!known) {
+      // (Forget canvases that have left the page.)
+      for (const [canvas, old] of pixelTextures) {
+        if (canvas.isConnected) continue
+        gl.deleteTexture(old.texture)
+        pixelTextures.delete(canvas)
+      }
+      known = { texture: gl.createTexture() }
+      pixelTextures.set(source, known)
+    }
+    gl.bindTexture(gl.TEXTURE_2D, known.texture)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-    return { texture: pixelTexture, width: source.width, height: source.height }
+    Object.assign(known, { width: source.width, height: source.height, version: source.lensVersion })
+    return known
   }
 
   // A canvas drawn by the page (the home's DINOWEB word), sent again only
@@ -306,6 +339,10 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     const dt = Math.min(0.1, (now - (lastTick || now)) / 1000)
     lastTick = now
     dirty = false
+    // While the loading screen is up, every picture's texture is made (each
+    // once), on screen or not and before its pixel reveal, so none is
+    // decoded and sent mid-scroll later.
+    if (window.__boot && !window.__booted) for (const picture of pictures) warm(picture)
     if (covered) {
       shared.canvas.dataset.drawn = 0
       return
@@ -504,7 +541,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       states.disconnect()
       root.removeAttribute('data-pictures')
       for (const { texture } of textures.values()) gl.deleteTexture(texture)
-      if (pixelTexture) gl.deleteTexture(pixelTexture)
+      for (const { texture } of pixelTextures.values()) gl.deleteTexture(texture)
       for (const texture of pageTextures) gl.deleteTexture(texture)
       if (layer) {
         gl.deleteTexture(layer.texture)

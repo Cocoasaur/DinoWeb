@@ -3,8 +3,8 @@ import { placeClusters } from './layout'
 import { glassInsets } from '../lens/warp'
 
 // After ntch.design's board camera (WORLD and PAN in its bundle): zoom up to
-// 1, an elastic edge (rubberCamera, 0.55), arrow keys at 640 px/s, a hop out
-// to 0.75 on long flights, the view breathing out while you drag (its
+// 1, an elastic edge (rubberCamera, 0.55), arrow keys at 640 px/s, the view
+// breathing out while you drag (its
 // "press"), and leaning towards the pointer (its "look"). Unlike ntch there
 // is no magnet: the board stays exactly where you leave it.
 const MAX_ZOOM = 1
@@ -16,13 +16,28 @@ const RUBBER = 0.55
 const FRICTION = 0.3 // seconds for a fling to lose ~63% of its speed
 const DRAG_START = 5 // px before a press becomes a drag
 const PAN_SPEED = 640 // px/s, arrow keys
-const HOP_ZOOM = 0.75
-const SLACK = 0.15 // how far past the outermost clusters the centre may rest, in screens
-// Within those outer bounds the middle of the screen may only rest this close
-// to some cluster (a share of the screen's width and height, at the zoom it
-// is at): the board's empty corners (under Contact, beside Certificates) are
-// not somewhere to stop. Dragged further, the board creeps and springs back
-// to the nearest cluster, as at the outer edge.
+// A long flight used to hop out (to 0.75) on the way: that showed the open
+// board between and beyond the sections. Flights keep their zoom now, and
+// their path keeps to the sections (flyTo: GUIDED_PATH).
+const HOP_ZOOM = 1
+// The middle of the screen may rest no further out than the outermost
+// clusters' edges allow: the screen never shows the open board past them.
+const SLACK = 0 // how far past the outermost clusters the centre may rest, in screens
+// Dragged past where it may rest, the board creeps at most this share of a
+// screen (was a quarter): only a glimpse of the open board, then it springs back.
+const RUBBER_REACH = 0.1
+// A flight's path is drawn towards where the camera may rest (allowed: on
+// or near a cluster) along the way, so it travels over sections rather than
+// cutting across the board's empty corners; its ends stay exact.
+const GUIDED_PATH = true
+const PATH_SAMPLES = 64
+const PATH_SMOOTH = 6 // samples: the bend's smoothing (a Gaussian's sigma)
+// While it moves by hand (a drag, the wheel, the arrow keys, a fling) the
+// middle of the screen may roam this close to some cluster (a share of the
+// screen's width and height, at the zoom it is at): the board's empty
+// corners (under Contact, beside Certificates) are not somewhere to go.
+// Dragged further, the board creeps and springs back. Once it comes to
+// rest it settles on a section (SNAP).
 const GUIDE_X = 0.08
 const GUIDE_Y = 0.1
 // A cluster with nothing under it on the board (the end of its column:
@@ -31,6 +46,12 @@ const GUIDE_Y = 0.1
 // above the glass's bottom edge (instead of GUIDE_Y past it, which left the
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
+// At rest the screen shows one section edge to edge, never the open board
+// between sections: the camera settles where the nearest cluster covers the
+// whole screen (the band the glass's rim hides along each side may run past
+// it), and the lean towards the pointer stays within that too. A cluster
+// smaller than the screen (zoomed out) is centred.
+const SNAP = true
 // A section flown to keeps its content inside what the glass shows (its
 // glassInsets), with this share of the screen's width to spare: the flight
 // zooms out just enough if it wouldn't fit, and until the board is moved by
@@ -42,6 +63,10 @@ const FRAME_PAD = 0.035
 // Whether that lean limit applies at all (false: the lean is as free after
 // a flight as anywhere else, and a wide section can run under the rim).
 const FLIGHT_LEAN_GUARD = true
+// The lean never pushes a section's content under the rim at the top or
+// bottom, anywhere (not only after a flight): what shows of it stays in view.
+const LEAN_KEEPS_CONTENT = true
+const CONTENT_MS = 1000
 // The view leans towards the pointer: twice ntch's WORLD.lookPx (90 × 60 of
 // its 1512 × 982 layout px), which across a whole section is too slight to
 // notice. The pointer is smoothed first (ntch's eye, 180 ms), then the lean
@@ -57,8 +82,8 @@ const LOOK_REST = 0.5 // px: within this the lean has arrived
 // (zoom · (1 − 0.08 · press), rising over ~160 ms, falling over 280 ms).
 const PRESS_ZOOM = 0.1
 // Zoomed out past this the board counts as far (the glass goes dark between
-// the fields); back in past FAR_OUT it is near again. A flight's hop (0.75)
-// never crosses it.
+// the fields); back in past FAR_OUT it is near again. A flight never
+// zooms out on the way, so never crosses it.
 const FAR_IN = 0.68
 const FAR_OUT = 0.74
 // The world keeps its own GPU layer (will-change) only while it moves, so at
@@ -117,6 +142,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   let flight = null
   let overview = null // the pose to return to
   let focused = null // while a panel is open: the pose to return to
+  const contents = new Map() // each cluster's content box for the lean ({ box, at })
   let framed = null // the content of the section a flight landed on ({ x0, x1 }, board px), until the board is moved by hand
   let insets = null // what the glass hides along each side (glassInsets)
   let settleTimer = 0
@@ -135,6 +161,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     H = window.innerHeight
     clusters = [...world.querySelectorAll('[data-cluster-key]')]
     ;({ boxes, bounds } = placeClusters(clusters, W, H))
+    contents.clear()
     // The clusters with nothing under them (none overlapping them across).
     const all = [...boxes.values()]
     // (Measured from where the glass's visible bottom is: it hides a band
@@ -161,9 +188,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return { minX, maxX, minY, maxY }
   }
 
-  // The nearest place the middle of the screen may rest at zoom z: on or
-  // near a cluster (GUIDE_X, GUIDE_Y), and inside the outer bounds.
-  function allowed(x, y, z) {
+  // Where the middle of the screen may be while the board moves by hand at
+  // zoom z: on or near a cluster (GUIDE_X, GUIDE_Y), inside the outer bounds.
+  function roam(x, y, z) {
     const box = limits(z)
     const gx = (GUIDE_X * W) / z
     const gy = (GUIDE_Y * H) / z
@@ -187,15 +214,94 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return { x: clamp(best.x, box.minX, box.maxX), y: clamp(best.y, box.minY, box.maxY) }
   }
 
+  // Where the middle of the screen may rest over cluster `b` at zoom z: the
+  // range in which `b` covers the whole screen (less the rim's hidden band).
+  function coverOf(b, z) {
+    const halfW = W / (2 * z)
+    const halfH = H / (2 * z)
+    let minX = b.x + halfW - insets.left / z
+    let maxX = b.x + b.w - halfW + insets.right / z
+    let minY = b.y + halfH - insets.top / z
+    let maxY = b.y + b.h - halfH + insets.bottom / z
+    if (minX > maxX) minX = maxX = b.x + b.w / 2
+    if (minY > maxY) minY = maxY = b.y + b.h / 2
+    return { minX, maxX, minY, maxY }
+  }
+  // The cluster whose cover is nearest (x, y) at zoom z, and that cover.
+  function nearestCover(x, y, z) {
+    let best = null
+    let bestDistance = Infinity
+    for (const b of boxes.values()) {
+      const c = coverOf(b, z)
+      const distance = (clamp(x, c.minX, c.maxX) - x) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = c
+      }
+    }
+    return best
+  }
+  // The nearest place the middle of the screen may rest at zoom z: where a
+  // section fills the screen (SNAP); else anywhere it may roam. (Zoomed out
+  // far, no section can fill it: the board is a map to pick from then.)
+  function allowed(x, y, z) {
+    if (!SNAP || !boxes.size || z < FAR_IN) return roam(x, y, z)
+    const c = nearestCover(x, y, z)
+    return { x: clamp(x, c.minX, c.maxX), y: clamp(y, c.minY, c.maxY) }
+  }
+
   const inside = pose => ({ ...pose, ...allowed(pose.x, pose.y, pose.z) })
+  const roaming = pose => ({ ...pose, ...roam(pose.x, pose.y, pose.z) })
+
+  // A flight's path, bent towards where the camera may rest: the straight
+  // line from `from` to `to`, sampled, each sample drawn to its nearest
+  // allowed place (fully mid-way, not at all at the ends), then smoothed so
+  // the bend never jumps where the nearest cluster changes. Offsets from the
+  // straight line, by t.
+  function pathBend(from, to) {
+    const N = PATH_SAMPLES
+    const raw = []
+    for (let i = 0; i <= N; i++) {
+      const t = i / N
+      const x = lerp(from.x, to.x, t)
+      const y = lerp(from.y, to.y, t)
+      const on = roam(x, y, lerp(from.z, to.z, t))
+      const k = Math.sin(Math.PI * t)
+      raw.push([(on.x - x) * k, (on.y - y) * k])
+    }
+    // (A Gaussian over the samples, the ends held at zero.)
+    const out = raw.map((_, i) => {
+      if (i === 0 || i === N) return [0, 0]
+      let sx = 0
+      let sy = 0
+      let sw = 0
+      for (let j = Math.max(0, i - 3 * PATH_SMOOTH); j <= Math.min(N, i + 3 * PATH_SMOOTH); j++) {
+        const w = Math.exp(-(((j - i) / PATH_SMOOTH) ** 2) / 2)
+        sx += raw[j][0] * w
+        sy += raw[j][1] * w
+        sw += w
+      }
+      const k = Math.sin((Math.PI * i) / N)
+      return [(sx / sw) * k, (sy / sw) * k]
+    })
+    return out
+  }
+  function bendAt(bend, t) {
+    const at = Math.min(bend.length - 1, Math.max(0, t * (bend.length - 1)))
+    const i = Math.floor(at)
+    const f = at - i
+    const a = bend[i]
+    const b = bend[Math.min(bend.length - 1, i + 1)]
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+  }
 
   // Past where it may rest, each axis only creeps (ntch's rubber band), from
   // the nearest place it may.
   function rubbered(pose) {
-    const to = allowed(pose.x, pose.y, pose.z)
+    const to = roam(pose.x, pose.y, pose.z)
     return {
-      x: rubber(pose.x, to.x, to.x, (0.25 * W) / pose.z),
-      y: rubber(pose.y, to.y, to.y, (0.25 * H) / pose.z),
+      x: rubber(pose.x, to.x, to.x, (RUBBER_REACH * W) / pose.z),
+      y: rubber(pose.y, to.y, to.y, (RUBBER_REACH * H) / pose.z),
       z: pose.z,
     }
   }
@@ -253,7 +359,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (keys.size && !flight) {
       const dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
       const dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)
-      Object.assign(cam, inside({ ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }))
+      Object.assign(cam, roaming({ ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }))
     }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
@@ -278,6 +384,24 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const right = W - insets.right - pad - ((framed.x1 - cam.x) * cam.z + W / 2)
       lookX = clamp(lookX, -Math.max(0, right), Math.max(0, left))
     }
+    // Nor does it push the section's words under the rim, top or bottom
+    // (home's field-guide lines sit near the top of the glass): an edge of
+    // its content that shows stays inside what the glass shows.
+    if (LEAN_KEEPS_CONTENT && !overview && !far && boxes.size) {
+      const content = contentHere()
+      if (content) {
+        const pad = FRAME_PAD * H
+        const up = (content.y0 - cam.y) * cam.z + H / 2 - insets.top - pad
+        const down = (content.y1 - cam.y) * cam.z + H / 2 - (H - insets.bottom - pad)
+        lookY = clamp(lookY, Math.min(0, down), Math.max(0, up))
+      }
+    }
+    // At rest near a section, the lean never shows the open board around it.
+    if (SNAP && !overview && !far && boxes.size) {
+      const c = nearestCover(cam.x, cam.y, cam.z)
+      lookX = clamp(lookX, Math.min(0, (c.minX - cam.x) * cam.z), Math.max(0, (c.maxX - cam.x) * cam.z))
+      lookY = clamp(lookY, Math.min(0, (c.minY - cam.y) * cam.z), Math.max(0, (c.maxY - cam.y) * cam.z))
+    }
     const ease = 1 - Math.exp(-dt / LOOK_EASE)
     look.x = Math.abs(lookX - look.x) < LOOK_REST ? lookX : look.x + (lookX - look.x) * ease
     look.y = Math.abs(lookY - look.y) < LOOK_REST ? lookY : look.y + (lookY - look.y) * ease
@@ -297,7 +421,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
     }
 
-    if (!drag?.moving && !free && !flight) {
+    if (!drag?.moving && !free && !flight && !keys.size) {
       // A fling coasts and slows.
       if (vel.x || vel.y) {
         cam.x += vel.x * dt
@@ -310,8 +434,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
           settle()
         }
       }
-      // Past the edge it springs back.
-      const target = inside(cam)
+      // Past the edge it springs back: while a fling coasts, to where it may
+      // roam; once it has stopped, onto a section (SNAP).
+      const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
       for (const axis of ['x', 'y']) {
         if (Math.abs(target[axis] - cam[axis]) < 0.5) cam[axis] = target[axis]
@@ -349,6 +474,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     const from = { ...cam }
     const far = hop && Math.hypot(to.x - from.x, to.y - from.y) * Math.min(from.z, to.z) > W
+    // (Not for zooming in on something being opened, nor out of it.)
+    const bend = GUIDED_PATH && hop && !instant ? pathBend(from, to) : null
     const progress = { t: 0 }
     if (busy) root.setAttribute('data-flying', '')
     flight = gsap.to(progress, {
@@ -358,9 +485,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       onUpdate() {
         const t = progress.t
         const level = lerp(from.z, to.z, t)
-        cam.x = lerp(from.x, to.x, t)
-        cam.y = lerp(from.y, to.y, t)
         cam.z = far ? level - (level - Math.min(level, HOP_ZOOM)) * Math.sin(Math.PI * t) : level
+        const x = lerp(from.x, to.x, t)
+        const y = lerp(from.y, to.y, t)
+        const [ox, oy] = bend ? bendAt(bend, t) : [0, 0]
+        cam.x = x + ox
+        cam.y = y + oy
       },
       onComplete() {
         flight = null
@@ -398,19 +528,45 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   function contentOf(cluster) {
     let x0 = Infinity
     let x1 = -Infinity
+    let y0 = Infinity
+    let y1 = -Infinity
     for (const el of cluster.querySelectorAll('[data-lens]')) {
       if (!el.offsetWidth) continue
       let x = 0
+      let y = 0
       let node = el
       while (node && node !== world) {
         x += node.offsetLeft
+        y += node.offsetTop
         node = node.offsetParent
       }
       if (node !== world) continue
       x0 = Math.min(x0, x)
       x1 = Math.max(x1, x + el.offsetWidth)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y + el.offsetHeight)
     }
-    return x1 > x0 ? { x0, x1 } : null
+    return x1 > x0 ? { x0, x1, y0, y1 } : null
+  }
+  // The content of the cluster under the middle of the screen, for the
+  // lean (measured at most every CONTENT_MS: sections mount and grow).
+  function contentHere() {
+    let best = null
+    let bestDistance = Infinity
+    for (const [el, b] of boxes) {
+      const distance = (clamp(cam.x, b.x, b.x + b.w) - cam.x) ** 2 + (clamp(cam.y, b.y, b.y + b.h) - cam.y) ** 2
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = el
+      }
+    }
+    if (!best) return null
+    const now = performance.now()
+    const cached = contents.get(best)
+    if (cached && now - cached.at < CONTENT_MS) return cached.box
+    const box = contentOf(best)
+    contents.set(best, { box, at: now })
+    return box
   }
 
   function flyToElement(el, options) {

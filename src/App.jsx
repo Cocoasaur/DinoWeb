@@ -29,10 +29,11 @@ import './sections/sections.css'
 
 /**
  * Seven clusters under the CRT glass, each in its own phosphor colour: home,
- * works, craft, about, certificates, experience and contact.
+ * works, experience, about, certificates, craft and contact.
  * With a mouse or trackpad they lie scattered on a board you drag around
  * (mode 'board'); otherwise they are one scrolling page. A project opens
- * full screen on the CRT, as a channel (ProjectView).
+ * full screen on the CRT, as a channel (ProjectView); a document (the
+ * résumé, the CV) cuts in through static.
  */
 // The zoom in on what is opened, and how long before it lands the static
 // cut begins (so the cut peaks as the zoom arrives).
@@ -54,7 +55,8 @@ export default function App() {
   const busy = useRef(false)
 
   // Opening: the CRT's picture zooms in on what was clicked, and as it lands
-  // the screen cuts through static to the view. (Phones: just the cut.)
+  // the screen cuts through static to the view. (On phones and tablets the
+  // page zooms instead of the board's camera: pageZoom.js.)
   const enter = useCallback((el, show) => {
     if (busy.current) return
     opener.current = el ?? document.activeElement
@@ -84,15 +86,23 @@ export default function App() {
     else screen.current?.cut(back)
   }, [reducedMotion])
 
+  // A project or a certificate opens without static: the screen zooms in on
+  // its card while its picture flies into its full-screen place (ProjectView,
+  // CertView), and back the same way.
   const open = useCallback((index, el) => {
     loadProject()
-    enter(el, () => setChannel({ index }))
-  }, [enter])
-  const tune = useCallback(index => setChannel({ index }), [])
-  const close = useCallback(() => leave(() => setChannel(null)), [leave])
-  // A certificate opens without static: the screen zooms in on its card while
-  // the certificate itself flies into its full-screen place (CertView), and
-  // back the same way.
+    if (busy.current) return
+    opener.current = el ?? document.activeElement
+    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
+    setChannel({ index, from: el?.querySelector('[data-bent] img') ?? null })
+  }, [reducedMotion])
+  // (Tuned in, ↑ ↓: no card to fly from.)
+  const tune = useCallback(index => setChannel({ index, from: null }), [])
+  const closedChannel = useCallback(() => {
+    setChannel(null)
+    // (Once the board is no longer inert.)
+    requestAnimationFrame(() => opener.current?.focus?.({ preventScroll: true }))
+  }, [])
   const openCert = useCallback((index, el) => {
     loadCert()
     if (busy.current) return
@@ -100,7 +110,7 @@ export default function App() {
     if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
     setCert({ index, from: el?.querySelector('img') ?? null })
   }, [reducedMotion])
-  const releaseCert = useCallback(() => camera.current?.release({ duration: reducedMotion ? 0 : ZOOM }), [reducedMotion])
+  const release = useCallback(() => camera.current?.release({ duration: reducedMotion ? 0 : ZOOM }), [reducedMotion])
   const closedCert = useCallback(() => {
     setCert(null)
     // (Once the board is no longer inert.)
@@ -112,8 +122,8 @@ export default function App() {
   }, [enter])
   const closeDoc = useCallback(() => leave(() => setDoc(null)), [leave])
   const view = channel
-    ? <ProjectView key={channel.index} {...channel} onClose={close} onTune={tune} />
-    : cert ? <CertView {...cert} onClose={releaseCert} onClosed={closedCert} />
+    ? <ProjectView key={channel.index} {...channel} onClose={release} onClosed={closedChannel} onTune={tune} />
+    : cert ? <CertView {...cert} onClose={release} onClosed={closedCert} />
       : doc && <DocView {...doc} onClose={closeDoc} />
   const overlay = <><Suspense fallback={null}>{view}</Suspense><ScreenStatic ref={screen} /></>
 
@@ -130,8 +140,7 @@ export default function App() {
   // The sections arrive one per idle moment while the loading screen is up
   // (home first), so no single task holds the page for long; the loading
   // screen lifts once all are in (boot.js: markAppReady).
-  // On the scrolling page the screen can lift once the first screen is in;
-  // the board needs every section for its layout. (Text goes into bend
+  // In every mode, so nothing is built after it lifts. (Text goes into bend
   // pieces only where the lens needs them: warp.js.)
   const [mounted, setMounted] = useState(1)
   const total = 7
@@ -139,7 +148,7 @@ export default function App() {
     const later = window.requestIdleCallback ?? (callback => window.setTimeout(callback, 16))
     const cancel = window.cancelIdleCallback ?? window.clearTimeout
     let id = later(() => {
-      if (mounted >= total || (mode === 'page' && mounted >= 2)) markAppReady()
+      if (mounted >= total) markAppReady()
       if (mounted < total) id = later(() => setMounted(count => count + 1), { timeout: 120 })
     }, { timeout: 120 })
     return () => cancel(id)
@@ -161,10 +170,10 @@ export default function App() {
           <main>
             <Hero />
             {mounted > 1 && <Works onOpen={open} />}
-            {mounted > 2 && <Craft />}
+            {mounted > 2 && <Experience onOpenDocument={openDoc} />}
             {mounted > 3 && <About />}
             {mounted > 4 && <Certificates onOpen={openCert} />}
-            {mounted > 5 && <Experience onOpenDocument={openDoc} />}
+            {mounted > 5 && <Craft />}
           </main>
           {mounted > 6 && <Contact onOpenDocument={openDoc} />}
         </div>

@@ -8,8 +8,8 @@ import { LEADERSHIP, DOCUMENTS } from '../content/experience'
  */
 export default function Experience({ onOpenDocument }) {
   return (
-    <section id="experience" className="exp" data-screen="rose" data-cluster-key="experience" data-cluster-name="Experience" aria-labelledby="experience-title">
-      <p className="label" data-lens="words" data-r="scramble">[05] experience — roles & recognition</p>
+    <section id="experience" className="exp" data-screen="green" data-cluster-key="experience" data-cluster-name="Experience" aria-labelledby="experience-title">
+      <p className="label" data-lens="words" data-r="scramble">[02] experience — roles & recognition</p>
       <h2 id="experience-title" className="exp__title display" data-lens="words" data-r="chars">Experience</h2>
 
       <ol className="exp__rows">
@@ -29,7 +29,7 @@ export default function Experience({ onOpenDocument }) {
             event.preventDefault()
             onOpenDocument(item.id, event.currentTarget)
           }}>
-            {item.label.toLowerCase()} <span className="label">view · {item.pages}p</span> <Arrow />
+            <span data-zoom-on="">{item.label.toLowerCase()}</span> <span className="label">view · {item.pages}p</span> <Arrow />
           </a>
         ))}
       </p>

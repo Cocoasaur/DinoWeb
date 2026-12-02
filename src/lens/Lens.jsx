@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '../hooks/useReducedMotion'
+import { createPageZoom } from '../board/pageZoom'
 import { createWarp, lensGeometry, bend, glassInsets, VIGNETTE, CURVATURE } from './warp'
-import { rimOutline, RIM_BULGE, EDGE_FRINGE_MAX_PX, EDGE_FRINGE_ALPHA } from './glass'
+import { rimOutline, RIM_BULGE, EDGE_FRINGE, EDGE_FRINGE_MAX_PX, EDGE_FRINGE_ALPHA } from './glass'
 import { canRecover, frameWindows, goFull, goLite, liteDrops, useQuality } from './quality'
 import { gsap } from '../motion/gsap'
 import { createBoardCamera } from '../board/camera'
@@ -90,6 +91,8 @@ const HALO_STOPS = [[0, 0.2], [0.5, 0.2], [0.92, 1], [1, 1]]
 // EDGE_FRINGE_ALPHA: blue out over the black, red in over the page.
 const HALO_BLUE = 0.6
 const HALO_RED = 0.4
+// Off for now, with the colour fringe (glass.js EDGE_FRINGE).
+const RIM_HALO = EDGE_FRINGE
 
 // Whether this browser blurs on a canvas (older Safari doesn't).
 let canvasBlur = null
@@ -199,23 +202,25 @@ function paintRim(canvas, width, height, d) {
     // The colour split along the edge, the same way round as the colour
     // fringe on everything inside (glass.js): blue out into the black, red
     // in over the page.
-    const [halo, context] = sheet(soft)
-    blurred(context, most * soft)
-    context.lineWidth = stroke
-    const kx = EDGE_FRINGE_MAX_PX / (width / 2)
-    const ky = EDGE_FRINGE_MAX_PX / (height / 2)
-    for (const [k, colour] of [[1, `rgba(0,150,255,${(EDGE_FRINGE_ALPHA * HALO_BLUE).toFixed(3)})`], [-1, `rgba(255,40,70,${(EDGE_FRINGE_ALPHA * HALO_RED).toFixed(3)})`]]) {
-      context.save()
-      context.translate(width / 2, height / 2)
-      context.scale(1 + k * kx, 1 + k * ky)
-      context.translate(-width / 2, -height / 2)
-      context.strokeStyle = colour
-      context.stroke(window_)
-      context.restore()
+    if (RIM_HALO) {
+      const [halo, context] = sheet(soft)
+      blurred(context, most * soft)
+      context.lineWidth = stroke
+      const kx = EDGE_FRINGE_MAX_PX / (width / 2)
+      const ky = EDGE_FRINGE_MAX_PX / (height / 2)
+      for (const [k, colour] of [[1, `rgba(0,150,255,${(EDGE_FRINGE_ALPHA * HALO_BLUE).toFixed(3)})`], [-1, `rgba(255,40,70,${(EDGE_FRINGE_ALPHA * HALO_RED).toFixed(3)})`]]) {
+        context.save()
+        context.translate(width / 2, height / 2)
+        context.scale(1 + k * kx, 1 + k * ky)
+        context.translate(-width / 2, -height / 2)
+        context.strokeStyle = colour
+        context.stroke(window_)
+        context.restore()
+      }
+      weigh(context, HALO_STOPS)
+      rim.globalCompositeOperation = 'source-over'
+      rim.drawImage(halo, 0, 0, width, height)
     }
-    weigh(context, HALO_STOPS)
-    rim.globalCompositeOperation = 'source-over'
-    rim.drawImage(halo, 0, 0, width, height)
 
     rim.globalCompositeOperation = 'destination-over'
     rim.drawImage(under, 0, 0, width, height)
@@ -242,6 +247,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   const warp = useRef(null)
   const [screen, setScreen] = useState('grey')
   const rim = useRef(null)
+  const rimView = useRef(null)
   const page = useRef(null)
   const fields = useRef(null)
   const pictures = useRef(null)
@@ -320,13 +326,42 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       const run = () => {
         steps.shift()()
         if (steps.length) pending = idle(run)
-        else {
-          setOutline(d)
-          // (The boot screen's stand-in rim can step aside now.)
-          window.dispatchEvent(new Event('rim:painted'))
-        }
+        else show(d)
       }
       pending = idle(run)
+    }
+    // The painted rim is shown as a still image, not as the canvas itself:
+    // a canvas this size was produced again for every frame the page
+    // scrolled (half the main thread's work on a tablet), an image never
+    // is. (The canvas stays, hidden, as the paint's source.)
+    let url = ''
+    let shown = 0
+    const show = d => {
+      const done = () => {
+        setOutline(d)
+        // (The boot screen's stand-in rim can step aside now.)
+        window.dispatchEvent(new Event('rim:painted'))
+      }
+      const canvas = rim.current
+      const img = rimView.current
+      const ticket = ++shown
+      if (!canvas || !img || !canvas.toBlob) {
+        done()
+        return
+      }
+      canvas.toBlob(blob => {
+        if (ticket !== shown || !blob) return
+        const next = URL.createObjectURL(blob)
+        img.src = next
+        const swap = () => {
+          if (ticket !== shown) return
+          if (url) URL.revokeObjectURL(url)
+          url = next
+          canvas.setAttribute('data-imaged', '')
+          done()
+        }
+        img.decode().then(swap, swap)
+      })
     }
     draw()
     // Painting the rim takes a few full-screen blurs; wait for the resize to settle.
@@ -341,6 +376,8 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       if (window.cancelIdleCallback) window.cancelIdleCallback(pending)
       window.clearTimeout(pending)
       window.removeEventListener('resize', later)
+      shown++
+      if (url) URL.revokeObjectURL(url)
     }
   }, [])
 
@@ -389,6 +426,18 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     }
   }, [mode, cameraRef])
 
+  // Page mode: no camera to fly, but opening something still zooms the
+  // picture in on it and back out (pageZoom.js), as on the board.
+  useEffect(() => {
+    if (mode !== 'page' || !cameraRef) return undefined
+    const zoom = createPageZoom({ page: page.current })
+    cameraRef.current = zoom
+    return () => {
+      zoom.destroy()
+      if (cameraRef.current === zoom) cameraRef.current = null
+    }
+  }, [mode, cameraRef])
+
   // Page mode: the section crossing the middle of the glass sets the screen colour.
   useEffect(() => {
     if (mode !== 'page') return undefined
@@ -416,6 +465,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
         <Cursor />
       </div>
       <canvas ref={rim} className="lens__rim" aria-hidden="true" data-window={outline} />
+      <img ref={rimView} className="lens__rim-view" alt="" aria-hidden="true" decoding="async" />
       <div ref={glass} className="lens__glass" aria-hidden="true" />
       {hud}
     </div>

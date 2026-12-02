@@ -51,7 +51,7 @@ test('the bend matches the barrel exactly', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('3')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2500)
   const result = await page.evaluate(() => {
     // (A block near the rim bends letter by letter: then read a letter.)
