@@ -78,9 +78,12 @@ jobs:
       - name: Push dist to gh-pages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # (The deploy's author is set in git config: gh-pages's --user
+        # option can't parse the bot's bracketed name.)
         run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           npx gh-pages --dist dist \
-            --user "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>" \
             --message "Deploy ${GITHUB_SHA::7}" \
             --repo "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
