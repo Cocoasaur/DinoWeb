@@ -39,6 +39,11 @@ export function typeChars(el) {
   const chars = []
   for (const word of words) {
     const split = SplitText.create(word, { type: 'chars', charsClass: 'type-char', aria: 'none' })
+    // Inline, not SplitText's inline-block: a browser reads a run of
+    // inline-blocks with a space between each, so a link split into letters
+    // was named "r e p o s i t o r y" to a screen reader, and a paragraph
+    // spelled out. (Letters only hide and show; nothing moves them.)
+    for (const char of split.chars) char.style.display = 'inline'
     chars.push(...split.chars)
   }
   // (The block hasn't moved: the lens needn't measure it again.)
