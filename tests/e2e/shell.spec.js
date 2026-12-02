@@ -311,10 +311,13 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await page.goto('./')
   await expect(page.locator('#works .work')).toHaveCount(6)
   await expect(page.locator('.panel')).toHaveCount(0)
+  // (Keys steer the camera once the boot screen has gone.)
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.keyboard.press('2')
   // (Pointer in the middle, so the lean towards it is zero.)
   await page.mouse.move(720, 450)
   await page.waitForTimeout(2600)
+  await settled(page)
   const before = await pose(page)
   await watchOpen(page)
   await page.getByRole('button', { name: 'Open Earth Arcade' }).click()
@@ -337,6 +340,12 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await expect(dialog.locator('.tv__stack')).toContainText('Godot Engine')
   await expect(dialog.locator('.tv__mine li')).toHaveCount(5)
   await expect(dialog.locator('.tv__team')).toHaveText('Team of 3 · 20 of 37 commits')
+  // Once the notes are split into letters (to type out at the scroll box's
+  // edge), they still read as words: the link is "repository", not
+  // "r e p o s i t o r y".
+  await expect(dialog.locator('.tv__links .type-char').first()).toBeAttached({ timeout: 10000 })
+  await expect(dialog.getByRole('link', { name: 'repository' })).toBeVisible()
+  expect(await dialog.locator('.tv__summary').ariaSnapshot()).toContain('Earth Arcade is a hackathon game')
   await expect(dialog.locator('.tv__thumb')).toHaveCount(5)
   await expect(dialog.locator('.tv__timecode, .tv__channels, .tv__bar, .tv__ghost, .tv__osd')).toHaveCount(0)
   // It drifts in depth with the pointer.
