@@ -4,7 +4,7 @@
 
 ## Overview
 
-DinoWeb is the personal portfolio of John Jessienel Arquesola (JL). This first version introduced the site's name and dinosaur identity, presented its author and listed selected projects. It is a static site with no build step and no dependencies.
+DinoWeb is my personal portfolio. This first version introduced the site's name and dinosaur identity, presented its author and listed selected projects. It is a static site with no build step and no dependencies.
 
 ## Screenshots
 
