@@ -1,19 +1,32 @@
 # DinoWeb
 
-Portfolio of John Jessienel Arquesola (JL): its sections lie scattered on a board you drag around, seen through a fisheye lens. Phones get the same sections as one scrolling page.
-Live at https://cocoasaur.github.io/DinoWeb/.
+[![CI](https://github.com/Cocoasaur/DinoWeb/actions/workflows/ci.yml/badge.svg)](https://github.com/Cocoasaur/DinoWeb/actions/workflows/ci.yml)
+[![Pages](https://github.com/Cocoasaur/DinoWeb/actions/workflows/pages.yml/badge.svg)](https://github.com/Cocoasaur/DinoWeb/actions/workflows/pages.yml)
+[![CodeQL](https://github.com/Cocoasaur/DinoWeb/actions/workflows/codeql.yml/badge.svg)](https://github.com/Cocoasaur/DinoWeb/actions/workflows/codeql.yml)
+
+The personal portfolio of John Jessienel Arquesola (JL), a computer science student and front-end developer.
+
+On desktop, the sections are laid out on a board that you pan and zoom, seen through a curved CRT screen drawn in WebGL. On phones and tablets, the same sections form one scrolling page behind the same glass. It covers selected projects, experience, certificates, skills and contact details, with the résumé and CV viewable in place.
+
+**Live site:** https://cocoasaur.github.io/DinoWeb/
 
 ## Screenshots
 
-| The board (desktop) | The whole board (M) |
+| Desktop: home | Desktop: overview of the board |
 |---|---|
 | ![Home: the origami dino over its crease pattern, its facets labelled with the sections, through the curved CRT glass](.github/screenshots/desktop-home.webp) | ![The overview: every section's field laid out on the board](.github/screenshots/desktop-overview.webp) |
 
-| Phone: home | Works | A project | The résumé |
+| Phone: home | Phone: works | Phone: a project | Phone: résumé |
 |---|---|---|---|
 | <img src=".github/screenshots/phone-home.webp" alt="Home on a phone: the dino above the section menu" width="190"> | <img src=".github/screenshots/phone-works.webp" alt="Works: a card in the sliding row, with the block progress meter" width="190"> | <img src=".github/screenshots/phone-project.webp" alt="A project: its title, summary and tech stack, then its screenshots" width="190"> | <img src=".github/screenshots/phone-resume.webp" alt="The résumé, full screen, with its zoom and download bar" width="190"> |
 
-Earlier versions are kept on their own branches: [`backup/old-portfolio`](../../tree/backup/old-portfolio) (the first, in HTML, CSS and JavaScript) and [`backup/old-portfolio-cube`](../../tree/backup/old-portfolio-cube) (the React and Three.js cube).
+## Versions
+
+| Version | Branch | Built with |
+|---|---|---|
+| Current: CRT board | `main` | React, Vite, GSAP, WebGL |
+| Second: the 3D cube | [`backup/old-portfolio-cube`](../../tree/backup/old-portfolio-cube) | React, Three.js, React Three Fiber |
+| First: static site | [`backup/old-portfolio`](../../tree/backup/old-portfolio) | HTML, CSS, JavaScript |
 
 ## Stack
 
@@ -98,8 +111,6 @@ npm run preview    # serve dist at http://localhost:4173/DinoWeb/
 npm run test:e2e   # Playwright, against the preview server
 ```
 
-The previous WebGL cube site is kept on [`backup/old-portfolio-cube`](../../tree/backup/old-portfolio-cube), and the first site on [`backup/old-portfolio`](../../tree/backup/old-portfolio).
-
 ## Checks
 
 Every pull request runs, in GitHub Actions (`.github/`):
@@ -110,3 +121,7 @@ Every pull request runs, in GitHub Actions (`.github/`):
 - **Dependabot** (`dependabot.yml`): weekly, grouped update PRs for npm and the Actions themselves.
 
 Merging to `main` publishes the site (`pages.yml`): the same gate, then the build to the `gh-pages` branch, then the responsiveness spec against the live site.
+
+## Author
+
+John Jessienel Arquesola: [GitHub](https://github.com/Cocoasaur) · [LinkedIn](https://linkedin.com/in/jl-arquesola)
