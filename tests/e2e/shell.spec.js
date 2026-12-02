@@ -2752,3 +2752,40 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     await context.close()
   })
 }
+
+for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
+  for (const calm of ['on', 'off']) {
+    test(`${size.name}: calm ${calm}: ${calm === 'on' ? 'blocks bend whole while the page scrolls, and their words arc again at rest' : 'words arc while the page scrolls'}`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+      const page = await context.newPage()
+      await page.addInitScript(pin => sessionStorage.setItem('lens-calm-pin', pin), calm)
+      await page.goto('./')
+      await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+      await page.locator('#experience').scrollIntoViewIfNeeded()
+      await page.waitForTimeout(800)
+      // Scroll a frame at a time, counting the blocks bent piece by piece.
+      // (Not after a frame long enough to count as rest, SETTLE_MS: that can
+      // happen to a loaded test machine, and rest is exact on purpose.)
+      const during = await page.evaluate(() => new Promise(done => {
+        const counts = [0]
+        let n = 0
+        let last = performance.now()
+        const tick = () => {
+          window.scrollBy(0, 24)
+          const now = performance.now()
+          if (n++ > 3 && now - last < 100) counts.push(document.querySelectorAll('[data-pieces]').length)
+          last = now
+          if (n < 30) requestAnimationFrame(tick)
+          else done(counts)
+        }
+        requestAnimationFrame(tick)
+      }))
+      await page.waitForTimeout(600)
+      const rest = await page.locator('[data-pieces]').count()
+      expect(rest, 'at rest, blocks near the rim bend word by word').toBeGreaterThan(0)
+      if (calm === 'on') expect(Math.max(...during), 'calm: none while scrolling').toBe(0)
+      else expect(Math.max(...during), 'not calm: words arc while scrolling').toBeGreaterThan(0)
+      await context.close()
+    })
+  }
+}

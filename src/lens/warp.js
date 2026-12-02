@@ -61,9 +61,28 @@ const PIECES_ENTER = 0.5
 const PIECES_LEAVE = 0.35
 // On the scrolling page (phones) text bends piece by piece too, so every
 // line arcs with the bulge there as well. (Only blocks that stray from one
-// bend are split, near the rim: measured at under 0.1ms a scroll frame on a
-// 4x-throttled phone.)
+// bend are split, near the rim.)
 const PAGE_PIECES = true
+// ...except on a device too slow for it: moving every word every scroll frame
+// was the main cost of scrolling there (a tablet at 4x CPU: frames of 50-67ms
+// at the 90th percentile). Where scrolling runs slow, the page turns calm:
+// while it scrolls each block bends whole, still with the glass (the bulge
+// stays), and its words arc again in the exact pass once it rests (SETTLE_MS).
+// Judged on scroll frames only (quality.js: frameWindows), and lifted again
+// when scrolling runs fast for long enough. sessionStorage 'lens-calm-pin'
+// ('on' or 'off') fixes it for the session, for checking either way.
+const CALM_WINDOW = 30
+const CALM_SLOW_MS = 22
+const CALM_SLOW_WINDOWS = 2
+const CALM_FAST_MS = 18 // (above a 60 Hz frame, 16.7 ms: or a 60 Hz screen could never recover)
+const CALM_KEY = 'lens-calm'
+const CALM_DROPS_KEY = 'lens-calm-drops'
+function calmPin() {
+  try {
+    const pin = sessionStorage.getItem('lens-calm-pin')
+    return pin === 'on' || pin === 'off' ? pin === 'on' : null
+  } catch { return null }
+}
 // What the glass's GL layer costs, in steps: each draws fewer pixels than
 // the one before. Where frames run clearly slow while the board moves, it
 // steps down; where they then run fast for long enough, it steps back up
@@ -409,6 +428,26 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   let dialog = null // a full-screen view, while one is open
   let tone = '' // the open screen's tone, as last given to the surface
   let step = firstStep() // how cheaply the GL layer draws (STEPS)
+  const pinnedCalm = calmPin()
+  let calm = pinnedCalm ?? readSessionNumber(CALM_KEY) > 0 // whole blocks while the page scrolls (CALM_*)
+  const calmness = frameWindows({
+    size: CALM_WINDOW,
+    slowMs: CALM_SLOW_MS,
+    slowWindows: CALM_SLOW_WINDOWS,
+    fastMs: CALM_FAST_MS,
+    drops: () => readSessionNumber(CALM_DROPS_KEY),
+    onSlow: () => {
+      if (calm || pinnedCalm !== null) return
+      calm = true
+      writeSessionNumber(CALM_DROPS_KEY, readSessionNumber(CALM_DROPS_KEY) + 1)
+      writeSessionNumber(CALM_KEY, 1)
+    },
+    onFast: () => {
+      if (!calm || pinnedCalm !== null) return
+      calm = false
+      writeSessionNumber(CALM_KEY, 0)
+    },
+  })
   // Steps down when moving is slow, back up when it is fast (not software).
   const steps = frameWindows({
     size: STEP_WINDOW,
@@ -489,6 +528,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // would otherwise make the browser re-run the filter every frame.
       const last = before.get(el)
       before.delete(el)
+      // (Whether it bends in pieces is read back from the block itself: a
+      // fresh record that forgot it left a block marked in pieces, with its
+      // pieces still bent, after it went back to one bend.)
       // "words": a text block bent piece by piece (units.js), so its lines
       // arc with the glass; the block itself only carries the rim's filter.
       // (Its pieces are split and measured only once it needs them: near the
@@ -497,7 +539,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // (Blocks split ahead (splitAhead) are measured here, with the rest of
       // the layout reads, never mid-frame.)
       const units = words && (last?.units || el.hasAttribute('data-split')) ? measureUnits(el, frame, last?.units ?? []) : null
-      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written) })
+      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written), pieces: el.hasAttribute('data-pieces') })
       // Watch it: when it (or what moves it) changes size, measure again.
       watch(el)
       const cluster = el.closest('[data-cluster-key]')
@@ -1222,6 +1264,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const stepBefore = step
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
+    const onPage = root.dataset.mode === 'page'
+    // (Only the page's scroll frames judge calm; at rest every block is exact.)
+    calmness.sample(now, onPage && changed && !settled)
+    const calmNow = onPage && calm && !settled
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
     shifts.clear()
@@ -1251,7 +1297,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // A text block bends piece by piece where one bend for all of it would
       // stray from the glass by half a pixel or more (towards the rim, and
       // large on screen), so its lines arc with the glass.
-      const pieces = (root.dataset.mode !== 'page' || PAGE_PIECES) && Boolean(item.words) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
+      const pieces = (!onPage || PAGE_PIECES) && !calmNow && Boolean(item.words) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
       if (pieces && !item.units) item.units = measureUnits(item.el, item.frame)
 
       // The rim softens: the blur starts a third of the way out.
@@ -1390,6 +1436,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       if (ahead) cancelIdle(ahead)
       gsap.ticker.remove(render)
       steps.stop()
+      calmness.stop()
       resizes.disconnect()
       document.removeEventListener('lens:measure', invalidate)
       mutations.disconnect()
