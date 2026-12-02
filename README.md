@@ -4,7 +4,7 @@
 [![Deploy](https://github.com/Cocoasaur/DinoWeb/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/Cocoasaur/DinoWeb/actions/workflows/pages/pages-build-deployment)
 [![CodeQL](https://github.com/Cocoasaur/DinoWeb/actions/workflows/codeql.yml/badge.svg)](https://github.com/Cocoasaur/DinoWeb/actions/workflows/codeql.yml)
 
-The personal portfolio of John Jessienel Arquesola (JL), a computer science student and front-end developer.
+My personal portfolio.
 
 **Live site:** https://cocoasaur.github.io/DinoWeb/
 
