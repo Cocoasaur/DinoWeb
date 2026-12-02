@@ -115,3 +115,13 @@ skills-lock.json
 # Python bytecode
 __pycache__/
 *.py[cod]
+
+# Project-level Claude Code skills (installed via skills.sh, not committed)
+.claude/skills/
+
+# Agent scratch dirs
+.codex/
+
+# Lighthouse CI
+.lighthouseci/
+lighthouse-live.json

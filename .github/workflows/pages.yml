@@ -1,0 +1,123 @@
+# GitHub Pages, gated by the tests: every push to main is linted, built and
+# run through the whole Playwright suite (every spec, Chromium and Firefox,
+# the responsiveness checks included). Only a green run is published to the
+# gh-pages branch, which Pages already serves. Once it is live, the
+# responsiveness spec runs again against the published site.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push replaces a queued one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://cocoasaur.github.io/DinoWeb/
+
+jobs:
+  test:
+    name: Lint, build and test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The suite in four parts, each on its own runner (one test at a time:
+    # playwright.config.js), so the board's WebGL tests get a whole machine.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Build, and fail on the performance budgets.
+      - run: npm run check
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox
+      - name: Serve the build
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          npx --yes wait-on@8.0.3 --timeout 60000 http://localhost:4173/DinoWeb/
+      - name: Run this part of the suite
+        run: npx playwright test --shard=${{ matrix.shard }}/4
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Push dist to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx gh-pages --dist dist \
+            --user "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>" \
+            --message "Deploy ${GITHUB_SHA::7}" \
+            --repo "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+  live-check:
+    name: Responsiveness on the live site
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Pages takes a little while to publish a push to gh-pages: wait until
+      # the live page serves this build's entry script.
+      - name: Wait for the new build to go live
+        run: |
+          npm run build
+          entry=$(grep -o 'assets/index-[^"]*\.js' dist/index.html | head -1)
+          for i in $(seq 1 40); do
+            curl -fsSL "${SITE_URL}?v=${GITHUB_SHA}" | grep -q "$entry" && exit 0
+            sleep 15
+          done
+          echo "The live site never served $entry" && exit 1
+      - name: Run the responsiveness spec against it
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.SITE_URL }}
+        run: npx playwright test responsive --project=chromium
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

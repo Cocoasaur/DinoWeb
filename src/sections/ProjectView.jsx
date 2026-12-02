@@ -1,0 +1,649 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { gsap } from '../motion/gsap'
+import { typeText, hideText, showText } from '../motion/text'
+import { splitUnits } from '../lens/units'
+import { scrollType } from '../motion/scrollType'
+import { useReducedMotion } from '../hooks/useReducedMotion'
+import { useParallax } from '../hooks/useParallax'
+import { BentImage } from '../ui/BentImage'
+import { Arrow } from '../ui/Arrow'
+import { PROJECTS } from '../content/projects'
+import { SKILL_GROUPS } from '../content/skills'
+import { two, longestWord } from '../ui/format'
+import { Marquee } from '../ui/Marquee'
+import { Static } from '../ui/Static'
+import { createFlight } from '../lens/pictures'
+import { flatRect, K, FIT } from '../lens/warp'
+import { onCard, inView, between, clamp01, whenDrawn } from '../lens/flight'
+import { useMode } from '../board/useMode'
+
+// Where the view stacks into one column (sections.css: a phone, or the
+// scrolling page on an upright tablet). The board never is under 768px.
+const STACKED = '(max-width: 767px), (orientation: portrait)'
+const onStackChange = notify => {
+  const media = window.matchMedia(STACKED)
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
+}
+const isStacked = () => window.matchMedia(STACKED).matches
+
+// The view bends a little less than the board (its data-lens-amount).
+const AMOUNT = 0.7
+// Opening: the camera zooms in on the card (App) while its screenshot rides
+// it for the first HOLD of the time, then grows into the album's picture on
+// the left. Closing: back onto the card as the camera zooms out.
+const OPEN = 1.15
+const HOLD = 0.35
+const CLOSE = 1
+// A screenshot enlarging or going back into the album.
+const SHOT = 0.6
+const shotEase = gsap.parseEase('power3.inOut')
+const ease = gsap.parseEase('power2.inOut')
+// A project's picture on the board (its card's first screen).
+const cardOf = slug => document.querySelector(`.work[data-slug="${slug}"] [data-bent] img`)
+
+// Each tool's icon, by name, from the toolkit (About).
+const ICONS = new Map(SKILL_GROUPS.flatMap(group => group.skills).filter(skill => skill.icon).map(skill => [skill.name, skill.icon]))
+
+// "Team of 3 · 20 of 37 commits", from a project's `team`.
+function teamLine(team) {
+  if (!team?.size) return null
+  const who = team.size === 1 ? 'Solo project' : `Team of ${team.size}`
+  if (!team.commits || team.size === 1) return team.commits ? `${who} · ${team.commits[0]} commits` : who
+  return `${who} · ${team.commits[0]} of ${team.commits[1]} commits`
+}
+
+/**
+ * A project, full screen on the CRT, as a channel. Its screenshots on the
+ * left as an album (the picture, ← → and a strip of thumbnails; the picture
+ * opens larger, alone on the screen); on the right what it is, the tools it
+ * was built with and what I did on it. No static on the way in: the
+ * screen zooms in on the card (App) while its screenshot lifts off the
+ * board and grows into the album's picture, bowing with the glass at every
+ * step, as the channel fades up round it; then the title types in. The notes scroll
+ * beside a tuning-dial rail; lines type out as they near the box's edge and
+ * back in as they leave it. A screenshot changes like a CRT channel: the
+ * picture collapses to a bright line, static, and opens on the next.
+ * ← → step through the screenshots, ↑ ↓ change project, Esc closes the
+ * enlarged picture, then the channel, the screenshot flying back onto its
+ * card.
+ *
+ * `from`: the card's picture on the board (none when tuned in, ↑ ↓).
+ * `onClose`: the way back has begun (App zooms out); `onClosed`: it has
+ * landed.
+ */
+export function ProjectView({ index, from, onClose, onClosed, onTune }) {
+  const project = PROJECTS[index]
+  const shots = project.images
+  const count = PROJECTS.length
+  const [shot, setShot] = useState(0)
+  const [zoomed, setZoomed] = useState(false)
+  const reducedMotion = useReducedMotion()
+  const mode = useMode()
+  const stacked = useSyncExternalStore(onStackChange, isStacked, () => false) && mode === 'page'
+  const root = useRef(null)
+  const screen = useRef(null)
+  const big = useRef(null)
+  const title = useRef(null)
+  const off = useRef(null)
+  const shut = useRef(null)
+  const notes = useRef(null)
+  const info = useRef(null)
+  const snow = useRef(null)
+  const bigSnow = useRef(null)
+  const leaving = useRef(false)
+  const picture = useRef(null)
+  const canvas = useRef(null)
+  const flight = useRef(null)
+  const tween = useRef(null)
+  const lifted = useRef(null)
+  const intro = useRef(null)
+  const rail = useRef(null)
+  const bigPicture = useRef(null)
+  // A screenshot flying between the album and the enlarged view.
+  const enlarging = useRef(false)
+  const landing = useRef(() => {})
+  // Flying in from a card: the notes wait for it to land.
+  const flying = Boolean(from) && !reducedMotion
+  const [here, setHere] = useState(!flying)
+  const links = [['live site', project.links.live], ['repository', project.links.repo]].filter(([, href]) => href)
+  const team = teamLine(project.team)
+  // (The status only where the category doesn't already say it.)
+  const status = project.status && !project.category.toLowerCase().includes(project.status.toLowerCase()) ? project.status : null
+  const kicker = [project.category, status, project.role].filter(Boolean).join(' · ')
+
+  // The title is fitted first: at most two lines across its column,
+  // shrinking long names, and its height is held so nothing below moves
+  // while it types in.
+  useLayoutEffect(() => {
+    // Its text in bend units first (the lens bends it piece by piece; typing
+    // shows the pieces in turn).
+    if (!reducedMotion) splitUnits(title.current)
+    const el = title.current
+    el.style.fontSize = ''
+    el.style.minHeight = ''
+    let size = parseFloat(getComputedStyle(el).fontSize)
+    const lines = () => el.offsetHeight / (size * 0.9)
+    for (let i = 0; i < 14 && size > 18 && (el.scrollWidth > el.clientWidth + 1 || lines() > 2.1); i++) {
+      size *= 0.9
+      el.style.fontSize = `${size}px`
+    }
+    el.style.minHeight = `${el.offsetHeight}px`
+    // Once per channel: the view is remounted for each project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Build.
+  useLayoutEffect(() => {
+    const el = root.current
+    const focus = () => off.current?.focus({ preventScroll: true })
+    if (reducedMotion) {
+      el.setAttribute('data-on', '')
+      focus()
+      return undefined
+    }
+    // The title types in (kept on the element, so a second run of this
+    // effect, React's StrictMode, never loses it); the rest steps in.
+    const typed = [title.current]
+    for (const node of typed) hideText(node)
+    const parts = el.querySelectorAll('[data-in]')
+    gsap.set(parts, { autoAlpha: 0 })
+
+    // (Held while the screenshot flies in; the flight plays it on landing.)
+    const tl = gsap.timeline({ paused: flying })
+    intro.current = tl
+    tl.call(() => typeText(title.current, { speed: 0.05 }), null, 0.15)
+    tl.to(parts, { autoAlpha: 1, duration: 0.35, ease: 'steps(3)', stagger: 0.05 }, 0.2)
+    tl.call(focus, null, 0.2)
+    // The rail and the scroll cue come on once the notes have stepped in.
+    tl.call(() => el.setAttribute('data-on', ''), null, 0.2 + parts.length * 0.05 + 0.35)
+    return () => {
+      tl.kill()
+      el.removeAttribute('data-on')
+      for (const node of typed) {
+        if (node.__typing) gsap.killTweensOf(node.__typing)
+        showText(node)
+        node.classList.remove('is-typing')
+      }
+    }
+    // Runs once per channel: the view is remounted for each project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // The page underneath doesn't scroll while a channel is on.
+  useEffect(() => {
+    const html = document.documentElement
+    const overflow = html.style.overflow
+    html.style.overflow = 'hidden'
+    return () => { html.style.overflow = overflow }
+  }, [])
+
+  // The notes: lines type out at the scroll box's edges (after the title
+  // has typed in), and the rail shows where in them you are.
+  // (Later after a flight in: they wait for it to land. Once per channel.)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => scrollType(info.current, { delay: 1.4 + (flying ? OPEN : 0) }), [])
+  useEffect(() => {
+    const box = info.current
+    const wrap = notes.current
+    let frame = 0
+    const meter = () => {
+      frame = 0
+      const room = box.scrollHeight - box.clientHeight
+      const scrollable = getComputedStyle(box).overflowY !== 'visible' && room > 2
+      wrap.toggleAttribute('data-scrollable', scrollable)
+      if (!scrollable) return
+      const pos = Math.min(1, Math.max(0, box.scrollTop / room))
+      wrap.style.setProperty('--size', (box.clientHeight / box.scrollHeight).toFixed(4))
+      wrap.style.setProperty('--pos', pos.toFixed(4))
+      wrap.toggleAttribute('data-end', pos > 0.97)
+    }
+    const later = () => { if (!frame) frame = requestAnimationFrame(meter) }
+    meter()
+    box.addEventListener('scroll', later, { passive: true })
+    const sizes = new ResizeObserver(later)
+    sizes.observe(box)
+    for (const child of box.children) sizes.observe(child)
+    return () => {
+      cancelAnimationFrame(frame)
+      box.removeEventListener('scroll', later)
+      sizes.disconnect()
+    }
+  }, [])
+
+  const lift = el => {
+    lifted.current?.removeAttribute('data-lifted')
+    lifted.current = el
+    el?.setAttribute('data-lifted', '')
+  }
+
+  // Arriving. Before the first paint: the board still shows (data-flying),
+  // the channel's screen is clear, and the screenshot flies from its card
+  // into the album's picture.
+  useLayoutEffect(() => {
+    const el = root.current
+    const renderer = flying ? createFlight(canvas.current, { k: K, fit: FIT }) : null
+    flight.current = renderer
+    if (!renderer) {
+      // (No flight, or no WebGL: the channel just fades up.)
+      if (flying) {
+        tween.current = gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out', onComplete: () => setHere(true) })
+        intro.current?.play()
+      }
+      return () => tween.current?.kill()
+    }
+    el.setAttribute('data-flying', '')
+    el.style.setProperty('--arrive', '0')
+    lift(from.closest('[data-bent]'))
+    const state = { t: 0 }
+    const draw = () => {
+      const a = onCard(from)
+      const b = inView(picture.current, AMOUNT)
+      const q = ease(clamp01((state.t - HOLD) / (1 - HOLD)))
+      if (a) renderer.draw([{ img: from, ...between(a, b, q), opacity: 1 }])
+      el.style.setProperty('--arrive', clamp01((state.t - 0.45) / 0.55).toFixed(3))
+    }
+    draw()
+    let cancel = () => {}
+    tween.current = gsap.to(state, {
+      t: 1,
+      duration: OPEN,
+      ease: 'none',
+      onUpdate: draw,
+      onComplete: () => {
+        cancel = whenDrawn(picture.current, shots[0], () => {
+          el.removeAttribute('data-flying')
+          el.style.removeProperty('--arrive')
+          renderer.clear()
+          setHere(true)
+          intro.current?.play()
+        })
+      },
+    })
+    return () => {
+      // (All undone, so a second run (StrictMode, a remount) starts clean.)
+      tween.current?.kill()
+      cancel()
+      renderer.destroy()
+      flight.current = null
+      lift(null)
+      el.removeAttribute('data-flying')
+      el.style.removeProperty('--arrive')
+    }
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // (A flight made for the way back, after tuning in, goes with the view.)
+  useEffect(() => () => {
+    flight.current?.destroy()
+    flight.current = null
+  }, [])
+
+  // The rail is a scrollbar too: press on it to jump there, drag the knob
+  // (or keep dragging after the jump) to scroll the notes. (Its box is bent
+  // by the lens, so it is measured as drawn: getBoundingClientRect.)
+  useEffect(() => {
+    const track = rail.current
+    const box = info.current
+    if (!track || !box) return undefined
+    let drag = null
+    const scrollTo = y => {
+      const r = track.getBoundingClientRect()
+      const knob = track.firstElementChild.getBoundingClientRect()
+      const span = r.height - knob.height
+      const pos = span > 0 ? Math.min(1, Math.max(0, (y - drag.grab - r.top) / span)) : 0
+      box.scrollTop = pos * (box.scrollHeight - box.clientHeight)
+    }
+    const down = event => {
+      if (event.button !== 0 || !notes.current?.hasAttribute('data-scrollable')) return
+      event.preventDefault()
+      const knob = track.firstElementChild.getBoundingClientRect()
+      const onKnob = event.clientY >= knob.top && event.clientY <= knob.bottom
+      // (Held where it was grabbed; from the track, by its middle.)
+      drag = { id: event.pointerId, grab: onKnob ? event.clientY - knob.top : knob.height / 2 }
+      track.setPointerCapture(event.pointerId)
+      track.setAttribute('data-dragging', '')
+      if (!onKnob) scrollTo(event.clientY)
+    }
+    const move = event => { if (drag?.id === event.pointerId) scrollTo(event.clientY) }
+    const up = event => {
+      if (drag?.id !== event.pointerId) return
+      drag = null
+      track.removeAttribute('data-dragging')
+      if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId)
+    }
+    track.addEventListener('pointerdown', down)
+    track.addEventListener('pointermove', move)
+    track.addEventListener('pointerup', up)
+    track.addEventListener('pointercancel', up)
+    return () => {
+      track.removeEventListener('pointerdown', down)
+      track.removeEventListener('pointermove', move)
+      track.removeEventListener('pointerup', up)
+      track.removeEventListener('pointercancel', up)
+    }
+  }, [])
+
+  // Depth: the layers drift against the pointer. (Still while the picture
+  // flies, so it lands exactly where it rests.)
+  useParallax(root, { disabled: reducedMotion || !here })
+
+  // The flight renderer, made on demand (a view tuned in never flew in).
+  const ensureFlight = () => {
+    if (!flight.current && !reducedMotion) flight.current = createFlight(canvas.current, { k: K, fit: FIT })
+    return flight.current
+  }
+  // A screenshot flies between two boxes in the view (the album's picture
+  // and the enlarged one), as a certificate does, bent all the way; both
+  // pictures wait (data-enlarging) until it lands.
+  const flyShot = (from, to, source, land) => {
+    const renderer = ensureFlight()
+    const el = root.current
+    if (!renderer || !source?.naturalWidth || !to) return false
+    enlarging.current = true
+    el.setAttribute('data-enlarging', '')
+    const state = { t: 0 }
+    const draw = () => {
+      const a = typeof from === 'function' ? from() : from
+      renderer.draw([{ img: source, ...between(a, inView(to, AMOUNT), shotEase(state.t)), opacity: 1 }])
+    }
+    draw()
+    tween.current = gsap.to(state, {
+      t: 1,
+      duration: SHOT,
+      ease: 'none',
+      onUpdate: draw,
+      onComplete: () => land(settle),
+    })
+    return true
+  }
+  // A screenshot's flight ends (landed, or cut short).
+  const settle = () => {
+    landing.current()
+    landing.current = () => {}
+    root.current?.removeAttribute('data-enlarging')
+    flight.current?.clear()
+    enlarging.current = false
+  }
+  function enlarge() {
+    if (zoomed || enlarging.current || leaving.current) return
+    setZoomed(true)
+  }
+  // Enlarged: the screenshot grows out of the album into its place.
+  useLayoutEffect(() => {
+    if (!zoomed || reducedMotion || !here) return undefined
+    const from = inView(picture.current, AMOUNT)
+    const source = picture.current?.querySelector('.bent__source')
+    flyShot(from, bigPicture.current, source, done => { landing.current = whenDrawn(bigPicture.current, shots[shot], done) })
+    return () => landing.current()
+    // Only as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomed])
+  // Back: it shrinks into the album again as the notes come back.
+  function shrink() {
+    if (!zoomed) return
+    // (Still flying out: cut it short and go straight back.)
+    if (enlarging.current) {
+      tween.current?.kill()
+      settle()
+    }
+    const big = bigPicture.current
+    const source = big?.querySelector('.bent__source')
+    const from = big && inView(big, AMOUNT)
+    setZoomed(false)
+    if (reducedMotion || !from) return
+    // (The album's picture is laid out again by the next frame: fly to it.)
+    flyShot(from, picture.current, source, done => requestAnimationFrame(done))
+  }
+
+  // The enlarged picture takes focus while it is up, and hands it back.
+  const wasZoomed = useRef(false)
+  useEffect(() => {
+    if (zoomed) shut.current?.focus({ preventScroll: true })
+    else if (wasZoomed.current) screen.current?.focus({ preventScroll: true })
+    wasZoomed.current = zoomed
+    // (What the lens bends has moved: measure again.)
+    document.dispatchEvent(new Event('lens:measure'))
+  }, [zoomed])
+
+  // Off: the notes step away and the screenshot flies back onto its card
+  // as the screen zooms back out (App).
+  function powerOff() {
+    if (leaving.current) return
+    leaving.current = true
+    tween.current?.kill()
+    onClose()
+    const shown = picture.current?.querySelector('.bent__source')
+    const img = cardOf(project.slug)
+    // (Closed the moment it was tuned in, neither the view's picture nor
+    // the card's (off screen, never shown) may have loaded: wait a moment
+    // for the view's.)
+    if (!reducedMotion && shown && !shown.naturalWidth && !img?.naturalWidth) {
+      let done = false
+      const go = () => {
+        if (done) return
+        done = true
+        flyHome(shown, img)
+      }
+      shown.addEventListener('load', go, { once: true })
+      window.setTimeout(go, 400)
+      return
+    }
+    flyHome(shown, img)
+  }
+  function flyHome(shown, img) {
+    const el = root.current
+    if (!el) return
+    const renderer = flight.current ?? (reducedMotion ? null : createFlight(canvas.current, { k: K, fit: FIT }))
+    flight.current = renderer
+    // The card's frame (its box even before its picture has loaded), and
+    // the picture to fly: the view's own, else the card's.
+    const card = img?.closest('[data-bent]')
+    const source = shown?.naturalWidth ? shown : img
+    if (!renderer || !card || !source?.naturalWidth || !flatRect(card)) {
+      if (reducedMotion) onClosed()
+      else gsap.to(el, { opacity: 0, duration: 0.25, ease: 'power2.in', onComplete: onClosed })
+      return
+    }
+    intro.current?.kill()
+    el.removeAttribute('data-on')
+    gsap.to(el.querySelectorAll('.tv__notes, .tv__nav, .tv__thumbs, .tv__off'), { autoAlpha: 0, duration: 0.2, ease: 'steps(3)' })
+    const view = inView(picture.current, AMOUNT)
+    lift(card)
+    const state = { t: 0 }
+    const draw = () => {
+      const a = onCard(card, source)
+      const q = 1 - ease(state.t)
+      if (a) renderer.draw([{ img: source, ...between(a, view, q), opacity: 1 }])
+      el.style.setProperty('--arrive', (1 - clamp01(state.t / 0.6)).toFixed(3))
+    }
+    draw()
+    el.setAttribute('data-flying', '')
+    setHere(false)
+    tween.current = gsap.to(state, {
+      t: 1,
+      duration: CLOSE,
+      ease: 'none',
+      onUpdate: draw,
+      onComplete: () => {
+        // The board draws the card again, exactly where the flight left it.
+        lift(null)
+        requestAnimationFrame(onClosed)
+      },
+    })
+  }
+
+  // Another screenshot, as a CRT changes channel: the picture collapses to
+  // a bright line, then a dot, static flares, and it opens on the next one.
+  // (Clipped and brightened, never scaled: the bent picture is drawn for its
+  // box, which stays put. The sides reach past the box, as the bow does.)
+  function showShot(target) {
+    const n = (target + shots.length) % shots.length
+    if (n === shot) return
+    const picture = zoomed ? big.current : screen.current
+    if (reducedMotion || !picture) {
+      setShot(n)
+      return
+    }
+    const noise = zoomed ? bigSnow.current : snow.current
+    gsap.killTweensOf(picture)
+    gsap.timeline()
+      .fromTo(picture, { clipPath: 'inset(-20% -20% -20% -20%)', filter: 'brightness(1)' }, { clipPath: 'inset(49.4% -20% 49.4% -20%)', filter: 'brightness(2.4)', duration: 0.14, ease: 'power3.in' })
+      .to(picture, { clipPath: 'inset(49.4% 50% 49.4% 50%)', duration: 0.07, ease: 'power2.in' })
+      .call(() => {
+        setShot(n)
+        noise?.burst(0.35, 0.8)
+      })
+      .to(picture, { clipPath: 'inset(49.4% -20% 49.4% -20%)', duration: 0.08, ease: 'power2.out' }, '+=0.04')
+      .to(picture, { clipPath: 'inset(-20% -20% -20% -20%)', filter: 'brightness(1)', duration: 0.18, ease: 'power3.out', clearProps: 'clipPath,filter' })
+  }
+
+  function tune(step) {
+    if (leaving.current) return
+    leaving.current = true
+    onTune((index + step + count) % count)
+  }
+
+  // Keys: ← → screenshots, ↑ ↓ channels, Esc the enlarged picture, then off.
+  // (Before the first paint: the view shows on it, and a key pressed the
+  // moment it appears must not be missed.)
+  useLayoutEffect(() => {
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        if (zoomed) shrink()
+        else powerOff()
+      } else if (event.key === 'ArrowRight') showShot(shot + 1)
+      else if (event.key === 'ArrowLeft') showShot(shot - 1)
+      else if (event.key === 'ArrowDown' && !zoomed) tune(1)
+      else if (event.key === 'ArrowUp' && !zoomed) tune(-1)
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const many = shots.length > 1
+  const label = `${project.title}, screen ${shot + 1} of ${shots.length}`
+
+  // The album: the picture, its steps, and a strip of every screenshot.
+  // Beside the notes on a wide screen; stacked (a phone, a tablet upright),
+  // under the tech stack, so the view opens on what the work is.
+  const album = (
+    <div className="tv__media" data-depth="16 10" aria-hidden={zoomed || undefined}>
+      <button ref={screen} type="button" className="tv__screen" onClick={enlarge} aria-label={`Enlarge ${label}`} tabIndex={zoomed ? -1 : undefined}>
+        <BentImage ref={picture} className="tv__shot" src={shots[shot]} alt={label} />
+        <Static ref={snow} className="tv__snow" />
+      </button>
+      {many && (
+        <div className="tv__nav" data-in="">
+          <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot - 1)} aria-label="Previous screenshot" tabIndex={zoomed ? -1 : undefined}>[←] prev</button>
+          <p className="tv__count label" data-lens="" aria-live="polite">{two(shot + 1)} / {two(shots.length)}</p>
+          <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot + 1)} aria-label="Next screenshot" tabIndex={zoomed ? -1 : undefined}>next [→]</button>
+        </div>
+      )}
+      {many && (
+        <ul className="tv__thumbs" data-in="" aria-label="Screenshots">
+          {shots.map((source, at) => (
+            <li key={source}>
+              <button type="button" className="tv__thumb" data-lens="" aria-current={at === shot || undefined} aria-label={`Screen ${at + 1} of ${shots.length}`} onClick={() => showShot(at)} tabIndex={zoomed ? -1 : undefined}>
+                <img src={source} alt="" loading="lazy" decoding="async" draggable={false} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+
+  return (
+    <div ref={root} className={`tv${zoomed ? ' is-zoomed' : ''}${here ? ' is-here' : ''}`} role="dialog" aria-modal="true" aria-label={project.title} data-screen="blue" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
+      {/* The view's curved hairlines (warp.js), over the backdrop. */}
+      <svg className="lens__surface" aria-hidden="true" />
+      {/* (Each part that can scroll is a lens frame of its own, so the bend
+          follows its scroll: the whole view on a phone, the notes here.) */}
+      <div className="tv__picture" data-backdrop="1" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
+        {!stacked && album}
+
+        <div ref={notes} className="tv__notes" data-depth="10 6">
+          <div ref={info} className="tv__info" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off" aria-hidden={zoomed || undefined}>
+            <Marquee as="p" className="tv__kicker label" data-in="" data-lens="words">{kicker}</Marquee>
+            <h2 ref={title} className="tv__title display" data-lens="words" style={{ '--longest': longestWord(project.title) }}>{project.title}</h2>
+            <p className="tv__summary" data-in="" data-lens="words">{project.description ?? project.summary}</p>
+
+            <section className="tv__block" data-in="" aria-labelledby="tv-stack">
+              <h3 id="tv-stack" className="tv__head label" data-rule="top" data-lens="words">Tech stack</h3>
+              <ul className="tv__stack">
+                {project.stack.map(name => (
+                  <li key={name} className="tv__chip" data-lens="">
+                    {ICONS.has(name) && <img src={ICONS.get(name)} alt="" width="16" height="16" />}
+                    <span>{name}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* (Stacked, the screenshots come after what it's built with.) */}
+            {stacked && album}
+
+            {project.contribution?.length > 0 && (
+              <section className="tv__block" data-in="" aria-labelledby="tv-mine">
+                <h3 id="tv-mine" className="tv__head label" data-rule="top" data-lens="words">My contribution</h3>
+                <ul className="tv__mine">
+                  {project.contribution.map(line => <li key={line} data-lens="words"><span className="tv__dot" aria-hidden="true" />{line}</li>)}
+                </ul>
+                {team && <p className="tv__team label" data-lens="words">{team}</p>}
+              </section>
+            )}
+
+            {links.length > 0 && (
+              <p className="tv__links" data-in="" data-lens="words">
+                {links.map(([text, href]) => <a key={text} className="link" href={href} target="_blank" rel="noreferrer" tabIndex={zoomed ? -1 : undefined}>{text} <Arrow /></a>)}
+              </p>
+            )}
+
+            {/* The channels either side (↑ ↓), their names swiping where long. */}
+            <nav className="tv__tune" data-in="" aria-label="Other projects">
+              {[[-1, '↑', 'Previous project'], [1, '↓', 'Next project']].map(([step, arrow, what]) => {
+                const other = PROJECTS[(index + step + count) % count]
+                return (
+                  <button key={step} type="button" className="tv__tuner link" data-lens="words" onClick={() => tune(step)} aria-label={`${what}: ${other.title}`} tabIndex={zoomed ? -1 : undefined}>
+                    <span className="label">[{arrow}]</span>
+                    <Marquee>{other.title}</Marquee>
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+          {/* Where in the notes you are: a tuning dial down the right, and a
+              cue while there is more below. */}
+          <div ref={rail} className="tv__rail" data-lens="" data-cursor="drag" aria-hidden="true"><span className="tv__knob" /></div>
+          <p className="tv__more label" data-lens="words" aria-hidden="true">[↓] scroll</p>
+        </div>
+
+        {zoomed && (
+          <div className="tv__lightbox" role="group" aria-label={`${project.title} screenshots, enlarged`}>
+            <button type="button" className="tv__big" ref={big} onClick={shrink} aria-label="Back to the project" data-depth="8 5">
+              <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} alt={label} />
+              <Static ref={bigSnow} className="tv__snow" />
+            </button>
+            {many && (
+              <div className="tv__nav tv__nav--big">
+                <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot - 1)} aria-label="Previous screenshot">[←] prev</button>
+                <p className="tv__count label" data-lens="" aria-live="polite">{two(shot + 1)} / {two(shots.length)}</p>
+                <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot + 1)} aria-label="Next screenshot">next [→]</button>
+              </div>
+            )}
+            <button ref={shut} type="button" className="tv__shut link label" data-lens="words" onClick={shrink} aria-label="Close the enlarged screenshot (Esc)">[esc] back</button>
+          </div>
+        )}
+
+        {/* The screenshot in flight between its card and the album. */}
+        <canvas ref={canvas} className="tv__flight" aria-hidden="true" />
+
+        <button ref={off} type="button" className="tv__off link label" data-lens="words" onClick={powerOff} hidden={zoomed} aria-label={`Close ${project.title} (Esc). Left and right arrows change the screenshot, up and down change the project.`}>[esc] close</button>
+      </div>
+    </div>
+  )
+}

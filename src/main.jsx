@@ -1,19 +1,45 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
 import './index.css'
-import './styles/boot-screen.css'
-import './styles/stage-backdrop.css'
-import { installLoadRecovery, handleAppLoadFailure, recoverImportFailure } from './utils/loadRecovery'
+import App from './App.jsx'
+import { signalBooted, report, whenAppReady } from './boot'
+import { glassInsets } from './lens/glass'
+import { preloadCritical, preloadRest } from './preload'
+import { isBoard } from './board/useMode'
 
-installLoadRecovery()
+// Every visit starts on the home screen: no jump to an address's #section,
+// no scroll position carried over from the last visit.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+if (window.location.hash) history.replaceState(history.state, '', window.location.pathname + window.location.search)
+window.scrollTo(0, 0)
 
-// Paint the HTML loader before downloading or evaluating React. The app and
-// its scene facade then load together; real 3D still starts automatically.
-requestAnimationFrame(() => requestAnimationFrame(() => {
-  const splinePrototype = new URLSearchParams(window.location.search).get('prototype') === 'spline'
-  // Separate import sites let Vite associate each entry with its own CSS.
-  if (splinePrototype) {
-    void import('./prototype/renderSplinePrototype.jsx').then(({ mountPortfolio }) => mountPortfolio()).catch(handleAppLoadFailure)
-  } else {
-    void import('./renderApp.jsx').then(({ mountPortfolio }) => mountPortfolio()).catch(handleAppLoadFailure)
-    void import('./components/three/CubeStage.jsx').catch(recoverImportFailure)
-  }
-}))
+// What the glass hides along each side, before the first layout (Lens.jsx
+// keeps it current), so nothing shifts once it is known.
+const inset = glassInsets(window.innerWidth, window.innerHeight)
+for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+// The loading screen lifts once everything is in (preload.js) and every
+// section is mounted; whatever is still missing then (a thrifty connection,
+// or the screen's ceiling reached) loads in the background.
+const board = isBoard()
+const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
+signalBooted(Promise.all([preloadCritical({ board, progress: report, views }), whenAppReady()])).then(() => {
+  preloadRest({ board, views })
+})
+
+// Register after load so the worker's precache never competes with first paint.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true })).catch(() => {})
+  }, { once: true })
+}
+
+// Development only: a frame meter with ?perf (src/ui/perf-meter.js).
+if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('perf')) {
+  import('./ui/perf-meter').then(({ startPerfMeter }) => startPerfMeter())
+}

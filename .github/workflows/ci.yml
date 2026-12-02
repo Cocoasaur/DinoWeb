@@ -1,0 +1,62 @@
+# The same gate as the deploy (pages.yml), run on every pull request and
+# on pushes to any other branch, so a PR shows whether it would ship before
+# it is merged: lint, a dependency audit, the build with its size budgets,
+# and the whole Playwright suite.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, gh-pages]
+  workflow_dispatch:
+
+# A newer push to the same branch or PR replaces a run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint, audit, build and test (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The suite in four parts, each on its own runner (one test at a time:
+    # playwright.config.js), so the board's WebGL tests get a whole machine.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Only what ships to visitors (runtime dependencies), and only serious
+      # advisories, so a dev tool's low-risk notice doesn't block a merge.
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+      # Build, and fail on the performance budgets.
+      - run: npm run check
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium firefox
+      - name: Serve the build
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          npx --yes wait-on@8.0.3 --timeout 60000 http://localhost:4173/DinoWeb/
+      - name: Run this part of the suite
+        run: npx playwright test --shard=${{ matrix.shard }}/4
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

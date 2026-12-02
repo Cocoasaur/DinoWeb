@@ -1,0 +1,63 @@
+// A picture flying between its card on the board and its place in a
+// full-screen view (CertView, ProjectView), drawn through the glass by
+// createFlight (pictures.js). These are its two ends and the steps between.
+import { coverCrop } from './pictures'
+import { flatRect } from './warp'
+
+export const clamp01 = value => Math.min(1, Math.max(0, value))
+const mix = (a, b, k) => a + (b - a) * k
+const absolute = src => new URL(src, window.location.href).href
+
+// On its card: cropped to the card's box, rounded like it, bent fully …
+// (`picture`: the image whose proportions are cropped, if not the card's
+// own: a card the board never showed hasn't loaded its picture yet.)
+export function onCard(img, picture = img) {
+  const box = flatRect(img)
+  if (!box || !picture?.naturalWidth || !box.width || !box.height) return null
+  const scale = box.width / (img.offsetWidth || 1)
+  return {
+    box,
+    crop: coverCrop(picture.naturalWidth / picture.naturalHeight, box.width / box.height),
+    radius: (parseFloat(getComputedStyle(img).borderTopLeftRadius) || 0) * scale,
+    amount: 1,
+  }
+}
+
+// … or in the view: whole, square-cornered, bent as the view bends.
+export function inView(wrapper, amount) {
+  const r = wrapper.getBoundingClientRect()
+  return { box: { left: r.left, top: r.top, width: r.width, height: r.height }, crop: [0, 0, 1, 1], radius: 0, amount }
+}
+
+export function between(a, b, k) {
+  return {
+    box: { left: mix(a.box.left, b.box.left, k), top: mix(a.box.top, b.box.top, k), width: mix(a.box.width, b.box.width, k), height: mix(a.box.height, b.box.height, k) },
+    crop: a.crop.map((value, i) => mix(value, b.crop[i], k)),
+    radius: mix(a.radius, b.radius, k),
+    amount: mix(a.amount, b.amount, k),
+  }
+}
+
+// `done` once a BentImage wrapper has drawn `src` (or after a moment, if it
+// never says so), so a flight hands over to it without a blink. Returns a
+// cancel.
+export function whenDrawn(wrapper, src, done) {
+  const drawn = () => wrapper?.querySelector('canvas')?.dataset.drawnSrc === absolute(src)
+  if (!wrapper || drawn()) {
+    done()
+    return () => {}
+  }
+  let timer = 0
+  const stop = () => {
+    window.clearTimeout(timer)
+    wrapper.removeEventListener('bent:drawn', check)
+  }
+  const finish = () => {
+    stop()
+    done()
+  }
+  const check = () => { if (drawn()) finish() }
+  wrapper.addEventListener('bent:drawn', check)
+  timer = window.setTimeout(finish, 900)
+  return stop
+}

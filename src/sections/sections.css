@@ -1,0 +1,1073 @@
+/* The five clusters, set in viewport units so each keeps its composition at
+   any size. Minimal: big dot-matrix words, a hyperlegible body, broadcast-mono labels, hairlines,
+   lots of dark space. Lens blocks ([data-lens]) are bent through `transform`
+   by the lens, so entrances move through `translate` and `scale` instead. */
+
+/* Not yet revealed: invisible, but still in the tab order (useReveals shows
+   it the moment it gets focus). */
+[data-r]:not([data-shown]) { opacity: 0; }
+
+[data-r] {
+  translate: 0 var(--ry, 0em);
+  scale: calc(var(--rs, 1) * var(--rsx, 1)) var(--rs, 1);
+}
+
+[data-detail] { translate: 0 var(--ry, 0em); }
+
+/* Letters from SplitText: each word masks its own letters. */
+.split-char { display: inline-block; }
+
+em { font-style: normal; color: var(--accent); }
+
+/* Each section is a field of its own colour (on the board too: board.css). */
+[data-cluster-key] { --inset: var(--margin); background: var(--surface); }
+
+/* Each section's texture: an even grid of its own small mark (after
+   ntch.design's dots), drawn curved with the glass by the lens's surface
+   (src/lens/surface.js), which fills the section and, when it is the one in
+   the middle, the open screen around it. Where the surface can't draw (no
+   WebGL, reduced motion) this flat version stands in, filling the section. */
+/* (:where keeps these weak, so the board's own placement of each section wins.) */
+:where([data-cluster-key]:not(#top)) { position: relative; isolation: isolate; }
+:where(.lens:not([data-surface])) :where([data-cluster-key]:not(#top))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ink);
+  opacity: var(--pattern-alpha, 0.06);
+  -webkit-mask-image: var(--pattern);
+  mask-image: var(--pattern);
+  -webkit-mask-size: var(--pattern-size, 64px) var(--pattern-size, 64px);
+  mask-size: var(--pattern-size, 64px) var(--pattern-size, 64px);
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  pointer-events: none;
+}
+[data-screen='blue'], [data-screen='green'], [data-screen='graphite'] { --pattern-alpha: 0.07; }
+.works { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' d='M16 11v10M11 16h10M48 43v10M43 48h10'/%3E%3C/svg%3E"); }
+.craft { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' d='M16 11l5.5 9.5h-11zM48 52.5l-5.5-9.5h11z'/%3E%3C/svg%3E"); }
+.about { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Ccircle cx='16' cy='16' r='2.2'/%3E%3Ccircle cx='48' cy='48' r='1.4'/%3E%3Ccircle cx='48' cy='16' r='0.9'/%3E%3Ccircle cx='16' cy='48' r='0.9'/%3E%3C/svg%3E"); }
+.certs { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Ccircle stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' cx='16' cy='16' r='4.5'/%3E%3Ccircle stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' cx='48' cy='48' r='3'/%3E%3C/svg%3E"); }
+.exp { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' d='M11 16h10M44 48h8M44 52h4'/%3E%3C/svg%3E"); }
+.contact { --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath stroke='%23000' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round' d='M12.5 12.5h7v7h-7zM45.5 45.5h5v5h-5z'/%3E%3C/svg%3E"); }
+
+/* On the board every section keeps well clear of the rim: wide insets, and
+   room between its parts. */
+[data-mode='board'] :is(.works, .craft, .about, .certs, .exp, .contact) { --inset: 7vw; padding: 5.5vw var(--inset) 6vw; }
+
+/* ---------- Home: a field-guide plate ---------- */
+/* The dino's drawing box (.plate__box) is shared by the crease pattern, the
+   dino with its leader lines, and the callouts, so all three line up. */
+.hero { position: relative; height: var(--glass-h); }
+
+.plate {
+  --box-h: min(104svh, 78vw);
+  --box-w: calc(var(--box-h) * 577 / 683);
+  position: relative;
+  height: 100%;
+}
+
+.plate__box { position: absolute; left: calc(54% - var(--box-w) / 2); top: 2svh; width: var(--box-w); height: var(--box-h); }
+
+/* The unfolded paper: every facet edge run on across the plate. */
+.plate__folds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.plate__creases { overflow: visible; }
+.plate__crease { fill: none; stroke: var(--ink); stroke-opacity: 0.14; stroke-width: 1; stroke-dasharray: 1; }
+.plate__crease--valley { stroke-dasharray: 0.0025 0.0035; stroke-opacity: 0.2; }
+
+.plate__specimen { z-index: 2; color: var(--accent); }
+.plate__leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.plate__leader { fill: none; stroke: var(--ink); stroke-opacity: 0.5; stroke-width: 1.3; stroke-dasharray: 1; }
+.plate__pin { fill: var(--ink); }
+.plate__callout-line.is-active .plate__leader { stroke-opacity: 1; stroke-width: 2.6; animation: redraw 0.35s steps(6); }
+@keyframes redraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* Callouts: number, name, a note; pointing floods a block of the
+   section's colour behind it, in steps, like a CRT selection. */
+.plate__callouts { z-index: 3; pointer-events: none; }
+/* Centred on its line without translate (the lens measures blocks by layout, so a
+   translate would bend them as if they sat elsewhere): a zero-height row at --y. */
+.plate__callout { position: absolute; top: var(--y); display: flex; align-items: center; height: 0; pointer-events: auto; white-space: nowrap; }
+.plate__callout--left { right: calc(100% - var(--x)); text-align: right; }
+.plate__callout--right { left: var(--x); }
+
+.plate__callout a {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 0.7em;
+  padding: 0.4em 0.65em 0.45em;
+}
+.plate__callout--left a { justify-items: end; }
+.plate__callout--left .plate__no { order: 2; }
+
+.plate__no, .plate__name { grid-row: 1; }
+.plate__no { display: inline-flex; align-items: center; gap: 0.45em; color: var(--ink); }
+.plate__no::before { content: ''; width: 0.8em; height: 0.8em; background: var(--sec); box-shadow: inset 0 0 0 1px var(--line); }
+.plate__name { font-size: calc(var(--t-m) * 1.45); line-height: 1; letter-spacing: -0.02em; }
+.plate__note { grid-column: 1 / -1; margin-top: 0.35em; }
+
+/* (Drawn in by its clip, so the lens is free to bend it with the words.) */
+.plate__chip {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--sec);
+  clip-path: inset(0 100% 0 0);
+  /* (Hidden outright once drawn back, so nothing reads it as the text's background.) */
+  visibility: hidden;
+  transition: clip-path 0.28s steps(5), visibility 0s linear 0.28s;
+}
+.plate__callout--left .plate__chip { clip-path: inset(0 0 0 100%); }
+.plate__callout.is-active .plate__chip { clip-path: inset(0); visibility: visible; transition: clip-path 0.28s steps(5), visibility 0s; }
+.plate__callout.is-active :is(a, .plate__no, .plate__note) { color: var(--sec-ink); }
+
+/* Field notes, top left, set in from the corner where the glass curves
+   hardest; the plate's caption heads them. */
+.plate__field {
+  position: absolute;
+  left: calc(var(--margin) * 2.4);
+  top: calc(var(--margin) * 2.2);
+  z-index: 3;
+  display: grid;
+  gap: 1em;
+  width: min(25vw, 28em);
+}
+.plate__notes {
+  font-family: var(--font-mono);
+  display: grid;
+  gap: 0.3em;
+  font-size: calc(var(--t-s) * 1.08);
+  line-height: 1.4;
+}
+.plate__notes div { display: grid; grid-template-columns: 8.4em minmax(0, 1fr); gap: 0.9em; }
+.plate__notes dt { font-size: inherit; }
+
+
+/* DINOWEB, huge and faint behind the dino: there, not loud. */
+.hero__name {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-size: min(15.5vw, 30svh);
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: clip;
+  pointer-events: none;
+}
+/* (A real box, the canvas's own size: the reveal observer must see it to play
+   the fade, and the glass draws the word only once it has.) */
+.hero__word-in { display: block; }
+/* (Never wider than the glass shows, past its 2vw nudge: the word squeezes to fit.) */
+.hero__word { display: block; width: min(6.4em, calc(100vw - var(--glass-left, 0px) - var(--glass-right, 0px) - 6vw)); height: 0.8em; translate: 2vw 4svh; color: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* ---------- Works: the channel guide (no boxes) ---------- */
+.works { position: relative; padding: var(--margin); }
+.works--board { height: 150vw; }
+.works__head { display: grid; gap: 0.4vw; }
+.works__title { font-size: var(--t-xl); }
+.works__all { position: absolute; left: var(--inset); bottom: 4vw; font-size: var(--t-m); }
+
+.works--board .work { position: absolute; }
+.work { margin: 0; }
+
+.work__image {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+
+.work__image .pm { width: 100%; aspect-ratio: 16 / 10; transition: scale 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.4s; filter: saturate(0.85) brightness(0.92); }
+.work:hover .work__image .pm { scale: 1.035; filter: none; }
+
+/* A bright scanline that sweeps down the picture on hover. */
+.work__sweep {
+  position: absolute;
+  inset: -20% 0 auto;
+  height: 18%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 35%, transparent) 80%, rgba(255, 255, 255, 0.55) 96%, transparent);
+  mix-blend-mode: screen;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.work:hover .work__sweep { animation: sweep 0.9s cubic-bezier(0.4, 0, 0.6, 1); }
+@keyframes sweep { to { transform: translateY(720%); } }
+
+/* On the board, as on ntch.design, the caption shows only for the card
+   pointed at, focused, or nearest the middle (Works.jsx: data-near). */
+.works--board .work__caption { opacity: 0; transition: opacity 0.2s steps(3); }
+.works--board .work:is(:hover, :focus-within, [data-near]) .work__caption { opacity: 1; }
+/* Zoomed out (or in the overview) the works are pictures only: no title,
+   whichever card is nearest or pointed at (camera.js: data-far, data-overview). */
+html:is([data-overview], [data-far]) .works--board .work .work__caption { opacity: 0; }
+
+/* The title sits across the picture's lower edge, overlapping it. */
+.work__caption { position: relative; margin-top: -0.62em; padding-left: 0.6vw; font-size: clamp(30px, 4.6vw, 104px); pointer-events: none; }
+/* The channel tag sits on a chip of the section's colour, so it reads over any screenshot. */
+.work__caption .label { display: block; width: fit-content; margin: 0 0 0.3em 0.15em; padding: 0.3em 0.6em; font-size: var(--t-s); color: var(--accent); background: var(--surface); }
+.work__title { font-size: 1em; line-height: 0.92; min-height: 0.92em; }
+.work:hover .work__title { color: var(--accent); }
+
+/* The caret at the end of a line typed back and forth (loopType). */
+.type-caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  margin-left: 0.2em;
+  background: var(--accent);
+  vertical-align: -0.12em;
+  animation: caret 1.05s steps(1) infinite;
+}
+
+/* The CRT typing caret (typeText). */
+.is-typing::after {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.78em;
+  margin-left: 0.06em;
+  background: var(--accent);
+  vertical-align: -0.02em;
+  animation: caret 0.5s steps(1) infinite;
+}
+
+/* ---------- A project, full screen: the channel ---------- */
+/* Two columns inside the flat middle of the glass (clear of the rim): the
+   album on the left, the notes on the right. Its layers drift against the
+   pointer (useParallax: data-depth). The backdrop is drawn by the lens's
+   surface, textured like the works section (data-backdrop). */
+.tv { position: fixed; inset: 0; z-index: 30; color: var(--ink); }
+
+.tv__picture {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4vw;
+  /* (The top keeps clear of the [esc] close above it: its band, --tv-off,
+     plus a gap, whatever the layout's own top margin.) */
+  --tv-off: calc(2.4svh + 1.6em + 2svh);
+  padding: calc(var(--glass-top) + max(6svh, var(--tv-off))) calc(var(--glass-right) + 6vw) calc(var(--glass-bottom) + 5svh) calc(var(--glass-left) + 6vw);
+  background: var(--surface);
+  overflow: hidden;
+}
+.tv__picture > * { position: relative; z-index: 1; }
+
+/* The album: the picture, its steps, and a strip of every screenshot. */
+.tv__media { display: flex; flex-direction: column; align-items: center; gap: 1.8svh; min-width: 0; }
+.tv__screen {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+/* A picture on the curved glass (BentImage): drawn bent on a canvas that
+   reaches a little past its box; the flat <img> under it shows only until
+   the canvas has drawn (or where there is no WebGL). Sized by its own
+   aspect ratio (--ratio), so it is never stretched. No frame or shadow: a
+   flat box would show straight edges against the bow. */
+.bent { position: relative; display: block; aspect-ratio: var(--ratio); line-height: 0; }
+.bent__source { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bent.is-bent .bent__source { opacity: 0; }
+.bent__canvas { position: absolute; inset: calc(var(--reach) * -100%); width: calc(100% * (1 + var(--reach) * 2)); height: calc(100% * (1 + var(--reach) * 2)); pointer-events: none; }
+
+/* (Its flat size: the glass magnifies the middle by about a quarter.) */
+.tv__shot { width: min(calc(var(--safe-w) * 0.44), calc(var(--safe-h) * 0.5 * var(--ratio))); }
+.tv__nav { display: flex; align-items: center; justify-content: center; gap: 2.2em; }
+.tv__count { margin: 0; color: var(--muted); }
+.tv__step { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.tv__thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.55vw; max-width: calc(var(--safe-w) * 0.44); margin: 0; padding: 0; list-style: none; }
+.tv__thumb {
+  display: block;
+  width: clamp(44px, 4.6vw, 92px);
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, #000 30%, transparent);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 0.2s steps(2);
+}
+.tv__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tv__thumb:hover, .tv__thumb:focus-visible { opacity: 0.9; }
+.tv__thumb[aria-current] { opacity: 1; }
+
+/* The notes: what it is, the tools, what I did. They scroll if a short
+   screen can't hold them, beside a rail like a tuning dial (its knob shows
+   where you are) and a blinking cue while there is more below. Lines type
+   out near the box's edges instead of being sliced (scrollType). */
+.tv__notes { position: relative; min-width: 0; }
+.tv__rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -1.6vw;
+  width: 6px;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 9px);
+  opacity: 0;
+  transition: opacity 0.3s steps(3);
+  pointer-events: none;
+}
+.tv__knob {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: calc(var(--pos, 0) * (100% - var(--size, 1) * 100%));
+  height: calc(var(--size, 1) * 100%);
+  min-height: 18px;
+  background: linear-gradient(to bottom, transparent calc(50% - 1px), color-mix(in srgb, #000 45%, var(--accent)) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--accent);
+}
+.tv__more {
+  position: absolute;
+  right: 0;
+  bottom: -3.4svh;
+  margin: 0;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity 0.3s steps(3);
+  pointer-events: none;
+}
+/* (Only once the channel is on, data-on, after the flight in and as the
+   notes step in: never the moment a project is clicked.) */
+.tv[data-on] .tv__notes[data-scrollable] .tv__rail { opacity: 1; pointer-events: auto; cursor: grab; touch-action: none; }
+.tv__rail[data-dragging] { cursor: grabbing; }
+/* (A wider hit area than the 6 px it draws, so it is easy to catch.) */
+.tv__rail::before { content: ''; position: absolute; inset: 0 -9px; }
+.tv__rail:hover .tv__knob, .tv__rail[data-dragging] .tv__knob { filter: brightness(1.25); }
+.tv[data-on] .tv__notes[data-scrollable]:not([data-end]) .tv__more { opacity: 1; animation: caret 1.05s steps(1) infinite; }
+.tv__info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2svh;
+  max-height: calc(var(--safe-h) - 1svh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* (Room round the notes inside the scroll box: the glass carries text
+     near its edges outwards, past where it is laid out, and the box would
+     clip it.) */
+  margin: -5svh -2vw -5svh -2vw;
+  padding: 5svh 3vw 5svh 2vw;
+}
+.tv__info::-webkit-scrollbar { display: none; }
+/* (The notes are a flex column that scrolls: its rows keep their height
+   rather than shrink, or a one-line box that clips (Marquee) would be
+   squeezed until its text is cut off.) */
+.tv__info > * { flex-shrink: 0; }
+.tv__kicker { margin: 0; color: var(--muted); }
+.tv__title { margin: 0; font-size: min(3.6vw, 7svh); line-height: 0.92; color: var(--accent); overflow-wrap: normal; }
+.tv__summary { max-width: 38em; margin: 0; font-size: var(--t-m); line-height: 1.5; color: var(--ink); }
+.tv__block { display: flex; flex-direction: column; gap: 1.1svh; }
+.tv__head { margin: 0; padding-top: var(--rule-gap); border-top: 1px solid var(--line); color: var(--muted); }
+.tv__stack { display: flex; flex-wrap: wrap; gap: 0.5em; margin: 0; padding: 0; list-style: none; }
+.tv__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.35em 0.75em;
+  border: 1px solid var(--line);
+  font-size: var(--t-s);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.tv__chip img { width: 1.2em; height: 1.2em; object-fit: contain; }
+.tv__mine { display: flex; flex-direction: column; gap: 0.55em; margin: 0; padding-left: 1.1em; list-style: none; font-size: calc(var(--t-s) * 1.08); line-height: 1.45; }
+/* (The bullet inside its line, so it bends with it.) */
+.tv__mine li { position: relative; }
+/* (A real element, not ::before, so the lens bends it with its line.) */
+.tv__dot { position: absolute; top: calc((1.45em - 0.42em) / 2); left: -1.1em; width: 0.42em; height: 0.42em; background: var(--accent); }
+/* The static a screenshot changes through (showShot), over the picture. */
+.tv__snow { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; mix-blend-mode: screen; image-rendering: pixelated; pointer-events: none; }
+.tv__team { margin: 0.4svh 0 0; color: var(--muted); }
+.tv__links { display: flex; gap: 2em; margin: 0; font-size: var(--t-s); }
+.tv__off, .tv__shut {
+  position: absolute;
+  top: calc(var(--glass-top) + 2.4svh);
+  right: calc(var(--glass-right) + 3vw);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* The picture enlarged, alone on the screen. The album and the notes fade
+   away as the screenshot flies out of the album (data-enlarging: both
+   pictures wait for it), and back as it flies home; the enlarged view's
+   steps and close fade in once it is on its way. */
+.tv__media, .tv__notes { transition: opacity 0.3s ease, visibility 0s linear 0s; }
+.tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
+/* (The enlarged picture has its own [esc] back: the view's close steps
+   aside meanwhile, so only one shows.) */
+.tv.is-zoomed .tv__off { opacity: 0; visibility: hidden; }
+.tv[data-enlarging] :is(.tv__screen, .tv__big) { visibility: hidden; }
+.tv__lightbox > :not(.tv__big) { animation: tv-fade-in 0.3s ease 0.3s both; }
+@keyframes tv-fade-in { from { opacity: 0; } }
+.tv__lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4svh;
+  padding: calc(var(--glass-top) + 4svh) calc(var(--glass-right) + 4vw) calc(var(--glass-bottom) + 4svh) calc(var(--glass-left) + 4vw);
+}
+.tv__big { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
+.tv__bigshot { width: min(calc(var(--safe-w) * 0.76), calc(var(--safe-h) * 0.72 * var(--ratio))); }
+
+/* A view's curved lines and boxes (warp.js): one full-screen layer over its
+   backdrop, under its text. While it is on, the CSS lines and boxes it
+   replaces only hold their place. */
+.lens__surface { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tv > .lens__surface, .cert > .lens__surface, .doc > .lens__surface { z-index: 3; }
+.lens[data-rules] [data-surface] { background: transparent; box-shadow: none; }
+.surface--hud { filter: drop-shadow(0 0.8vw 1.2vw rgba(0, 0, 0, 0.25)); transition: opacity 0.3s steps(3); }
+.cert:not(.is-here) .surface--hud { opacity: 0; }
+.cert:not(.is-here) .surface--hud { transition-duration: 0.15s; }
+
+/* The static the screen cuts through between the board and a view. */
+.screen-static { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; opacity: 0; image-rendering: pixelated; pointer-events: none; }
+/* On the scrolling page nothing holds the static under the glass's rim (the
+   board's fixed view does): kept under it, over the views, so the CRT's
+   black edge and vignette frame the static there too. */
+[data-mode='page'] .screen-static { z-index: 35; }
+
+/* ---------- A certificate, full screen ---------- */
+/* The certificate itself fills the glass (as large as the flat middle of
+   the CRT allows), drifting against the pointer; its details ride in a thin
+   bar along the bottom, always shown. Zoomed in, it grows on a stage that
+   scrolls (by layout, so it is drawn sharp at every size). */
+.cert { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; color: var(--ink); }
+.cert__backdrop { position: absolute; inset: 0; z-index: 0; background: color-mix(in srgb, var(--surface) 82%, #000); }
+/* The certificate in flight between its card and the view (CertView),
+   drawn through the glass; the view's own picture and details wait. */
+.cert__flight { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.cert:is([data-flying], [data-sliding]) .cert__image { visibility: hidden; }
+.cert:not(.is-here) .cert__hud { opacity: 0; pointer-events: none; transition-duration: 0.15s; }
+.cert__stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  /* (safe: zoomed wider than the glass, it still scrolls to its edges.) */
+  place-items: safe center;
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  /* (A finger pans it the browser's way; a pinch zooms the certificate,
+     not the whole page: useZoomGestures.) */
+  touch-action: pan-x pan-y;
+}
+.cert__stage::-webkit-scrollbar { display: none; }
+/* (Zoomed in, room to scroll each edge clear of the rim and the bar.) */
+.cert__stage[data-zoomed] { padding: calc(var(--glass-top) + 4svh) calc(var(--glass-right) + 4vw) calc(var(--glass-bottom) + 14svh) calc(var(--glass-left) + 4vw); }
+.cert__stage[data-zoomed] .cert__image { cursor: grab; }
+.cert__stage[data-panning] .cert__image { cursor: grabbing; }
+.cert__image {
+  position: relative;
+  z-index: 2;
+  /* (Its flat size: the glass magnifies the middle by about a quarter.) */
+  width: calc(min(calc(var(--safe-w) * 0.74), calc(var(--safe-h) * 0.78 * var(--ratio))) * var(--zoom, 1));
+}
+.cert__hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--glass-bottom) + 1.6svh);
+  z-index: 3;
+  /* One line, always: the name swipes (Marquee) where it is too long; the
+     steps and the close keep their places, as in a project's channel. */
+  display: flex;
+  align-items: center;
+  gap: 2em;
+  width: min(88vw, 64em);
+  margin-inline: auto;
+  padding: 0.75em 1.2em;
+  --box: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--box);
+  box-shadow: 0 0 0 1px var(--line), 0 0.8vw 2vw rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+  transition: filter 0.3s steps(3), translate 0.3s steps(3), opacity 0.35s ease;
+}
+.cert__name { flex: 1 1 auto; margin: 0; font: inherit; letter-spacing: inherit; }
+.cert__title { color: var(--ink); }
+.cert__meta { margin-left: 1.2em; color: var(--muted); }
+.cert__hud .tv__nav { flex: none; gap: 1.6em; }
+.cert__zoom { flex: none; }
+.cert__close { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+
+/* One line that never spills (Marquee): too long, it swipes across to show
+   the rest, rests, and swipes back; still while pointed at or focused. */
+/* (Room above and below the line, taken back by an equal negative margin:
+   overflow clips at the padding box, so descenders and the glass's bend
+   are never cut off by a tight line-height.) */
+/* (And room either side, the same way: near the rim the glass bends a
+   line's words a little past its box, and the first letter was clipped.) */
+.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; padding: 0.25em 0.35em; margin: -0.25em -0.35em; }
+.marquee__text { display: inline-block; }
+.marquee[data-overflow] { -webkit-mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); }
+.marquee[data-overflow] .marquee__text { padding-right: 1.4em; animation: marquee-swipe var(--time, 6s) cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.marquee[data-overflow]:is(:hover, :focus-within) .marquee__text { animation-play-state: paused; }
+@keyframes marquee-swipe { 0%, 22% { translate: 0; } 48%, 72% { translate: var(--shift) 0; } 98%, 100% { translate: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { text-overflow: ellipsis; }
+  .marquee .marquee__text { display: inline; }
+  .marquee[data-overflow] { -webkit-mask-image: none; mask-image: none; }
+  .marquee[data-overflow] .marquee__text { animation: none; padding-right: 0; }
+}
+
+/* A project's neighbours, a channel up and down (↑ ↓). */
+.tv__tune { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5em; margin: var(--rule-gap) 0 0; padding-top: var(--rule-gap); border-top: 1px solid var(--line); }
+.tv__tuner { display: flex; align-items: baseline; gap: 0.7em; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-s); text-align: left; cursor: pointer; }
+.tv__tuner .label { flex: none; color: var(--muted); }
+.tv__tuner .marquee { flex: 1 1 auto; }
+
+/* ---------- A document (résumé, CV), full screen ---------- */
+/* Its pages near full height in a column to scroll, on a dimmed paper
+   field; a thin bar along the bottom with the page count and the PDF. */
+.doc { position: fixed; inset: 0; z-index: 30; color: var(--ink); }
+.doc__backdrop { position: absolute; inset: 0; z-index: 0; background: color-mix(in srgb, var(--surface) 70%, #000); }
+.doc__static { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; opacity: 0; mix-blend-mode: screen; image-rendering: pixelated; pointer-events: none; }
+.doc__strip {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  /* Centred in the room above the details bar (its height, --doc-hud, is
+     measured: DocView), with a margin of the dimmed field all round, so a
+     zoomed page scrolls to a stop short of the glass's edge on every side
+     instead of running into it. (safe: zoomed larger than the glass, a page
+     still scrolls to its far edges.) */
+  --doc-room: max(5vmin, 18px);
+  justify-content: safe center;
+  justify-items: safe center;
+  align-content: safe center;
+  gap: 4svh;
+  padding:
+    calc(var(--glass-top) + var(--doc-room))
+    calc(var(--glass-right) + var(--doc-room))
+    calc(var(--glass-bottom) + 1.6svh + var(--doc-hud, 10svh) + var(--doc-room))
+    calc(var(--glass-left) + var(--doc-room));
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  /* (A finger scrolls it the browser's way; a pinch is the view's to zoom
+     with, not the browser's whole page: useZoomGestures.) */
+  touch-action: pan-x pan-y;
+  pointer-events: none;
+}
+.doc__strip::-webkit-scrollbar { display: none; }
+.doc__page {
+  width: calc(min(calc(var(--safe-w) * 0.78), calc((var(--safe-h) - var(--doc-hud, 10svh) - 1.6svh - 2 * var(--doc-room)) * var(--ratio))) * var(--zoom, 1));
+  pointer-events: auto;
+}
+.doc__strip[data-zoomed] .doc__page { cursor: grab; }
+.doc__strip[data-panning] .doc__page { cursor: grabbing; }
+.doc__zoom { display: inline-flex; align-items: baseline; gap: 0.9em; }
+.doc__zoom button { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; cursor: pointer; }
+.doc__zoom button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.doc__zoom-level { min-width: 3.4em; text-align: center; }
+.doc__hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--glass-bottom) + 1.6svh);
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: 1.8em;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.75em 1.2em;
+  --box: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--box);
+  box-shadow: 0 0 0 1px var(--line), 0 0.8vw 2vw rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+.doc__close { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+
+/* The card itself is the button that opens it. */
+.certs__open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+
+/* ---------- About ---------- */
+.about { padding: var(--margin) var(--margin) calc(var(--margin) * 1.2); }
+
+.about__statement {
+  margin-top: 1.4vw;
+  max-width: 17em;
+  font-size: calc(var(--t-l) * 1.3);
+  line-height: 1.08;
+}
+
+.about__who {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--gutter);
+  margin-top: 4.5vw;
+}
+
+.about__portrait { grid-column: 1 / span 3; }
+.about__portrait .pm { width: 100%; aspect-ratio: 4 / 5; border-radius: 0.4vw; }
+.about__portrait figcaption { margin-top: 0.8vw; }
+.about__bio { grid-column: 5 / span 8; display: grid; grid-template-columns: 1fr 1fr; gap: 2.4vw 4vw; align-content: start; line-height: 1.7; }
+.about__open { grid-column: 1 / -1; color: var(--accent); }
+
+.about__block {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--gutter);
+  margin-top: 4.5vw;
+  padding-top: max(1.8vw, var(--rule-gap));
+  border-top: 1px solid var(--line);
+}
+
+/* --about-start: the column the toolkit and education start at (their
+   headings take the columns before it). */
+.about { --about-start: 3; }
+.about__block > .label { grid-column: 1 / var(--about-start); }
+.about__school { grid-column: var(--about-start) / -1; }
+
+.about__toolhead { grid-column: 1 / var(--about-start); display: grid; align-content: start; gap: 0.6em; }
+
+/* The toolkit as chessboards (Chess.jsx): per category two ranks, a file
+   per tool. The light squares hold the icons; the dark ones are the
+   section's own background. Every board shares one square size, so their
+   files line up. */
+/* On a phone (below): --phone-sq-max caps a square's size, and
+   --phone-tag-scale sizes the tool's name as a share of its square.
+   (--phone-files, the phone board's width in files, comes from Chess.jsx.)
+   --chess-name-w: the category names' column; --sq-max caps a square. */
+.chess { --phone-sq-max: 96px; --phone-tag-scale: 0.12; --chess-name-w: 9em; --sq-max: 180px; grid-column: var(--about-start) / -1; display: grid; gap: 3vw; container-type: inline-size; }
+.chess__row { --sq: min(calc((100cqw - var(--chess-name-w) - 2vw) / 8), var(--sq-max)); display: grid; grid-template-columns: var(--chess-name-w) auto; column-gap: 2vw; align-items: center; }
+.chess__name { display: grid; gap: 0.4em; }
+.chess__count { color: var(--muted); }
+.chess__board { display: grid; grid-template-columns: repeat(var(--files), var(--sq)); grid-template-rows: repeat(2, var(--sq)); margin: 0; padding: 0; list-style: none; }
+.chess__sq {
+  grid-column: var(--col);
+  grid-row: var(--row);
+  border-radius: 12%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #efece4;
+  cursor: default;
+  outline: none;
+  transition: background-color 0.24s steps(3);
+}
+.chess__piece { display: grid; place-items: center; width: 58%; height: 58%; transition: translate 0.24s steps(3), scale 0.24s steps(3), filter 0.24s steps(3); }
+.chess__piece img { width: 100%; height: 100%; object-fit: contain; }
+.chess__mono { font-size: calc(var(--sq) * 0.3); line-height: 1; letter-spacing: -0.02em; color: #202226; }
+/* The tool's name in the corner, like a board's coordinates. */
+.chess__tag { position: absolute; left: 7%; right: 7%; bottom: 5%; overflow: hidden; font-size: clamp(8px, calc(var(--sq) * 0.085), 14px); text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, #202226 55%, transparent); }
+.chess__sq:hover, .chess__sq:focus-visible { background: var(--accent); }
+.chess__sq:hover .chess__piece, .chess__sq:focus-visible .chess__piece { translate: 0 -6%; scale: 1.1; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.28)); }
+.chess__sq:hover .chess__tag, .chess__sq:focus-visible .chess__tag { color: #202226; }
+
+.about__school li { display: grid; grid-template-columns: 11em minmax(0, 1fr) minmax(0, 1fr); gap: 2em; padding: max(0.9em, var(--rule-gap)) 0; border-bottom: 1px solid var(--line); }
+.about__muted { color: var(--muted); }
+
+/* ---------- Experience ---------- */
+.exp { padding: var(--margin) var(--margin) calc(var(--margin) * 1.2); }
+.exp__title { margin-top: 0.6vw; font-size: var(--t-xl); }
+@media (max-width: 767px) { .exp__title { font-size: 9.4vw; } }
+.exp__rows { margin-top: 4vw; }
+
+.exp__row {
+  display: grid;
+  grid-template-columns: 12em minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 2.4em;
+  align-items: baseline;
+  padding: max(1.25em, var(--rule-gap)) 0;
+  border-top: 1px solid var(--line);
+  transition: color 0.2s, padding-left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.exp__row:last-child { border-bottom: 1px solid var(--line); }
+.exp__row:hover { color: var(--accent); padding-left: 0.8em; }
+.exp__where { color: var(--muted); justify-self: end; text-align: right; }
+.exp__note { display: block; margin-top: 0.45em; color: var(--muted); font-size: calc(var(--t-s) * 1.1); line-height: 1.55; }
+.exp__docs { display: flex; gap: 3em; margin-top: 3.2vw; }
+
+/* ---------- Craft ---------- */
+.craft { padding: var(--margin) var(--margin) calc(var(--margin) * 1.2); }
+.craft__title { margin-top: 0.6vw; font-size: var(--t-xl); }
+.craft__list { margin-top: 4vw; }
+
+.craft__item {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: var(--gutter);
+  align-items: start;
+  padding: max(2.8vw, var(--rule-gap)) 0;
+  border-top: 1px solid var(--line);
+}
+
+.craft__index { grid-column: 1 / span 2; font-size: calc(var(--t-l) * 1.3); color: var(--accent); }
+.craft__text { grid-column: 4 / -1; display: grid; gap: 1.2vw; }
+.craft__head { font-size: calc(var(--t-l) * 0.9); }
+.craft__text p { max-width: 44em; color: var(--muted); line-height: 1.7; }
+.craft__item:hover .craft__head { color: var(--accent); }
+
+/* ---------- Certificates ---------- */
+.certs { position: relative; padding: var(--margin) var(--margin) calc(var(--margin) * 1.2); }
+.certs__title { margin-top: 0.6vw; font-size: var(--t-xl); }
+/* A staggered grid: every card and caption has its own room. */
+.certs__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3vw var(--gutter); margin-top: 3vw; }
+[data-mode='board'] .certs__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4vw 3vw; margin-top: 4vw; }
+[data-mode='board'] .certs__card:nth-child(even) { margin-top: 5vw; }
+
+.certs__card { margin: 0; }
+.certs__card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.3vw; filter: grayscale(0.4) brightness(0.85); transition: filter 0.4s; }
+.certs__card:hover img { filter: none; }
+.certs__card figcaption { display: grid; gap: 0.3em; margin-top: 1vw; line-height: 1.45; }
+.certs__issuer { color: var(--muted); font-size: var(--t-s); }
+.certs__rest { margin-top: 4vw; padding-top: max(1.5vw, var(--rule-gap)); border-top: 1px solid var(--line); }
+
+/* ---------- Contact ---------- */
+.contact { position: relative; min-height: var(--glass-h); padding: var(--margin); }
+
+/* The address, centred, at a share of the section's width
+   (--contact-mail-fill) and never taller than --contact-mail-max-h.
+   Contact.jsx measures the lines as they render and sets --mail-size; the
+   calc here (from --longest at --display-em-per-char) is only the first
+   paint's estimate. */
+.contact { --contact-mail-fill: 0.72; --contact-mail-max-h: 16svh; }
+.contact__mail { display: grid; justify-items: center; text-align: center; margin-top: 5vw; font-size: var(--mail-size, min(var(--contact-mail-max-h), calc(var(--contact-mail-fill) * (100vw - var(--margin) * 2 - var(--glass-left) - var(--glass-right)) / (var(--longest, 11) * var(--display-em-per-char))))); }
+.contact__line { display: block; }
+/* The address in plain ink. */
+.contact__mail { color: var(--ink); }
+
+.contact__foot {
+  position: absolute;
+  inset: auto var(--inset) calc(var(--inset) * 0.85);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3vw;
+  align-items: end;
+  padding-top: max(2vw, var(--rule-gap));
+  border-top: 1px solid var(--line);
+}
+
+.contact__foot li { line-height: 2; }
+.contact__year { justify-self: end; }
+
+/* ---------- Phones: one column, everything flows ---------- */
+@media (max-width: 767px) {
+
+  [data-cluster-key] { --pattern-size: 48px; }
+  .works { display: grid; gap: 10vw; }
+  .works__all { position: static; }
+  .work__caption { font-size: 10vw; }
+
+  .tv__picture { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 7vw; overflow-y: auto; padding: calc(var(--glass-top) + max(12vw, var(--tv-off))) calc(var(--glass-right) + 6vw) calc(var(--glass-bottom) + 8vw) calc(var(--glass-left) + 6vw); }
+  .tv__shot { width: calc(var(--safe-w) * 0.86); }
+  .tv__thumbs { max-width: none; gap: 2vw; }
+  .tv__thumb { width: 15vw; }
+  .tv__info { max-height: none; overflow: visible; padding-right: 0; gap: 4.5vw; }
+  .tv__rail, .tv__more { display: none; }
+  .tv__title { max-width: none; font-size: 10.4vw; white-space: normal; }
+  .tv__summary { font-size: 4.2vw; }
+  .tv__mine, .tv__chip { font-size: 3.6vw; }
+  .tv__bigshot { width: calc(var(--safe-w) * 0.94); }
+
+  .cert__image { width: calc(min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.72 * var(--ratio))) * var(--zoom, 1)); }
+  /* (Two rows on a phone: the name, then the steps and the close; each one line.) */
+  .cert__hud { flex-wrap: wrap; justify-content: space-between; gap: 0.6em 1em; width: 92vw; }
+  .cert__name { flex-basis: 100%; }
+  .tv__tune { grid-template-columns: minmax(0, 1fr); gap: 0.8em; }
+  .doc__page { width: calc((var(--safe-w) - 2 * var(--doc-room)) * var(--zoom, 1)); }
+  .doc__hud { flex-wrap: wrap; justify-content: center; gap: 0.4em 1em; width: 92vw; white-space: normal; }
+
+  .about__statement { font-size: 7.4vw; }
+  .about__who, .about__block { display: flex; flex-direction: column; gap: 5vw; margin-top: 10vw; padding-top: 4vw; }
+  .about__portrait { width: 60vw; }
+  .about__bio { display: flex; flex-direction: column; }
+  .chess { gap: 8vw; }
+  .chess__row { grid-template-columns: 1fr; row-gap: 3vw; }
+  /* A narrower board of more ranks, so each square holds its icon and,
+     under it, the tool's whole name. */
+  .chess__board { --sq: min(calc(100cqw / var(--phone-files)), var(--phone-sq-max)); grid-template-columns: repeat(var(--phone-files), var(--sq)); grid-template-rows: repeat(var(--ranks-m), var(--sq)); }
+  .chess__sq { grid-column: var(--col-m); grid-row: var(--row-m); }
+  .chess__piece { width: 46%; height: 46%; translate: 0 -18%; }
+  .chess__sq:hover .chess__piece, .chess__sq:focus-visible .chess__piece { translate: 0 -24%; }
+  /* (A long name takes two lines rather than an ellipsis.) */
+  .chess__tag { left: 4%; right: 4%; bottom: 5%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: clamp(8px, calc(var(--sq) * var(--phone-tag-scale)), 11px); line-height: 1.1; letter-spacing: 0.01em; text-align: center; white-space: normal; }
+  .chess__name { grid-auto-flow: column; justify-content: space-between; }
+  .about__school li { grid-template-columns: 1fr; gap: 0.2em; }
+
+  .exp__row { grid-template-columns: 1fr; gap: 0.2em; }
+  .exp__where { justify-self: start; text-align: left; }
+  /* (Each link as wide as its words, not the row: the screen zooms in on
+     the link that opens, and centres its words, not the empty row.) */
+  .exp__docs { flex-direction: column; align-items: flex-start; gap: 1em; }
+
+  .craft__item { display: flex; flex-direction: column; gap: 3vw; padding: 6vw 0; }
+  .craft__index { font-size: 10vw; }
+  .craft__head { font-size: 6.4vw; }
+  .certs__cards { grid-template-columns: 1fr 1fr; gap: 4vw; margin-top: 6vw; }
+
+  .contact__mail { margin-top: 14vw; font-size: var(--mail-size, 9vw); }
+  .contact__foot { position: static; grid-template-columns: 1fr 1fr; margin-top: 14vw; row-gap: 6vw; }
+}
+
+/* The scrolling page (phones, tablets, touch, reduced motion): whatever its
+   width, the home plate stacks (the dino above its menu), every section
+   keeps clear of the bands the glass's bulge hides at the sides, and the
+   biggest words fit their column. */
+/* --display-em-per-char: how wide a letter of the display face is, in em, on
+   average, for fitting a heading's longest word (--longest, set by the
+   component) to its column: font-size ≤ column / (longest × this).
+   --char-mask-bleed: how far a letter's mask reaches past the letter on
+   every side (padding, taken back by an equal negative margin, so layout
+   never moves): wide glyphs and the glass's colour fringe at the edge
+   (when on: EDGE_FRINGE_MAX_PX, 4 px) are never clipped, nor by the tight
+   line-height. */
+:root { --display-em-per-char: 0.64; --char-mask-bleed: calc(0.06em + 5px); }
+.split-char-mask { padding: var(--char-mask-bleed); margin: calc(var(--char-mask-bleed) * -1); }
+/* (A backstop: nothing ever scrolls the page sideways.) */
+html { overflow-x: clip; }
+/* The columns headings fit (cqw below is a share of these). */
+[data-mode='page'] :is(.hero, .about, .contact) { container-type: inline-size; }
+  [data-mode='page'] .hero { height: auto; min-height: var(--glass-h); }
+  [data-mode='page'] .plate { --box-w: min(84vw, 62svh * 577 / 683, 100cqw); --box-h: calc(var(--box-w) * 683 / 577); display: flex; flex-direction: column; gap: 6vw; height: auto; padding: calc(var(--margin) * 1.2) var(--margin) calc(var(--margin) * 1.5); }
+  [data-mode='page'] .plate__box { position: relative; left: auto; top: auto; }
+  [data-mode='page'] .plate__specimen { order: 1; }
+  [data-mode='page'] .plate__callouts { order: 2; }
+  [data-mode='page'] .plate__field { position: static; order: 3; width: auto; }
+  [data-mode='page'] .hero__name { order: 4; }
+  [data-mode='page'] .plate__specimen { align-self: center; margin: -6vw 0; }
+  [data-mode='page'] .plate__folds, [data-mode='page'] .plate__leaders { display: none; }
+  [data-mode='page'] .plate__callouts { width: auto; height: auto; pointer-events: auto; }
+  [data-mode='page'] .plate__callout { position: static; display: block; height: auto; text-align: left; border-top: 1px solid var(--line); }
+  [data-mode='page'] .plate__callout:last-child { border-bottom: 1px solid var(--line); }
+  [data-mode='page'] .plate__callout a { grid-template-columns: auto auto minmax(0, 1fr); padding: 0.7em 0.2em; }
+  [data-mode='page'] .plate__callout--left a { justify-items: start; }
+  [data-mode='page'] .plate__callout--left .plate__no { order: 0; }
+  /* The colour square sits right of the number, inside the number's own
+     bent piece once the lens splits it, so the two curve together and
+     never overlap. */
+  [data-mode='page'] .plate__no::before { content: none; }
+  [data-mode='page'] .plate__no:not(:has(.lens-unit))::after,
+  [data-mode='page'] .plate__no .lens-unit::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.45em; vertical-align: -0.05em; background: var(--sec); box-shadow: inset 0 0 0 1px var(--line); }
+  [data-mode='page'] .plate__note { grid-column: auto; grid-row: 1; justify-self: end; margin: 0; }
+  [data-mode='page'] .plate__notes { font-size: 12px; }
+  [data-mode='page'] .hero__name { font-size: 15vw; align-items: start; padding-top: 50vw; }
+  [data-mode='page'] .hero__word { translate: none; }
+[data-mode='page'] [data-cluster-key] { padding-left: calc(var(--margin) + var(--glass-left)); padding-right: calc(var(--margin) + var(--glass-right)); }
+/* (The home section pads the sides; its plate adds only the top band.) */
+[data-mode='page'] .plate { padding-left: 0; padding-right: 0; padding-top: calc(var(--margin) * 1.2 + var(--glass-top)); }
+[data-mode='page'] .contact { padding-bottom: calc(var(--margin) + var(--glass-bottom)); }
+@media (min-width: 600px) {
+  [data-mode='page'] .plate__callouts ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 4vw; }
+  [data-mode='page'] .plate__callout:nth-last-child(2) { border-bottom: 1px solid var(--line); }
+  [data-mode='page'] .plate__notes { font-size: 13px; }
+}
+/* A title's longest word fits its column (Works.jsx sets --longest), and a
+   word's letters never wrap apart. */
+.split-word { white-space: nowrap; }
+[data-mode='page'] .work { container-type: inline-size; }
+[data-mode='page'] .work__caption { font-size: min(10vw, 72px, calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
+[data-mode='page'] .about__statement { font-size: min(7.4vw, calc(var(--t-l) * 1.3), calc(100cqw / (var(--longest, 11) * var(--display-em-per-char)))); }
+[data-mode='page'] .contact__mail { font-size: var(--mail-size, min(9vw, 14svh, calc(var(--contact-mail-fill) * 100cqw / (var(--longest, 11) * var(--display-em-per-char))))); }
+[data-mode='page'] .hero__word { max-width: 100cqw; }
+[data-mode='page'] .plate__field { width: 100%; }
+[data-mode='page'] .plate__notes div { grid-template-columns: 7.6em minmax(0, 1fr); }
+/* The faint DINOWEB sits behind the dino, never under the menu. */
+[data-mode='page'] .hero__name { position: absolute; inset: auto 0 auto 0; top: calc(var(--glass-top) + var(--box-h) * 0.42); padding-top: 0; font-size: min(15vw, 120px); }
+@media (max-width: 479px) {
+  /* (1fr, not minmax(0, 1fr): a section's name is one word and can't wrap, so
+     its cell is at least as wide as the word.) */
+  [data-mode='page'] .plate__callout a { grid-template-columns: auto 1fr; row-gap: 0.15em; }
+  [data-mode='page'] .plate__note { grid-column: 2; grid-row: 2; justify-self: start; }
+}
+[data-mode='page'] .tv__title { font-size: min(10.4vw, 8.5svh, calc(var(--safe-w) * 0.86 / (var(--longest, 8) * var(--display-em-per-char)))); text-wrap: balance; }
+[data-mode='page'] :is(.works__title, .craft__title, .certs__title, .exp__title) { text-wrap: balance; }
+/* Phones and tablets: the page's scroll slides the works (Works.jsx, Reel).
+   The section is its row's run taller than the screen; inside, the pin
+   holds the screen while the row moves left, tied to the section's view
+   timeline (scrubbed both ways). The pin runs to the screen's edges and
+   clips only sideways (overflow-x: clip, no scroll box, so the bent titles
+   below show whole and sticky still works); the glass draws its pictures
+   unclipped, so the clip must be the screen's edge. */
+[data-mode='page'] .works {
+  --gutter: calc(var(--margin) + var(--glass-left));
+  --gutter-end: calc(var(--margin) + var(--glass-right));
+  display: block;
+  height: calc(100svh + var(--works-run, 0px));
+  padding-block: 0;
+}
+[data-mode='page'] .works__pin {
+  /* A card's width, once: it sizes the cards and centres the first and last. */
+  --card-w: min(calc((100vw - var(--gutter) - var(--gutter-end)) * 0.84), calc((100svh - 17rem) * 1.6));
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: min(5svh, 40px);
+  height: 100svh;
+  margin-inline: calc(-1 * var(--gutter)) calc(-1 * var(--gutter-end));
+  padding: calc(var(--margin) + var(--glass-top)) var(--gutter-end) calc(var(--margin) + var(--glass-bottom)) var(--gutter);
+  overflow-x: clip;
+}
+[data-mode='page'] .works__track {
+  position: relative;
+  display: flex;
+  gap: 5vw;
+  width: max-content;
+  /* (The card in front rests centred, first and last included: padding
+     percentages are of the pin's width.) */
+  padding-inline: calc((100% - var(--card-w)) / 2);
+  padding-block: 0.2em 0.8em;
+}
+[data-mode='page'] .works__track .work { flex: 0 0 var(--card-w); }
+[data-mode='page'] .works__all { position: static; align-self: flex-start; }
+.works__progress { display: flex; align-items: center; gap: 1em; color: var(--muted); }
+/* The progress, as a CRT's on-screen meter: a row of block cells, each
+   lighting whole (never sliding) as the scroll reaches its share, lit in
+   the ink with a faint phosphor glow and the screen's scanlines through it.
+   Each cell is bent on its own by the lens, so the row curves with the
+   glass. */
+.works__rail { display: flex; flex: 1 1 auto; gap: max(0.22em, 3px); height: clamp(9px, 0.8em, 14px); }
+.works__seg { position: relative; display: block; flex: 1 1 0; height: 100%; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent); }
+.works__fill {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.2) 2px 3px),
+    var(--ink);
+  box-shadow: 0 0 0.45em color-mix(in srgb, var(--ink) 55%, transparent);
+  opacity: 0;
+}
+.works__count { margin: 0; flex: none; }
+@keyframes works-run { to { translate: calc(-1 * var(--works-run, 0px)) 0; } }
+@keyframes works-bar { from { opacity: 0; } to { opacity: 1; } }
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  [data-mode='page'] .works { view-timeline: --works block; }
+  [data-mode='page'] .works__track { animation: works-run linear both; animation-timeline: --works; animation-range: contain 0% contain 100%; }
+  /* (A cell lights the moment the scroll enters its share: one step.) */
+  [data-mode='page'] .works__fill { animation: works-bar steps(1, jump-start) both; animation-timeline: --works; animation-range: contain calc(var(--i) * 100% / var(--n)) contain calc((var(--i) + 1) * 100% / var(--n)); }
+}
+/* A work's title fits its card in at most two balanced lines. */
+[data-mode='page'] .works__track .work__caption { font-size: min(clamp(1.75rem, 1rem + 6vw, 3.5rem), calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
+[data-mode='page'] .works__track .work__title { text-wrap: balance; }
+@media (min-width: 700px) {
+  [data-mode='page'] .works__pin { --card-w: min(calc((100vw - var(--gutter) - var(--gutter-end)) * 0.56), calc((100svh - 17rem) * 1.6)); }
+}
+/* Short screens (a phone on its side): the pinned screen holds less, so
+   the heading shrinks to its title, the cards to what fits, and the link
+   to all repositories sits beside the progress line. */
+@media (max-height: 520px) {
+  [data-mode='page'] .works__pin {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 2.5svh 1.5em;
+    padding-block: calc(var(--margin) * 0.5 + var(--glass-top)) calc(var(--margin) * 0.5 + var(--glass-bottom));
+  }
+  [data-mode='page'] .works__pin > :not(.works__progress, .works__all) { grid-column: 1 / -1; }
+  [data-mode='page'] .works__head .label { display: none; }
+  [data-mode='page'] .works__title { font-size: min(var(--t-xl), 12svh); }
+  [data-mode='page'] .works__pin { --card-w: min(calc((100vw - var(--gutter) - var(--gutter-end)) * 0.27), calc((100svh - 16rem) * 1.6)); }
+  [data-mode='page'] .works__track .work__caption { font-size: min(1.3rem, calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
+  [data-mode='page'] .works__track .work__caption .label { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  [data-mode='page'] .works__all { align-self: center; }
+}
+/* Reduced motion: nothing pins or slides; the cards stack. */
+@media (prefers-reduced-motion: reduce) {
+  [data-mode='page'] .works { height: auto; padding-block: var(--margin); }
+  [data-mode='page'] .works__pin { position: static; height: auto; margin-inline: 0; padding: 0; overflow-x: visible; }
+  [data-mode='page'] .works__track { flex-direction: column; width: auto; gap: 10vw; padding-inline: 0; animation: none; translate: none; }
+  [data-mode='page'] .works__track .work { flex-basis: auto; }
+  [data-mode='page'] .works__progress { display: none; }
+}
+@media (min-width: 900px) {
+  [data-mode='page'] .certs__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate__chip, .exp__row, .work__image .pm, .certs__card img, .cert__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
+  .type-caret, .tv__notes .tv__more { animation: none !important; }
+  .tv__media, .tv__notes, .tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { transition: none; }
+  .tv__lightbox > :not(.tv__big) { animation: none; }
+  .work:hover .work__sweep, .plate__callout-line.is-active .plate__leader { animation: none; }
+}
+
+/* Touch: every small control (the views' keys, closes and channels, the
+   footer's links) gets a finger-sized target, without changing its look. */
+@media (pointer: coarse) {
+  /* (Room for the close's finger-sized target over the project.) */
+  .tv__picture { --tv-off: calc(2.4svh + 44px + 2svh); }
+  :is(.tv__off, .cert__hud button, .doc__close, .doc__hud a, .contact__foot a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    /* (Bent word by word, its words are flex items: the space between them
+       would collapse.) */
+    column-gap: 0.25em;
+  }
+  .cert__hud .tv__step { justify-content: center; min-width: 44px; }
+}
+
+/* A home callout's beam lights in the ink its colour chip asks for. */
+.plate__callout.is-active a { --accent: var(--sec-ink); }
+
+/* ---------- A project flying in and out (ProjectView) ---------- */
+/* Its screenshot in flight between its card and the album, drawn through
+   the glass, over everything in the view; the album's own picture waits,
+   and the channel's screen fades up round it (--arrive, 0 → 1) over the
+   board, which still shows. */
+.tv__picture > .tv__flight { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; }
+.tv[data-flying] .tv__screen, .tv[data-flying] .tv__off { visibility: hidden; }
+.tv[data-flying] .tv__picture { background: color-mix(in srgb, var(--surface) calc(var(--arrive, 1) * 100%), transparent); }
+
+/* ---------- The scrolling page: room to breathe ---------- */
+/* Phones and tablets: every section's label sits well clear of the divider
+   above it, and its last line well clear of the one below. */
+[data-mode='page'] { --section-gap: clamp(48px, 12vw, 112px); }
+[data-mode='page'] :is(.exp, .about, .certs, .craft) { padding-top: var(--section-gap); padding-bottom: var(--section-gap); }
+@media (min-height: 521px) {
+  [data-mode='page'] .works__pin { padding-top: calc(var(--section-gap) * 0.5 + var(--glass-top)); padding-bottom: calc(var(--section-gap) * 0.5 + var(--glass-bottom)); }
+}
+
+/* Contact on phones and tablets: a column filling the screen, the address
+   in the middle of what is left and the footer under it, in the flow and
+   inside the glass's sides. (Its absolute placement is the board's: on a
+   tablet it fell back to the bottom left corner, under the rim.) */
+[data-mode='page'] .contact { display: flex; flex-direction: column; padding-top: var(--section-gap); padding-bottom: max(var(--section-gap), calc(var(--margin) + var(--glass-bottom))); }
+[data-mode='page'] .contact__mail { margin-block: auto; padding-block: var(--section-gap); }
+[data-mode='page'] .contact__foot { position: static; inset: auto; grid-template-columns: 1fr 1fr; row-gap: 6vw; margin-top: 0; }
+@media (min-width: 700px) {
+  [data-mode='page'] .contact__foot { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 3vw; }
+}
+
+/* A tablet held upright: the channel stacks as on a phone (the picture and
+   its steps on top, the notes under them, the whole view scrolling) instead
+   of the side-by-side columns, which left the picture floating halfway
+   down a tall screen beside a long column of notes. */
+@media (min-width: 768px) and (orientation: portrait) {
+  [data-mode='page'] .tv__picture { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 5svh; overflow-y: auto; padding: calc(var(--glass-top) + max(8svh, var(--tv-off))) calc(var(--glass-right) + 8vw) calc(var(--glass-bottom) + 6svh) calc(var(--glass-left) + 8vw); }
+  [data-mode='page'] .tv__shot { width: min(calc(var(--safe-w) * 0.8), calc(var(--safe-h) * 0.42 * var(--ratio))); }
+  [data-mode='page'] .tv__info { max-height: none; overflow: visible; padding-right: 0; }
+  [data-mode='page'] :is(.tv__rail, .tv__more) { display: none; }
+  [data-mode='page'] .tv__title { max-width: none; white-space: normal; }
+}

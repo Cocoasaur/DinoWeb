@@ -2,273 +2,208 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ══════════════════════════════════════════════════════
-   THEME 01 — Clair obscur (Default)
-   ══════════════════════════════════════════════════════ */
-:root,
-[data-theme='clair-obscur'] {
-  /* ── Core surface ── */
-  --void-bg: #f2f2f2;
-  --void-surface: #ffffff;
-  --void-surface-80: rgba(255, 255, 255, 0.95);
-  --void-border: rgba(90, 90, 90, 0.30);
-  --void-border-dim: rgba(90, 90, 90, 0.16);
-
-  /* ── Grid ── */
-  --void-grid: rgba(90, 90, 90, 0.24);
-  --void-grid-drift: rgba(90, 90, 90, 0.28);
-  --void-ground-grid: rgba(90, 90, 90, 0.40);
-  --floor-pool: radial-gradient(ellipse, rgba(24,24,24,.09), transparent 68%);
-  --floor-shadow: radial-gradient(ellipse, rgba(24,24,24,.18), rgba(24,24,24,.09) 22%, rgba(24,24,24,.025) 48%, transparent 72%);
-  --void-overlay-grid: rgba(90, 90, 90, 0.24);
-
-  /* ── Text ── */
-  --void-text: rgba(20, 20, 20, 0.92);
-  --void-text-dim: #626262;
-  --void-text-muted: #626262;
-  --void-text-full: #141414;
-  --void-accent: #343434;
-  --void-selected-bg: #242424;
-  --home-hatch-color: rgba(20, 20, 20, 0.36);
-
-  /* ── Status ── */
-  --void-green: rgba(64, 64, 64, 0.85);
-  --void-yellow: rgba(96, 96, 96, 0.85);
-
-  /* ── GitHub contributions ── */
-  --contrib-level-0: #f2f2f2;
-  --contrib-level-1: #d0d0d0;
-  --contrib-level-2: #a0a0a0;
-  --contrib-level-3: #666666;
-  --contrib-level-4: #242424;
-
-  /* ── Chrome ── */
-  --void-marker: rgba(80, 80, 80, 0.70);
-  --void-scrubber: #343434;
-  --void-btn-bg: rgba(242, 242, 242, 0.95);
-  --void-btn-border: rgba(90, 90, 90, 0.30);
-
-  /* ── Cube ── */
-  --cube-color: #484848;
-  --cube-edge-color: #bdbdbd;
-  --cube-edge-opacity: 0.18;
-  --cube-text-default: #ffffff;
-  --cube-text-hover: #ffffff;
-  --cube-text-accent: #bdbdbd;
-  --cube-ticks-idle: #343434;
-  --cube-ticks-hover: #bdbdbd;
-  --cube-ticks-hover-scale: 1.05;
-
-  /* ── Cards ── */
-  --skill-card-bg-hover: var(--void-bg);
-  --skill-card-bg: var(--void-surface);
-
-  /* ── Scrollbar (desktop) ── */
-  --scrollbar-thumb: var(--void-text-full);
-  --scrollbar-thumb-outline: var(--void-text-full);
+/* Seven tones on CRT glass (below). One plain face, the device's own UI
+   font (tailwind.config.js), for everything. Sizes scale with the viewport
+   width so a cluster keeps its composition. */
+:root {
+    /* What the glass hides of the flat page along each side (Lens.jsx sets
+       them from the curve), and what is left: full-screen layouts keep inside. */
+    --glass-top: 0px;
+    --glass-right: 0px;
+    --glass-bottom: 0px;
+    --glass-left: 0px;
+    --safe-w: calc(100vw - var(--glass-left) - var(--glass-right));
+    --safe-h: calc(100svh - var(--glass-top) - var(--glass-bottom));
+  --phosphor: #d7d6d0;
+  --surface: #d7d6d0;
+  --ink: #151513;
+  --accent: #2f7a3a;
+  --muted: #6e6d66;
+  --line: rgba(21, 21, 19, 0.17);
+  --margin: clamp(16px, 2.2vw, 48px);
+  --gutter: clamp(10px, 1.1vw, 22px);
+  /* The type scale (15% up from the dot-matrix system's). */
+  --t-mega: clamp(64px, 16.7vw, 345px);
+  --t-xl: clamp(46px, 8.74vw, 193px);
+  --t-l: clamp(30px, 4.14vw, 92px);
+  --t-m: clamp(16px, 1.38vw, 28px);
+  --t-s: clamp(13px, 1vw, 20px);
+  /* Room between a hairline and the text beside it (in the element's own
+     em; the glass's bulge draws lines nearer the rim closer to their text). */
+  --rule-gap: max(1em, 1.6svh);
+  --glass-h: 100svh;
+  /* Type. The face, for stylesheets outside Tailwind. */
+  --font-mono: theme('fontFamily.mono');
+  /* One of the twelve columns, and the step to the next. */
+  --col: calc((100vw - var(--margin) * 2 - var(--gutter) * 11) / 12);
+  --step: calc(var(--col) + var(--gutter));
+  color-scheme: light dark;
 }
 
-/* ══════════════════════════════════════════════════════
-   THEME 02 — Demain soir bleu
-   ══════════════════════════════════════════════════════ */
-[data-theme='demain-soir-bleu'] {
-  /* ── Core surface ── */
-  --void-bg: #002451;
-  --void-surface: #00346e;
-  --void-surface-80: rgba(0, 36, 81, 0.92);
-  --void-border: rgba(187, 218, 255, 0.15);
-  --void-border-dim: rgba(187, 218, 255, 0.07);
-
-  /* ── Grid ── */
-  --void-grid: rgba(187, 218, 255, 0.18);
-  --void-grid-drift: rgba(187, 218, 255, 0.24);
-  --void-ground-grid: rgba(187, 218, 255, 0.34);
-  --floor-pool: radial-gradient(ellipse, rgba(255,255,255,.07), transparent 68%);
-  --floor-shadow: radial-gradient(ellipse, rgba(255,255,255,.14), rgba(255,255,255,.07) 22%, rgba(255,255,255,.02) 48%, transparent 72%);
-  --void-overlay-grid: rgba(135, 206, 235, 0.18);
-
-  /* ── Text ── */
-  --void-text: rgba(255, 255, 255, 0.85);
-  --void-text-dim: rgba(187, 218, 255, 0.55);
-  --void-text-muted: rgba(251, 251, 251, 0.808);
-  --void-text-full: #ffffff;
-  --void-accent: #eff6ff;
-  --void-selected-bg: var(--void-text-full);
-  --home-hatch-color: rgba(255, 255, 255, 0.36);
-
-  /* ── Status ── */
-  --void-green: rgba(209, 241, 169, 0.75);
-  --void-yellow: rgba(255, 197, 143, 0.75);
-
-  /* ── GitHub contributions ── */
-  --contrib-level-0: rgba(187, 218, 255, 0.12);
-  --contrib-level-1: #0e4429;
-  --contrib-level-2: #006d32;
-  --contrib-level-3: #26a641;
-  --contrib-level-4: #39d353;
-
-  /* ── Chrome ── */
-  --void-marker: rgba(255, 255, 255, 0.384);
-  --void-scrubber: rgb(255, 255, 255);
-  --void-btn-bg: rgba(0, 36, 81, 0.92);
-  --void-btn-border: rgba(187, 218, 255, 0.15);
-
-  /* ── Cube ── */
-  --cube-color: #dddddd;
-  --cube-edge-color: #ffffff;
-  --cube-edge-opacity: 0.35;
-  --cube-text-default: #1a2332;
-  --cube-text-hover: #000000;
-  --cube-text-accent: #000000;
-  --cube-ticks-idle: rgba(255, 255, 255, 0.35);
-  --cube-ticks-hover: rgba(255, 255, 255, 0.9);
-  --cube-ticks-hover-scale: 1.05;
-
-  /* ── Cards ── */
-  --skill-card-bg-hover: rgba(106, 187, 231, 0.268);
-  --skill-card-bg: rgba(14, 129, 191, 0.268);
-
-  /* ── Scrollbar (desktop) ── */
-  --scrollbar-thumb: rgb(255, 255, 255);
-  --scrollbar-thumb-outline: rgb(0, 0, 0);
+/* Seven tones, one per section, chosen in OKLCH (perceptual lightness,
+   chroma, hue) so no section shouts:
+   - deep fields, L ≈ .44, C ≈ .10–.12: Works blue (258°), Experience green
+     (148°, the dino's), About graphite; all share one warm butter accent;
+   - light fields, L ≈ .86–.90, C ≈ .06–.08: Certificates butter (92°), Craft
+     rose (28°); each accent is a deep shade of its own hue;
+   - neutrals: Home's warm light grey (the portfolio's main colour), paper.
+   On the board light and dark alternate like a checkerboard, so every
+   neighbour contrasts. Each tone sets its own screen, ink, accent, muted and
+   hairline colours (ink and muted ≥ 4.5:1 on every surface). */
+:root {
+  --screen-grey: #d9d7d0;
+  --screen-blue: #265191;
+  --screen-green: #276434;
+  --screen-graphite: #202226;
+  --screen-butter: #f0dda5;
+  --screen-rose: #f9c2b9;
+  --screen-paper: #f6f5f1;
+  /* Zoomed out: dark glass between the colour fields. */
+  --screen-night: #0c0d10;
 }
 
-/* ═════════════════════════════════════
-   OVERLAY STATE — hide background UI
-   Canvas (.cube-entrance) stays visible
-   ═════════════════════════════════════ */
-.overlay-active .sidebar-entrance,
-.overlay-active .corner-markers-entrance,
-.overlay-active .theme-label-entrance,
-.overlay-active .scrubber-entrance,
-.overlay-active .coord-entrance,
-.overlay-active .footer-entrance,
-.overlay-active .mobile-branding-entrance,
-.overlay-active .rotate-prompt-entrance,
-.overlay-active .void-grid,
-.overlay-active .void-grid-drift {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
+[data-screen='grey'] { --surface: #d9d7d0; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
+[data-screen='blue'] { --surface: #265191; --ink: #efece4; --accent: #f8dc86; --muted: #c5d2e5; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='green'] { --surface: #276434; --ink: #efece4; --accent: #f8dc86; --muted: #cbddcd; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='graphite'] { --surface: #202226; --ink: #efece4; --accent: #f8dc86; --muted: #b4bed2; --line: color-mix(in srgb, #efece4 20%, transparent); color: var(--ink); }
+[data-screen='butter'] { --surface: #f0dda5; --ink: #201a09; --accent: #634900; --muted: #5d553c; --line: color-mix(in srgb, #201a09 20%, transparent); color: var(--ink); }
+[data-screen='rose'] { --surface: #f9c2b9; --ink: #271513; --accent: #7e3029; --muted: #6a4d49; --line: color-mix(in srgb, #271513 20%, transparent); color: var(--ink); }
+[data-screen='paper'] { --surface: #f6f5f1; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
+[data-screen='night'] { --surface: #0c0d10; --ink: #ece8dc; --accent: #f8dc86; --muted: #8d8b85; --line: color-mix(in srgb, #ece8dc 20%, transparent); color: var(--ink); }
 
-/* Uniform transitions for smooth restore */
-.sidebar-entrance,
-.corner-markers-entrance,
-.theme-label-entrance,
-.scrubber-entrance,
-.coord-entrance,
-.footer-entrance,
-.mobile-branding-entrance,
-.rotate-prompt-entrance,
-.void-grid,
-.void-grid-drift {
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* ══════════════════════════════════════════════════════
-   THEME CROSSFADE — smooth color transitions for the
-   home-screen chrome when data-theme swaps. CSS custom
-   properties themselves don't interpolate, so each themed
-   property gets an explicit transition. Duration matches
-   the theme wipe fade-out (see entrance-animations.css).
-   ══════════════════════════════════════════════════════ */
-.home-coordinate__value,
-.home-theme-label__value,
-.sidebar-home__subtitle,
-.mobile-branding__version,
-.mobile-branding__den {
-  transition: color 0.7s ease;
-}
-
-/* These elements also carry their *-entrance class (overlay fade), so the
-   opacity transition from the uniform block must be merged in — otherwise
-   this color rule would override and break the overlay fade. */
-.home-footer,
-.mobile-branding,
-.rotate-prompt {
-  transition:
-    opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.7s ease;
-}
-
-.corner-marker {
-  transition:
-    opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.7s ease;
-}
-
-/* SVG strokes/fills live on the elements inside the logos (tspan/line/text),
-   so the transitions go on those, not on the wrapping <svg>. */
-.sidebar-home__logo tspan,
-.sidebar-home__logo line,
-.mobile-branding__web text,
-.mobile-branding__web line {
-  transition: fill 0.7s ease, stroke 0.7s ease;
-}
-
-.rotate-prompt__dot,
-.rotate-prompt__line {
-  transition: background-color 0.7s ease;
+@media (max-width: 767px) {
+  :root {
+    --margin: 18px;
+    --gutter: 10px;
+    --t-mega: 21.8vw;
+    --t-xl: 15vw;
+    --t-l: 9.2vw;
+    --t-m: 16px;
+    --t-s: 13px;
+  }
 }
 
 @layer base {
-  html, body {
-    height: 100%;
-    overflow: hidden;
+  /* The glass's colour fringe (--lens-fringe, written by the lens on blocks
+     and pieces near the glass's edge: src/lens/warp.js). Off for now
+     (EDGE_FRINGE, src/lens/glass.js), so nothing is written and no text
+     carries a shadow. */
+  [data-lens], .lens-unit, .display {
+    text-shadow: var(--lens-fringe, none);
   }
+
+  html {
+    background: var(--phosphor);
+    scrollbar-width: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html::-webkit-scrollbar { display: none; }
 
   body {
-    margin: 0;
-    background-color: var(--void-bg);
-    font-family: 'Inter', sans-serif;
-    cursor: auto;
-    transition: background-color 0.5s ease;
-    user-select: none;
-    -webkit-user-select: none;
+    min-width: 320px;
+    background: var(--phosphor);
+    color: var(--ink);
+    font-family: theme('fontFamily.sans');
+    /* (Body copy a step above --t-m, as it always was.) */
+    font-size: calc(var(--t-m) * 1.08);
+    font-weight: 400;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
-  .portfolio-overlay-panel,
-  .portfolio-overlay-panel * {
-    user-select: text;
-    -webkit-user-select: text;
-    cursor: auto;
-  }
+  ::selection { background: var(--accent); color: var(--surface); }
 
-  .portfolio-overlay-panel a,
-  .portfolio-overlay-panel button {
-    cursor: pointer;
-  }
+  /* No highlight boxes anywhere. Keyboard focus shows on a control's own
+     words instead: the accent colour, underlined (below). */
+  :focus, :focus-visible { outline: none; }
+  :is(a, button, [role="button"], summary):focus-visible { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 
-  .portfolio-overlay-panel input {
-    cursor: text;
+  /* The skip link: out of sight until a keyboard reaches it, then a plain
+     chip at the top of the glass. */
+  .skip {
+    position: fixed;
+    top: 6vh;
+    left: 6vw;
+    z-index: 60;
+    padding: 0.7em 1.1em;
+    background: #f6f5f1;
+    color: #1f1a09;
+    font-size: var(--t-s);
+    translate: 0 -200%;
+    opacity: 0;
   }
+  .skip:focus-visible { translate: none; opacity: 1; color: #135d27; }
+
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; }
+  h1, h2, h3, h4, p, ol, ul, dl, dd, figure { margin: 0; }
+  ol, ul { padding: 0; list-style: none; }
 }
 
-/* GPU-composited drift: shifting `background-position` forces per-frame
-   main-thread repaints. Instead, the drift elements are oversized by one
-   tile and we translate by exactly one tile so the repeating pattern loops
-   seamlessly on the compositor (rewrites are transform-only → GPU-only). */
-@keyframes drift {
-  from {
-    transform: translate3d(0, 0, 0);
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+@layer components {
+  /* The few big words. */
+  .display {
+    font-family: theme('fontFamily.display');
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
   }
 
-  to {
-    transform: translate3d(var(--drift-step-x, 100px), var(--drift-step-y, 100px), 0);
+  .display--light { font-family: theme('fontFamily.sans'); font-weight: 300; letter-spacing: -0.01em; line-height: 1.02; }
+
+  /* Small labels: [01] section. */
+  .label {
+    font-family: theme('fontFamily.mono');
+    font-size: var(--t-s);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--muted);
   }
+
+  .label--ink { color: var(--ink); }
+
+  .hairline { height: 1px; background: var(--line); transform-origin: 0 50%; }
+
+  .link { position: relative; white-space: nowrap; }
+
+  /* Beam redraw (src/motion/text.js): pointed at or focused, a text
+     button is redrawn by the CRT's beam. A one-pixel phosphor line runs
+     along its baseline left to right, and each piece of its text (a word, a
+     letter of display type: the lens's bend pieces) turns the accent as the
+     beam passes, without moving. Let go, the beam retraces right to left
+     and the pieces cool. Each piece carries its own share of the line, so
+     the beam bends with the text. --beam-in / --beam-out: when the beam
+     reaches the piece; --beam-time: how long it takes to cross it. */
+  .beam {
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 0% 1px;
+    transition: color 0s linear calc(var(--beam-out, 0s) + var(--beam-time, 0.2s)), background-size var(--beam-time, 0.2s) linear var(--beam-out, 0s);
+  }
+  [data-lit] .beam, .beam[data-lit] {
+    color: var(--accent);
+    background-size: 100% 1px;
+    transition: color 0s linear var(--beam-in, 0s), background-size var(--beam-time, 0.2s) linear var(--beam-in, 0s);
+  }
+  /* (Icons in a button light with it, but carry no line.) */
+  svg.beam { background: none; }
+  [data-lit] svg.beam { color: var(--accent); }
+
+  /* Focus on bent text: the beam shows it on links; anything else takes the
+     accent on its words, where they are (each word is bent on its own, so
+     the underline is drawn under each). */
+  :is([data-split] :is(a, button), :is(a, button)[data-split]):not(.link, [data-beam-host]):focus-visible .lens-unit { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
+
+  .arrow { display: inline-block; width: 0.62em; height: 0.62em; margin-left: 0.25em; }
 }
 
-/* The homepage is visible on its first paint. Asset caching and WebGL
-   initialization never gate the branding, footer, or corner markers. */
-.sidebar-entrance {
-  transform: translateY(-50%);
-}
+@keyframes caret { 50% { opacity: 0; } }
 
-.web-hatch {
-  opacity: 0.4;
-}
-
-.web-trace {
-  opacity: 0.9;
+@media (prefers-reduced-motion: reduce) {
+  .beam, [data-lit] .beam, .beam[data-lit] { transition: none; }
 }

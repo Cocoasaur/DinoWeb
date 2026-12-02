@@ -1,329 +1,183 @@
-import { useState, useEffect, useRef, useCallback, useSyncExternalStore, Suspense, lazy } from 'react';
-import { flushSync } from 'react-dom';
-import MobileBranding from './components/ui/MobileBranding';
-import RotatePrompt from './components/ui/RotatePrompt';
-import OverlayNavIcon from './components/ui/OverlayNavIcon';
-import CornerMarkers from './components/ui/CornerMarkers';
-import Sidebar from './components/ui/Sidebar';
-import Scrubber from './components/ui/Scrubber';
-import ThemeLabel from './components/ui/ThemeLabel';
-import CoordinateDisplay from './components/ui/CoordinateDisplay';
-import Footer from './components/ui/Footer';
-import Overlay from './components/ui/Overlay';
-import BootScreen from './components/ui/BootScreen';
-import StageBackdrop from './components/three/StageBackdrop';
-import { useCubeInteraction } from './hooks/useCubeInteraction';
-import { useTheme } from './context/ThemeContext';
-import { useAdaptiveDPR } from './hooks/useAdaptiveDPR';
-import { useReducedMotion } from './hooks/useReducedMotion';
-import { useHomeGridMotion } from './hooks/useHomeGridMotion';
-import { subscribePortfolioPreload, getPortfolioPreloadReady } from './utils/portfolioPreload';
-import { usePortfolioViewportSize } from './hooks/usePortfolioViewportSize';
-import { getHomeViewportLayout } from './hooks/useHomeViewportLayout';
-import { revealCubeWithWipe } from './utils/themeWipe';
-import { prepareBackdropWipe } from './utils/backdropWipe';
-import { getCubeTransition } from './utils/cubeTransition';
-import './styles/home-layout.css';
-import { RenderProfileContext } from './context/RenderProfileContext';
-import { customCursorSupport } from './utils/customCursorSupport';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Lens } from './lens/Lens'
+import { markAppReady } from './boot'
+import './ui/cursors'
+import { useReveals } from './hooks/useReveals'
+import { useReducedMotion } from './hooks/useReducedMotion'
+import { useMode } from './board/useMode'
+import { startHoverEffects } from './motion/text'
+import Hero from './sections/Hero'
+import Works from './sections/Works'
+// The full-screen views load on demand (their code is fetched in the
+// background once the loading screen lifts: src/preload.js).
+// The full-screen views' code loads in the background once the site is up
+// (main.jsx), and again at the click that opens one, so it is in by the time
+// the zoom into the screen has played.
+const loadProject = () => import('./sections/ProjectView')
+const loadCert = () => import('./sections/CertView')
+const loadDoc = () => import('./sections/DocView')
+const ProjectView = lazy(() => loadProject().then(m => ({ default: m.ProjectView })))
+const CertView = lazy(() => loadCert().then(m => ({ default: m.CertView })))
+const DocView = lazy(() => loadDoc().then(m => ({ default: m.DocView })))
+import { ScreenStatic } from './ui/ScreenStatic'
+import Craft from './sections/Craft'
+import About from './sections/About'
+import Certificates from './sections/Certificates'
+import Experience from './sections/Experience'
+import Contact from './sections/Contact'
+import './sections/sections.css'
 
-// Start the scene automatically. The boot overlay stays up until its first
-// rendered frame, then reveals the real interactive cube.
-const LazyCubeStage = lazy(async () => {
-  // Paint the loader before evaluating/initializing the renderer. Preloaded
-  // modules download in parallel, but do not monopolize the first paint.
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const stage = await import('./components/three/CubeStage');
-  await stage.default.prepareResources();
-  return stage;
-});
-
-const LazyCustomCursor = lazy(() => import('./components/ui/CustomCursor'));
-const LazyCustomScrollbars = lazy(() => import('./components/ui/CustomScrollbars'));
-
-const SCENE_CAMERA_FOV = 45;
-const SCENE_CAMERA_Z = 5;
-
-function getCubeScreenOrigin(zoomZ) {
-  const viewport = document.querySelector('.portfolio-viewport');
-  const width = viewport?.clientWidth || window.innerWidth;
-  const height = viewport?.clientHeight || window.innerHeight;
-  const { restingX, restingY } = getHomeViewportLayout(width, height);
-  const cameraZ = SCENE_CAMERA_Z * (1 + zoomZ / 1000);
-  const fov = SCENE_CAMERA_FOV * Math.PI / 180;
-  const focal = 1 / Math.tan(fov / 2);
-  const aspect = width / height;
-  const ndcX = (restingX * focal / aspect) / cameraZ;
-  const ndcY = (restingY * focal) / cameraZ;
-  const x = Math.round((ndcX + 1) * width / 2);
-  const y = Math.round((1 - ndcY) * height / 2);
-
-  return { x, y };
-}
+/**
+ * Seven clusters under the CRT glass, each in its own phosphor colour: home,
+ * works, experience, about, certificates, craft and contact.
+ * With a mouse or trackpad they lie scattered on a board you drag around
+ * (mode 'board'); otherwise they are one scrolling page. A project opens
+ * full screen on the CRT, as a channel (ProjectView); a document (the
+ * résumé, the CV) cuts in through static.
+ */
+// The zoom in on what is opened, and how long before it lands the static
+// cut begins (so the cut peaks as the zoom arrives).
+const ZOOM = 0.9
+const CUT_LEAD = 0.16
 
 export default function App() {
-  const { toggle, isDark, revealCubeTheme } = useTheme();
-  useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',
-      isDark ? '#002451' : '#f2f2f2');
-  }, [isDark]);
-  const transitionInProgressRef = useRef(false);
-  const cancelActiveWipeRef = useRef(null);
-  const screenPosRef = useRef({ x: 0, y: 0, valid: false });
-  const faceDownPosRef = useRef({ x: 0, y: 0, valid: false });
-  const { dpr, tier, isMobile, labelScale } = useAdaptiveDPR();
-  const reducedMotion = useReducedMotion();
-  const customCursorEnabled = useSyncExternalStore(
-    customCursorSupport.subscribe, customCursorSupport.getSnapshot, customCursorSupport.getServerSnapshot,
-  );
-  usePortfolioViewportSize();
-  const [stagePainted, setStagePainted] = useState(false);
-  const assetsReady = useSyncExternalStore(subscribePortfolioPreload, getPortfolioPreloadReady);
-  const homeReady = stagePainted && assetsReady;
+  const content = useRef(null)
+  const reducedMotion = useReducedMotion()
+  const mode = useMode()
+  const camera = useRef(null)
+  // What is open full screen: a project's channel, a certificate or a
+  // document (the résumé or the CV), or nothing.
+  const [channel, setChannel] = useState(null)
+  const [cert, setCert] = useState(null)
+  const [doc, setDoc] = useState(null)
+  const opener = useRef(null)
+  const screen = useRef(null)
+  const busy = useRef(false)
 
-  const {
-    isZoomed, isZoomingOut, zoomInComplete, showOverlay, activeFace, targetRotation,
-    zoomZ, coordsRef, isDraggingRef, themeTransitionActive,
-    overlayPhase,
-    handleFaceClick, handleFacePressStart, handleCloseOverlay,
-    handleZoomOutComplete, handleWheel, handlePinchZoom,
-    handleRotationChange, updateZoomCoord, handleDissolveStart, handleZoomComplete,
-    handleThemeTransitionComplete,
-    handleOverlayCloseComplete, handleOverlayOpenComplete,
-  } = useCubeInteraction();
-
-  // ── Lifted project selection state ────────────────────────────────────────
-  const [selectedProject, setSelectedProject] = useState(null);
-
-  useEffect(() => { updateZoomCoord(zoomZ); }, [zoomZ, updateZoomCoord]);
-
-  useEffect(() => () => {
-    cancelActiveWipeRef.current?.();
-    document.documentElement.classList.remove('theme-transitioning');
-    document.documentElement.removeAttribute('data-theme-direction');
-  }, []);
-
-  useEffect(() => {
-    if (!homeReady) return;
-    const onWheel = (e) => { if (!isZoomed) handleWheel(e); };
-    document.addEventListener('wheel', onWheel, { passive: true });
-    return () => document.removeEventListener('wheel', onWheel);
-  }, [homeReady, isZoomed, handleWheel]);
-
-  useEffect(() => {
-    if (!themeTransitionActive || transitionInProgressRef.current) return;
-
-    let cancelCubeReveal = () => {};
-    const finish = () => {
-      cancelCubeReveal();
-      cancelActiveWipeRef.current = null;
-      // Also commit when the browser skips/interrupts the animation.
-      revealCubeTheme();
-      document.documentElement.classList.remove('theme-transitioning');
-      document.documentElement.removeAttribute('data-theme-direction');
-      transitionInProgressRef.current = false;
-      handleThemeTransitionComplete();
-    };
-
-    const prepareTheme = async () => {
-      // The fallback scene suspends for uncached labels. Prepare them before
-      // changing its palette so a cold theme switch cannot hide the cube.
-      if (!document.querySelector('.cube-entrance[data-renderer="worker"]')) {
-        const { prewarmCubeLabels } = await import('./utils/cubeResources');
-        await prewarmCubeLabels();
-      }
-    };
-
-    const toggleFallback = async () => {
-      try {
-        await prepareTheme();
-        toggle();
-      } catch {
-        // Theme state is unchanged — nothing else to restore.
-      }
-      finish();
-    };
-
-    // Missing animation timing, reduced motion, or a hidden tab → snap.
-    if (typeof Animation === 'undefined' || typeof KeyframeEffect === 'undefined' || reducedMotion || document.visibilityState === 'hidden') {
-      transitionInProgressRef.current = true;
-      toggleFallback();
-      return;
+  // Opening: the CRT's picture zooms in on what was clicked, and as it lands
+  // the screen cuts through static to the view. (On phones and tablets the
+  // page zooms instead of the board's camera: pageZoom.js.)
+  const enter = useCallback((el, show) => {
+    if (busy.current) return
+    opener.current = el ?? document.activeElement
+    if (reducedMotion) {
+      show()
+      return
     }
+    busy.current = true
+    const cut = () => screen.current?.cut(() => {
+      show()
+      busy.current = false
+    })
+    if (camera.current && el) {
+      camera.current.focusOn(el, { duration: ZOOM })
+      window.setTimeout(cut, (ZOOM - CUT_LEAD) * 1000)
+    } else cut()
+  }, [reducedMotion])
 
-    // Defer one frame so press feedback settles before preparing palette
-    // copies. The guard is taken
-    // inside the callback so a dep change in between (e.g. wheel zoom)
-    // cancels this rAF and reschedules cleanly instead of wedging.
-    let cancelled = false;
-    const rafId = requestAnimationFrame(async () => {
-      try { await prepareTheme(); } catch { if (!cancelled) finish(); return; }
-      if (cancelled || transitionInProgressRef.current) return;
-      transitionInProgressRef.current = true;
+  // Closing: the reverse; static cuts back to the board, which zooms back out.
+  const leave = useCallback(hide => {
+    const back = () => {
+      hide()
+      camera.current?.release({ duration: reducedMotion ? 0 : ZOOM })
+      opener.current?.focus?.({ preventScroll: true })
+    }
+    if (reducedMotion) back()
+    else screen.current?.cut(back)
+  }, [reducedMotion])
 
-      const origin = faceDownPosRef.current.valid
-        ? faceDownPosRef.current
-        : screenPosRef.current.valid
-          ? screenPosRef.current
-          : getCubeScreenOrigin(zoomZ);
-      document.documentElement.style.setProperty('--theme-origin-x', `${origin.x}px`);
-      document.documentElement.style.setProperty('--theme-origin-y', `${origin.y}px`);
+  // A project or a certificate opens without static: the screen zooms in on
+  // its card while its picture flies into its full-screen place (ProjectView,
+  // CertView), and back the same way.
+  const open = useCallback((index, el) => {
+    loadProject()
+    if (busy.current) return
+    opener.current = el ?? document.activeElement
+    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
+    setChannel({ index, from: el?.querySelector('[data-bent] img') ?? null })
+  }, [reducedMotion])
+  // (Tuned in, ↑ ↓: no card to fly from.)
+  const tune = useCallback(index => setChannel({ index, from: null }), [])
+  const closedChannel = useCallback(() => {
+    setChannel(null)
+    // (Once the board is no longer inert.)
+    requestAnimationFrame(() => opener.current?.focus?.({ preventScroll: true }))
+  }, [])
+  const openCert = useCallback((index, el) => {
+    loadCert()
+    if (busy.current) return
+    opener.current = el ?? document.activeElement
+    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
+    setCert({ index, from: el?.querySelector('img') ?? null })
+  }, [reducedMotion])
+  const release = useCallback(() => camera.current?.release({ duration: reducedMotion ? 0 : ZOOM }), [reducedMotion])
+  const closedCert = useCallback(() => {
+    setCert(null)
+    // (Once the board is no longer inert.)
+    requestAnimationFrame(() => opener.current?.focus?.({ preventScroll: true }))
+  }, [])
+  const openDoc = useCallback((id, el) => {
+    loadDoc()
+    enter(el, () => setDoc({ id }))
+  }, [enter])
+  const closeDoc = useCallback(() => leave(() => setDoc(null)), [leave])
+  const view = channel
+    ? <ProjectView key={channel.index} {...channel} onClose={release} onClosed={closedChannel} onTune={tune} />
+    : cert ? <CertView {...cert} onClose={release} onClosed={closedCert} />
+      : doc && <DocView {...doc} onClose={closeDoc} />
+  const overlay = <><Suspense fallback={null}>{view}</Suspense><ScreenStatic ref={screen} /></>
 
-      // Consume the press position so a later transition (triggered without a
-      // fresh pointerdown on the cube — e.g. a stray re-render) can't reuse
-      // coordinates from a previous, unrelated face click.
-      faceDownPosRef.current.valid = false;
+  // The skip link: past the home plate's menu straight to the works. The
+  // board's camera flies there on the link itself (camera.js); focus follows
+  // to the section's heading, so the next Tab is the first project.
+  const skip = useCallback(() => {
+    const heading = document.getElementById('works-title')
+    if (!heading) return
+    heading.tabIndex = -1
+    requestAnimationFrame(() => heading.focus({ preventScroll: mode === 'board' }))
+  }, [mode])
 
-      const direction = isDark ? 'to-light' : 'to-dark';
-      document.documentElement.setAttribute('data-theme-direction', direction);
-
-      // Keep the existing live motion; only palette copies are temporary.
-      document.documentElement.classList.add('theme-transitioning');
-
-      let backdrop;
-      try {
-        backdrop = prepareBackdropWipe();
-        flushSync(() => { toggle({ deferCube: true }); });
-        backdrop.captureNew();
-        cancelCubeReveal = revealCubeWithWipe(origin, backdrop, finish);
-        cancelActiveWipeRef.current = cancelCubeReveal;
-      } catch {
-        backdrop?.cleanup();
-        finish();
-      }
-    });
-
-    return () => { cancelled = true; cancelAnimationFrame(rafId); };
-  }, [themeTransitionActive, isDark, toggle, revealCubeTheme, handleThemeTransitionComplete, reducedMotion, zoomZ]);
-
-  const isLowEnd = tier === 'low';
-  const reduceEffects = tier !== 'high' || isMobile || reducedMotion;
-
-  const canvasZIndex = (isZoomed || isZoomingOut) ? 60 : 10;
-  const { fadeMs } = getCubeTransition(reduceEffects, reducedMotion);
-
-  const viewportRef = useRef(null);
-  const [pageVisible, setPageVisible] = useState(() => document.visibilityState !== 'hidden');
+  // The sections arrive one per idle moment while the loading screen is up
+  // (home first), so no single task holds the page for long; the loading
+  // screen lifts once all are in (boot.js: markAppReady).
+  // In every mode, so nothing is built after it lifts. (Text goes into bend
+  // pieces only where the lens needs them: warp.js.)
+  const [mounted, setMounted] = useState(1)
+  const total = 7
   useEffect(() => {
-    const update = () => setPageVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
-  const homeMotionPaused = !pageVisible || !homeReady;
-  // Keep ambient drift running behind pages, without letting panel gestures
-  // move the scene's camera or compete with native scrolling.
-  const gridInteractionPaused = homeMotionPaused || isZoomed || isZoomingOut;
-  useHomeGridMotion(viewportRef, { paused: gridInteractionPaused, reducedMotion, lowEnd: isLowEnd });
-  const handleCubeFrame = useCallback(({ occlusion, camera, depth, shadowTransform }) => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    if (viewport.style.getPropertyValue('--cube-occlusion') !== occlusion) viewport.style.setProperty('--cube-occlusion', occlusion);
-    if (viewport.style.getPropertyValue('--cube-shadow-transform') !== shadowTransform) viewport.style.setProperty('--cube-shadow-transform', shadowTransform);
-    if (viewport.dataset.cameraPosition !== camera) viewport.dataset.cameraPosition = camera;
-    if (viewport.dataset.cubeDepth !== depth) viewport.dataset.cubeDepth = depth;
-  }, []);
+    const later = window.requestIdleCallback ?? (callback => window.setTimeout(callback, 16))
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout
+    let id = later(() => {
+      if (mounted >= total) markAppReady()
+      if (mounted < total) id = later(() => setMounted(count => count + 1), { timeout: 120 })
+    }, { timeout: 120 })
+    return () => cancel(id)
+  }, [mounted, mode])
+
+  useReveals(content, { disabled: reducedMotion, deps: [mounted] })
+  useEffect(() => startHoverEffects(), [])
 
   return (
-    <RenderProfileContext.Provider value={{ reduceEffects, labelScale, tier }}>
-    <div
-      ref={viewportRef}
-      data-home-motion-paused={homeMotionPaused}
-      data-camera-active={isZoomed || isZoomingOut}
-      data-page-covered={overlayPhase === 'fading-in' || overlayPhase === 'open'}
-      data-page-open={overlayPhase === 'open'}
-      data-page-in-front={['fading-in', 'open', 'fading-out'].includes(overlayPhase)}
-      className={`portfolio-viewport${homeReady ? ' stage-active' : ''}`}
-      style={{ backgroundColor: 'var(--void-bg)', '--page-fade-duration': `${fadeMs}ms`, transition: reducedMotion ? 'none' : 'background-color 0.5s ease' }}
-    >
-      <div className="portfolio-viewport__stage" inert={!homeReady} aria-hidden={!homeReady}>
-        <div className="home-grid-wipe" aria-hidden="true">
-          <div className="home-grid-palette">
-            <div className="home-grid-parallax">
-              <div className="absolute inset-0 void-grid" />
-              <div className="absolute inset-0 opacity-50 void-grid-drift" />
-            </div>
-          </div>
+    <>
+      <a className="skip" href="#works" onClick={skip}>Skip to works</a>
+      <Lens
+        mode={mode}
+        cameraRef={camera}
+        overlay={overlay}
+        viewOpen={Boolean(view)}
+      >
+        <div ref={content} inert={Boolean(channel || cert || doc)}>
+          <main>
+            <Hero />
+            {mounted > 1 && <Works onOpen={open} />}
+            {mounted > 2 && <Experience onOpenDocument={openDoc} />}
+            {mounted > 3 && <About />}
+            {mounted > 4 && <Certificates onOpen={openCert} />}
+            {mounted > 5 && <Craft />}
+          </main>
+          {mounted > 6 && <Contact onOpenDocument={openDoc} />}
         </div>
-
-        <StageBackdrop paused={homeMotionPaused} obscured={isZoomed || isZoomingOut} reduceEffects={reduceEffects} zoomZ={zoomZ} />
-
-        <div className="home-sidebar-wipe"><Sidebar /></div>
-
-          <Suspense fallback={null}>
-            <LazyCubeStage
-              dpr={dpr}
-              labelScale={labelScale}
-              isLowEnd={isLowEnd}
-              reduceEffects={reduceEffects}
-              isZoomed={isZoomed}
-              isZoomingOut={isZoomingOut}
-              zoomInComplete={zoomInComplete}
-              overlayPhase={overlayPhase}
-              canvasZIndex={canvasZIndex}
-              handleFaceClick={handleFaceClick}
-              handleFacePressStart={handleFacePressStart}
-              targetRotation={targetRotation}
-              activeFace={activeFace}
-              zoomZ={zoomZ}
-              handleRotationChange={handleRotationChange}
-              onCubeFrame={handleCubeFrame}
-              isDraggingRef={isDraggingRef}
-              handlePinchZoom={handlePinchZoom}
-              handleZoomComplete={handleZoomComplete}
-              handleDissolveStart={handleDissolveStart}
-              handleZoomOutComplete={handleZoomOutComplete}
-              screenPosRef={screenPosRef}
-              faceDownPosRef={faceDownPosRef}
-              onReady={() => setStagePainted(true)}
-            />
-          </Suspense>
-
-        <div className="home-chrome">
-          <CornerMarkers />
-          <ThemeLabel />
-          {!isMobile && !reducedMotion && <Scrubber />}
-          <CoordinateDisplay coordsRef={coordsRef} paused={overlayPhase === 'open'} />
-          <Footer />
-          <MobileBranding />
-          <RotatePrompt />
-        </div>
-      </div>
-
-      <BootScreen ready={stagePainted} preload />
-      {showOverlay && <Overlay
-        phase={overlayPhase}
-        faceName={activeFace}
-        onClose={handleCloseOverlay}
-        onCloseComplete={() => {
-          handleOverlayCloseComplete();
-          setSelectedProject(null);
-        }}
-        onOpenComplete={handleOverlayOpenComplete}
-        reduceEffects={reduceEffects}
-        reducedMotion={reducedMotion}
-        selectedProject={selectedProject}
-        onSelectProject={setSelectedProject}
-        renderCloseButton={activeFace === 'projects' ? ({ onClose }) => (
-          <button
-            type="button"
-            aria-label={selectedProject ? 'Back to projects' : 'Close projects'}
-            onClick={selectedProject ? () => setSelectedProject(null) : onClose}
-            className="portfolio-overlay-close sticky top-5 right-5 z-20 ml-auto text-xl leading-none w-10 h-10 flex items-center justify-center border transition-all duration-300 cursor-pointer"
-            style={{
-              fontFamily: "'Space Grotesk', monospace",
-              color: 'var(--void-text-full)',
-              backgroundColor: 'var(--void-btn-bg)',
-              borderColor: 'var(--void-btn-border)',
-            }}
-          >
-            <OverlayNavIcon variant={selectedProject ? 'back' : 'close'} />
-          </button>
-        ) : undefined}
-      />}
-    </div>
-    {homeReady && customCursorEnabled && (
-      <Suspense fallback={null}><LazyCustomCursor /><LazyCustomScrollbars /></Suspense>
-    )}
-    </RenderProfileContext.Provider>
-  );
+      </Lens>
+    </>
+  )
 }
