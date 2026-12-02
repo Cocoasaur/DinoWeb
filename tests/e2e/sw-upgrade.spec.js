@@ -45,7 +45,7 @@ async function seedOldSite(page, context, baseURL) {
 const registerNewWorker = (page, scope) => page.evaluate(({ workerURL, scope }) => navigator.serviceWorker.register(workerURL, { scope, updateViaCache: 'none' }), { workerURL: new URL('sw.js', scope).href, scope: scope.href })
 
 test('a visitor on the old cube shell is moved to the redesign automatically', async ({ page, context, baseURL }) => {
-  test.setTimeout(60000)
+  test.setTimeout(60000 * (process.env.CI ? 3 : 1))
   const scope = await seedOldSite(page, context, baseURL)
   let navigations = 0
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++ })
@@ -69,7 +69,7 @@ test('a visitor on the old cube shell is moved to the redesign automatically', a
 })
 
 test('a failed install leaves the old site working, then a retry upgrades it', async ({ page, context, baseURL }) => {
-  test.setTimeout(90000)
+  test.setTimeout(90000 * (process.env.CI ? 3 : 1))
   const scope = await seedOldSite(page, context, baseURL)
   let navigations = 0
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++ })

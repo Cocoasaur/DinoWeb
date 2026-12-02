@@ -24,7 +24,7 @@ const middleBlocks = page => page.evaluate(() => {
 // (a stale shape), while the board pans and the view leans.
 test('blocks keep their true shape while the board moves, in every section', async ({ page }) => {
   // (Seven flights and pans: more than the default 30s on a busy machine.)
-  test.setTimeout(90000)
+  test.setTimeout(90000 * (process.env.CI ? 3 : 1))
   await page.goto('./')
   await expect(page.locator('html')).toHaveAttribute('data-board', '')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })

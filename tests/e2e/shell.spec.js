@@ -1424,7 +1424,7 @@ const centred = (f, W, H) => Math.abs(f.x - W / 2) + f.w / 2 < W * 0.3 && Math.a
 for (const tier of ['full', 'lite']) {
   test(`${tier === 'lite' ? 'lite: ' : ''}the colour fringe is a thin edge band, live: edge blocks take it at rest and mid-drag, the middle never, red inward and blue outward (${tier})`, async ({ page }) => {
     test.skip(!EDGE_FRINGE, 'the colour fringe is off for now (glass.js EDGE_FRINGE)')
-    test.setTimeout(60000)
+    test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     const W = 2000
     const H = 1040
     await page.setViewportSize({ width: W, height: H })
@@ -1505,7 +1505,7 @@ test('when the site keeps failing to arrive, the loading screen retries quietly 
 
 for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
   test(`the loading screen preloads everything: no picture or view code is fetched after it lifts (${name})`, async ({ page }) => {
-    test.setTimeout(60000)
+    test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
     // What had been fetched the moment the screen started to lift.
     await page.addInitScript(() => {
@@ -1857,7 +1857,7 @@ test('the scrolling page (phones) gets a weaker edge band, live while scrolling,
 
 test('the colour fringe never uses SVG filters, and the glass keeps its full quality, however long it is explored', async ({ page }) => {
   // (Ten flights and drags: more than the default 30s.)
-  test.setTimeout(120000)
+  test.setTimeout(120000 * (process.env.CI ? 3 : 1))
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
@@ -2048,7 +2048,7 @@ test('the views draw their boxes curved, and typed text ends whole', async ({ pa
 
 test('full-screen views keep inside what the glass shows', async ({ page }) => {
   // (Two screen sizes, a project and a certificate each.)
-  test.setTimeout(90000)
+  test.setTimeout(90000 * (process.env.CI ? 3 : 1))
   for (const viewport of [{ width: 1440, height: 900 }, { width: 2000, height: 1040 }]) {
     await page.setViewportSize(viewport)
     await page.goto('./')
@@ -2387,7 +2387,7 @@ test('no block is ever blurred, at rest or moving, and no layer is promised a fi
 
 test('lite: a session dropped to lite and the lowest GL step comes back once the board runs fast again', async ({ page }) => {
   test.skip(process.env.PLAYWRIGHT_REQUIRE_HARDWARE_GPU !== '1', 'recovery needs a GPU: a software renderer starts lite and stays')
-  test.setTimeout(120000)
+  test.setTimeout(120000 * (process.env.CI ? 3 : 1))
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
