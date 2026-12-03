@@ -42,7 +42,10 @@ redeploy() {
 confirm() {
   local want=$1
   for _ in $(seq 1 40); do
-    if curl -fsSL "${SITE_URL}?v=$(date +%s)" | grep -q '"note":'; then live=on; else live=off; fi
+    # (The page is read whole first: piped straight into grep -q, curl was
+    # cut off at the first match, failed, and pipefail counted it as no match.)
+    page=$(curl -fsSL "${SITE_URL}?v=$(date +%s)" 2>/dev/null || true)
+    if [[ $page == *'"note":'* ]]; then live=on; else live=off; fi
     if [ "$live" = "$want" ]; then
       [ "$want" = on ] && echo "Locked: $SITE_URL shows UNDER MAINTENANCE." || echo "Unlocked: $SITE_URL is open."
       echo "(A visitor's browser may show its cached copy once more, then updates.)"
