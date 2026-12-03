@@ -14,7 +14,10 @@
     "test:responsive": "playwright test responsive",
     "preview": "vite preview",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "lock": "bash scripts/maintenance.sh lock",
+    "unlock": "bash scripts/maintenance.sh unlock",
+    "lock:status": "bash scripts/maintenance.sh status"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

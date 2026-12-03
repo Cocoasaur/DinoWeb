@@ -3,12 +3,22 @@
 # the responsiveness checks included). Only a green run is published to the
 # gh-pages branch, which Pages already serves. Once it is live, the
 # responsiveness spec runs again against the published site.
+#
+# The maintenance lock (scripts/maintenance.sh): the repository variable
+# MAINTENANCE=on builds the site held on its loading screen, saying it is
+# under maintenance (MAINTENANCE_NOTE under it). Only the published build
+# reads it; the tests always run the site itself.
 name: Pages
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      redeploy-only:
+        description: Republish main without the tests (it was tested when pushed); for locking and unlocking
+        type: boolean
+        default: false
 
 # One deploy at a time; a newer push replaces a queued one.
 concurrency:
@@ -24,6 +34,7 @@ env:
 jobs:
   test:
     name: Lint, build and test (${{ matrix.shard }}/4)
+    if: ${{ !inputs.redeploy-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # The suite in four parts, each on its own runner (one test at a time:
@@ -63,6 +74,8 @@ jobs:
   deploy:
     name: Publish to GitHub Pages
     needs: test
+    # (After green tests, or none on a redeploy-only run.)
+    if: ${{ !cancelled() && (needs.test.result == 'success' || (inputs.redeploy-only && needs.test.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -75,6 +88,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_MAINTENANCE: ${{ vars.MAINTENANCE == 'on' && 'on' || 'off' }}
+          VITE_MAINTENANCE_NOTE: ${{ vars.MAINTENANCE_NOTE }}
       - name: Push dist to gh-pages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -90,6 +106,8 @@ jobs:
   live-check:
     name: Responsiveness on the live site
     needs: deploy
+    # (Locked, there is no site to check.)
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && vars.MAINTENANCE != 'on' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

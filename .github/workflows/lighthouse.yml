@@ -47,8 +47,9 @@ jobs:
 
   live:
     name: Lighthouse on the live site
-    # (Only once a deploy has gone green.)
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    # (Only once a deploy has gone green, and not while the site is locked
+    # for maintenance: scripts/maintenance.sh.)
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && vars.MAINTENANCE != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
