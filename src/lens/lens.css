@@ -114,3 +114,12 @@
 /* Typing a split element: the next piece shows as a block caret. */
 [data-caret] { visibility: visible !important; color: transparent !important; background: var(--accent); }
 
+
+/* The glass is as tall as what is on screen (--view-h, Lens.jsx), not the
+   layout's height: Chrome on phones sizes fixed layers to the screen with its
+   address bar showing, so when the bar slid away mid-scroll a band along the
+   bottom showed the page flat, outside the glass. */
+.lens__screen, .lens__pictures, .lens__fields, .lens__glass, .lens__rim, .lens__rim-view {
+  bottom: auto;
+  height: var(--view-h, 100%);
+}

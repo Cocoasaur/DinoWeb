@@ -311,10 +311,13 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await page.goto('./')
   await expect(page.locator('#works .work')).toHaveCount(6)
   await expect(page.locator('.panel')).toHaveCount(0)
+  // (Keys steer the camera once the boot screen has gone.)
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.keyboard.press('2')
   // (Pointer in the middle, so the lean towards it is zero.)
   await page.mouse.move(720, 450)
   await page.waitForTimeout(2600)
+  await settled(page)
   const before = await pose(page)
   await watchOpen(page)
   await page.getByRole('button', { name: 'Open Earth Arcade' }).click()
@@ -337,6 +340,12 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await expect(dialog.locator('.tv__stack')).toContainText('Godot Engine')
   await expect(dialog.locator('.tv__mine li')).toHaveCount(5)
   await expect(dialog.locator('.tv__team')).toHaveText('Team of 3 · 20 of 37 commits')
+  // Once the notes are split into letters (to type out at the scroll box's
+  // edge), they still read as words: the link is "repository", not
+  // "r e p o s i t o r y".
+  await expect(dialog.locator('.tv__links .type-char').first()).toBeAttached({ timeout: 10000 })
+  await expect(dialog.getByRole('link', { name: 'repository' })).toBeVisible()
+  expect(await dialog.locator('.tv__summary').ariaSnapshot()).toContain('Earth Arcade is a hackathon game')
   await expect(dialog.locator('.tv__thumb')).toHaveCount(5)
   await expect(dialog.locator('.tv__timecode, .tv__channels, .tv__bar, .tv__ghost, .tv__osd')).toHaveCount(0)
   // It drifts in depth with the pointer.
@@ -1424,7 +1433,7 @@ const centred = (f, W, H) => Math.abs(f.x - W / 2) + f.w / 2 < W * 0.3 && Math.a
 for (const tier of ['full', 'lite']) {
   test(`${tier === 'lite' ? 'lite: ' : ''}the colour fringe is a thin edge band, live: edge blocks take it at rest and mid-drag, the middle never, red inward and blue outward (${tier})`, async ({ page }) => {
     test.skip(!EDGE_FRINGE, 'the colour fringe is off for now (glass.js EDGE_FRINGE)')
-    test.setTimeout(60000)
+    test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     const W = 2000
     const H = 1040
     await page.setViewportSize({ width: W, height: H })
@@ -1505,7 +1514,7 @@ test('when the site keeps failing to arrive, the loading screen retries quietly 
 
 for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
   test(`the loading screen preloads everything: no picture or view code is fetched after it lifts (${name})`, async ({ page }) => {
-    test.setTimeout(60000)
+    test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
     // What had been fetched the moment the screen started to lift.
     await page.addInitScript(() => {
@@ -1857,7 +1866,7 @@ test('the scrolling page (phones) gets a weaker edge band, live while scrolling,
 
 test('the colour fringe never uses SVG filters, and the glass keeps its full quality, however long it is explored', async ({ page }) => {
   // (Ten flights and drags: more than the default 30s.)
-  test.setTimeout(120000)
+  test.setTimeout(120000 * (process.env.CI ? 3 : 1))
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
@@ -2048,7 +2057,7 @@ test('the views draw their boxes curved, and typed text ends whole', async ({ pa
 
 test('full-screen views keep inside what the glass shows', async ({ page }) => {
   // (Two screen sizes, a project and a certificate each.)
-  test.setTimeout(90000)
+  test.setTimeout(90000 * (process.env.CI ? 3 : 1))
   for (const viewport of [{ width: 1440, height: 900 }, { width: 2000, height: 1040 }]) {
     await page.setViewportSize(viewport)
     await page.goto('./')
@@ -2387,7 +2396,7 @@ test('no block is ever blurred, at rest or moving, and no layer is promised a fi
 
 test('lite: a session dropped to lite and the lowest GL step comes back once the board runs fast again', async ({ page }) => {
   test.skip(process.env.PLAYWRIGHT_REQUIRE_HARDWARE_GPU !== '1', 'recovery needs a GPU: a software renderer starts lite and stays')
-  test.setTimeout(120000)
+  test.setTimeout(120000 * (process.env.CI ? 3 : 1))
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
@@ -2792,3 +2801,37 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     })
   }
 }
+
+test('phones: when the address bar slides away the glass grows with the screen; the rim is painted once per height and the insets keep still', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 788 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await page.locator('#experience').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(800)
+  const layers = '.lens__screen, .lens__pictures, .lens__fields, .lens__glass, .lens__rim-view'
+  const state = () => page.evaluate(layers => ({
+    height: innerHeight,
+    // Each layer that shows: where its bottom is.
+    bottoms: [...document.querySelectorAll(layers)].filter(el => getComputedStyle(el).display !== 'none').map(el => Math.round(el.getBoundingClientRect().bottom)),
+    canvas: Math.round(document.querySelector('.lens__pictures').getBoundingClientRect().height),
+    sides: ['left', 'right', 'top', 'bottom'].map(side => document.documentElement.style.getPropertyValue(`--glass-${side}`)).join(),
+    rim: document.querySelector('.lens__rim-view').getAttribute('src'),
+  }), layers)
+  const before = await state()
+  const rims = new Set([before.rim])
+  // The bar slides away: the screen is 56px taller, the width the same.
+  for (const height of [844, 788, 844]) {
+    await page.setViewportSize({ width: 390, height })
+    await page.evaluate(() => window.scrollBy(0, 300))
+    await page.waitForTimeout(700)
+    const now = await state()
+    expect(now.bottoms.every(bottom => Math.abs(bottom - height) <= 1), `every glass layer reaches the bottom at ${height}px: ${now.bottoms}`).toBe(true)
+    expect(now.canvas, 'the GL layer is as tall as the screen').toBe(height)
+    expect(now.sides, 'the insets keep still (no relayout for the bar)').toBe(before.sides)
+    rims.add(now.rim)
+  }
+  // One painted rim per height; going back to either swaps in the one kept.
+  expect(rims.size, 'one rim image per height').toBe(2)
+  await context.close()
+})

@@ -1220,6 +1220,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   function render() {
     if (dirty) measure()
+    else if (regeometry && geometry) {
+      geometry = lensGeometry(glass.getBoundingClientRect())
+      lastOrigins = ''
+    }
+    regeometry = false
     if (!enabled) {
       renderStill()
       return
@@ -1371,6 +1376,19 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     }
   }
   const invalidate = () => { dirty = true }
+  // A screen that only changes height (a phone's address bar sliding in or
+  // out) moves no block within its frame: the glass's size is read again,
+  // without measuring everything. A new width lays the page out anew.
+  let sizedFor = window.innerWidth
+  let regeometry = false
+  const onResize = () => {
+    if (window.innerWidth !== sizedFor) {
+      sizedFor = window.innerWidth
+      invalidate()
+    } else regeometry = true
+  }
+  window.addEventListener('resize', onResize)
+  window.visualViewport?.addEventListener('resize', onResize)
   const resizes = new ResizeObserver(invalidate)
   resizes.observe(root)
   resizes.observe(document.documentElement)
@@ -1437,6 +1455,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       gsap.ticker.remove(render)
       steps.stop()
       calmness.stop()
+      window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onResize)
       resizes.disconnect()
       document.removeEventListener('lens:measure', invalidate)
       mutations.disconnect()

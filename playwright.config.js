@@ -16,6 +16,7 @@ export default defineConfig({
   // runners instead, ci.yml), and longer waits, so the board's real flights
   // aren't timed out by the machine.
   workers: process.env.CI ? 1 : undefined,
+  // (Tests that set their own limit triple it on CI the same way.)
   timeout: process.env.CI ? 90_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: process.env.CI ? 'github' : 'list',

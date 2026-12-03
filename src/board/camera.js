@@ -628,6 +628,21 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (back) flyTo(back, { duration, ease: 'power3.out', maxZoom: FOCUS_ZOOM, hop: false })
   }
 
+  /**
+   * Hands focus back to `el`, what opened a view that has closed, without the
+   * board following it there: it is flying back to where it was. (Not left
+   * to the time since release(): a slow machine hands focus back later.)
+   */
+  let handing = false
+  function handBack(el) {
+    handing = true
+    try {
+      el?.focus?.({ preventScroll: true })
+    } finally {
+      handing = false
+    }
+  }
+
   // A gesture has ended. The board stays where it was left (no magnet); only
   // past the outer edge does it spring back, in tick().
   function settle() {
@@ -813,7 +828,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   const focus = event => {
     // (Focus handed back to what opened a view, as it closes: the board is
     // already flying back to where it was.)
-    if (!event.target.matches?.(':focus-visible') || focused || performance.now() - releasedAt < 1500) return
+    if (handing || !event.target.matches?.(':focus-visible') || focused || performance.now() - releasedAt < 1500) return
     const rect = event.target.getBoundingClientRect()
     if (rect.top > H * 0.08 && rect.bottom < H * 0.92 && rect.left > W * 0.05 && rect.right < W * 0.95) return
     flyToElement(event.target, { duration: 0.6 })
@@ -872,6 +887,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     focus: focusBox,
     focusOn,
     release,
+    handBack,
     goHome: () => {
       setOverview(false, { fly: false })
       flyTo(home)
