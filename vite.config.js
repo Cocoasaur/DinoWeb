@@ -20,11 +20,29 @@ function asyncStyles() {
   }
 }
 
+// The maintenance lock (scripts/maintenance.sh): a build with
+// VITE_MAINTENANCE=on holds every visitor on the loading screen, which says
+// the site is under maintenance (and VITE_MAINTENANCE_NOTE, if set); the app
+// never starts. Only the deploy sets it, from the repository variable.
+const maintenance = process.env.VITE_MAINTENANCE === 'on'
+const maintenanceNote = (process.env.VITE_MAINTENANCE_NOTE ?? '').trim()
+
+function maintenanceLock() {
+  return {
+    name: 'dinoweb-maintenance-lock',
+    transformIndexHtml(html) {
+      return html.replace('/*MAINTENANCE*/null', JSON.stringify(maintenance ? { note: maintenanceNote } : null).replace(/</g, '\\u003c'))
+    },
+  }
+}
+
 export default defineConfig({
   base: '/DinoWeb/',
+  define: { __MAINTENANCE__: JSON.stringify(maintenance) },
   plugins: [
     react(),
     asyncStyles(),
+    maintenanceLock(),
     VitePWA({
       // New builds activate on their own. public/legacy-upgrade.js additionally
       // reloads tabs still showing the pre-redesign shell, whose own code only

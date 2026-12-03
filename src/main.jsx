@@ -18,21 +18,26 @@ window.scrollTo(0, 0)
 const inset = glassInsets(window.innerWidth, window.innerHeight)
 for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
-// The loading screen lifts once everything is in (preload.js) and every
-// section is mounted; whatever is still missing then (a thrifty connection,
-// or the screen's ceiling reached) loads in the background.
-const board = isBoard()
-const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
-signalBooted(Promise.all([preloadCritical({ board, progress: report, views }), whenAppReady()])).then(() => {
-  preloadRest({ board, views })
-})
+// Under the maintenance lock (vite.config.js) the app never starts: the
+// loading screen says the site is under maintenance and stays.
+if (!__MAINTENANCE__) {
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+  // The loading screen lifts once everything is in (preload.js) and every
+  // section is mounted; whatever is still missing then (a thrifty connection,
+  // or the screen's ceiling reached) loads in the background.
+  const board = isBoard()
+  const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
+  signalBooted(Promise.all([preloadCritical({ board, progress: report, views }), whenAppReady()])).then(() => {
+    preloadRest({ board, views })
+  })
+}
 
 // Register after load so the worker's precache never competes with first paint.
+// (Locked too: a visitor's cached copy then updates to the lock, and back.)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     import('virtual:pwa-register').then(({ registerSW }) => registerSW({ immediate: true })).catch(() => {})

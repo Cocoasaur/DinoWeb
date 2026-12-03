@@ -174,6 +174,9 @@
     (function () {
       var boot = document.getElementById('boot')
       if (!boot) return
+      // The maintenance lock (vite.config.js fills it in): null, or { note }.
+      // Locked, the screen says so and stays; the site never opens.
+      var LOCK = /*MAINTENANCE*/null
       var SLOW_AFTER = 5000
       var FAIL_AFTER = 45000
       // After a failure while online (a file that never arrived, or far too
@@ -301,7 +304,7 @@
         bendText()
       }
       function draw() {
-        if (state === 'failed') return
+        if (state === 'failed' || state === 'locked') return
         say(label + '... ' + Math.round(pct) + '%')
       }
       function setState(next, text, help) {
@@ -319,7 +322,7 @@
       // the app reports what has really loaded (window.__boot.progress).
       var reported = -1
       function tick() {
-        if (state === 'failed' || state === 'done') return
+        if (state === 'failed' || state === 'done' || state === 'locked') return
         var t = (Date.now() - start) / 1000
         if (reported < 0) pct = Math.max(pct, 20 * (1 - Math.exp(-t / (state === 'slow' ? 8 : 1.2))))
         draw()
@@ -331,7 +334,7 @@
         setState('slow', 'Weak signal', '')
       }
       function fail(reason) {
-        if (state === 'failed' || state === 'done') return
+        if (state === 'failed' || state === 'done' || state === 'locked') return
         var offline = reason === 'offline' || navigator.onLine === false
         var again = !offline && retries < BOOT_RETRY_MS.length
         setState('failed', offline ? 'No signal - offline' : 'No signal', offline
@@ -359,6 +362,14 @@
       timers.push(setTimeout(slow, SLOW_AFTER))
       timers.push(setTimeout(function () { fail('timeout') }, FAIL_AFTER))
       tick()
+      if (LOCK) {
+        timers.forEach(clearTimeout)
+        state = 'locked'
+        boot.setAttribute('data-state', 'locked')
+        say('Under maintenance')
+        hint.textContent = LOCK.note || 'DinoWeb is being fixed and will be back soon.'
+        bendText()
+      }
 
       window.__boot = {
         get state() { return state },
@@ -369,6 +380,7 @@
           draw()
         },
         done: function () {
+          if (state === 'locked') return
           try { sessionStorage.removeItem(RETRY_KEY) } catch (error) { /* private mode */ }
           if (state === 'done') return
           timers.forEach(clearTimeout)

@@ -56,6 +56,18 @@ npm run test:e2e   # Playwright tests, against the preview
 
 Every pull request runs lint, a dependency audit, the build with size budgets, the full Playwright suite (Chromium and Firefox), Lighthouse (mobile and desktop) and CodeQL security scanning. Merging to `main` deploys to GitHub Pages.
 
+## Maintenance lock
+
+To take the site offline for a while, hold every visitor on the loading screen with an "Under maintenance" message:
+
+```sh
+npm run lock                           # optionally: npm run lock -- "Back on Monday."
+npm run unlock
+npm run lock:status
+```
+
+The lock is stored in the repository variable `MAINTENANCE`, so later deploys stay locked until unlocked. Requires the GitHub CLI (`gh`), signed in.
+
 For how it all works in detail, see [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Versions
