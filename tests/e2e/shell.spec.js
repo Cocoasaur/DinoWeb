@@ -104,6 +104,7 @@ test('the page loads with its sections, navigation and no errors', async ({ page
   for (const viewport of sizes) {
     await page.setViewportSize(viewport)
     await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     await expect(page.locator('html')).toHaveAttribute('data-dinoweb-shell', '2')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('John Jessienel Arquesola')
     for (const id of SECTIONS) await expect(page.locator(`#${id}`)).toHaveCount(1)
@@ -149,6 +150,7 @@ test('the page loads with its sections, navigation and no errors', async ({ page
 test('the glass (rim, vignette, scanlines) is one static canvas, with no film grain', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const rim = page.locator('.lens__rim')
   await expect(rim).toHaveCount(1)
   await expect(page.locator('.grain, .lens__vignette')).toHaveCount(0)
@@ -224,6 +226,7 @@ const pose = page => page.locator('.page').evaluate(el => {
 test('the lens bends blocks as ntch\'s glass does: the middle magnified, the rim drawn in and leaning', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
   await expect(page.locator('.plate__callout a').first()).toBeVisible()
   // ntch's barrel: the middle magnified by 1/FIT (1 + 0.7 · 0.25), and the
@@ -254,6 +257,7 @@ test('the lens bends blocks as ntch\'s glass does: the middle magnified, the rim
 test('the board: drag, wheel and Ctrl+wheel move the camera; links fly it', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'board')
   await expect(page.locator('html')).toHaveAttribute('data-board', '')
   const start = await pose(page)
@@ -291,6 +295,7 @@ test('the board: drag, wheel and Ctrl+wheel move the camera; links fly it', asyn
 test('the board: the view leans towards the pointer, never past its section, and back', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
   // (Let fonts and images settle the layout first.)
   await page.waitForLoadState('networkidle')
@@ -319,6 +324,7 @@ test('the board: the view leans towards the pointer, never past its section, and
 test('the board: dragging breathes the view out; let go, it settles back onto its section and stays', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(900, 600)
   await page.waitForTimeout(900)
   await page.mouse.down()
@@ -351,6 +357,7 @@ test('the board: dragging breathes the view out; let go, it settles back onto it
 test('the lens never leaves a stale bend on blocks in the middle of the glass', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const sections = page.getByRole('navigation', { name: 'Sections' })
   await sections.getByRole('link', { name: 'About' }).click()
   await page.waitForTimeout(1500)
@@ -375,6 +382,7 @@ test('the lens never leaves a stale bend on blocks in the middle of the glass', 
 test('the board: works are bare pictures; one opens full screen as a channel', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('#works .work')).toHaveCount(6)
   await expect(page.locator('.panel')).toHaveCount(0)
   // (Keys steer the camera once the boot screen has gone.)
@@ -451,6 +459,7 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
 test('a channel: the notes rail scrolls by click and drag; a screenshot flies out to enlarge and back', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
   await page.keyboard.press('2')
   await page.waitForTimeout(2600)
@@ -508,12 +517,14 @@ test('a desktop keeps the wide layouts, and reduced motion keeps the scrolling p
   const desk = await browser.newContext({ viewport: sizes[0] })
   const page = await desk.newPage()
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'board')
   await expect(page.locator('.lens')).toHaveAttribute('data-layout', 'board')
   await desk.close()
   const still = await touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })
   const phone = await still.newPage()
   await phone.goto('./')
+  await expect(phone.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(phone.locator('.lens')).toHaveAttribute('data-mode', 'page')
   await expect(phone.locator('.lens')).toHaveAttribute('data-layout', 'page')
   await still.close()
@@ -541,6 +552,7 @@ test('every visit starts on the home screen, whatever the address says', async (
 test('home\'s field notes are never sliced at the top while they come in', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   // While a block's entrance mask is on, it reaches above the block's top
   // (the glass bends the first line up past it, near the top of the
   // screen): never a mask flush with the top, which cut off "species ·
@@ -562,6 +574,7 @@ test('home\'s field notes are never sliced at the top while they come in', async
 test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const dino = page.locator('.plate__specimen svg.dino')
   await expect(dino).toBeVisible()
   await expect(dino.locator('.dino__facet')).toHaveCount(7)
@@ -610,6 +623,7 @@ test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
 test('sections are fields of their own colour; no violet, no saturated red', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const tones = await page.locator('[data-cluster-key]').evaluateAll(sections => sections.map(section => section.dataset.screen))
   expect(tones).toEqual(['grey', 'blue', 'green', 'graphite', 'butter', 'rose', 'paper'])
   // On the board the fields are drawn (curved) by the lens's surface, one per
@@ -632,6 +646,7 @@ test('sections are fields of their own colour; no violet, no saturated red', asy
 test('every section reads: ink, muted text and accents clear WCAG AA on their own colour', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const report = await page.evaluate(() => {
     const parse = value => {
       const probe = document.createElement('i')
@@ -688,6 +703,7 @@ test('each section carries its own texture on the glass, and the open screen tak
 test('the cursor is drawn on the CRT: twice the size, white with a black outline in every section', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const cursor = page.locator('svg.cursor')
   // The system cursor is hidden; the drawn one follows the pointer.
   await expect.poll(() => page.locator('html').evaluate(el => getComputedStyle(el).cursor)).toBe('none')
@@ -725,6 +741,7 @@ test('the cursor is drawn on the CRT: twice the size, white with a black outline
 test('zoomed out, the glass goes dark between the fields and the fisheye stays', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
   await expect(page.locator('.lens')).toHaveAttribute('data-screen', 'grey')
   await page.keyboard.down('Control')
@@ -746,6 +763,7 @@ test('zoomed out, the glass goes dark between the fields and the fisheye stays',
 test('nothing on the board stays hidden: every entrance plays where it is seen', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
   for (const key of ['1', '2', '3', '4', '5', '6', '7']) {
     await page.keyboard.press(key)
@@ -765,6 +783,7 @@ test('nothing on the board stays hidden: every entrance plays where it is seen',
 test('home carries DINOWEB, huge and faint behind the dino; the contact address is plain ink', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   // (Painted on a canvas: the page's biggest word is only a backdrop. The
   // heading's own text is there for screen readers.)
   const word = page.locator('.hero__word')
@@ -808,6 +827,7 @@ async function screenPixels(page, regions) {
 test('home shows the faint DINOWEB title behind the dino once it has faded in', async ({ page }) => {
   await page.setViewportSize({ width: 2000, height: 1040 })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(1000, 1000)
   // Its fade has played (on a box-less wrapper it never could) and the glass draws it.
   await expect(page.locator('.hero__word-in')).toHaveAttribute('data-shown', '', { timeout: 6000 })
@@ -1313,6 +1333,7 @@ test('reduced motion: no bending, content shown as written', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('.hero__word')).toBeVisible()
   await page.locator('#contact').scrollIntoViewIfNeeded()
   await expect(page.getByRole('link', { name: /^Email / })).toBeVisible()
@@ -1595,7 +1616,7 @@ test('when the site keeps failing to arrive, the loading screen retries quietly 
 })
 
 for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-  test(`the loading screen preloads everything: no picture or view code is fetched after it lifts (${name})`, async ({ page }) => {
+  test(`the loading screen waits only for the code, styles and fonts; the pictures and views follow behind it (${name})`, async ({ page }) => {
     test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
     // What had been fetched the moment the screen started to lift.
@@ -1605,30 +1626,16 @@ for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     const atBoot = await page.evaluate(() => window.__atBoot)
-    // Every view's code was already in.
-    for (const view of ['ProjectView', 'CertView', 'DocView']) expect(atBoot.some(url => new RegExp(`/${view}-[^/]*\\.js$`).test(url))).toBe(true)
-    // Tour the whole portfolio.
-    if (name === 'board') {
-      for (const key of ['2', '3', '4', '5', '6', '7']) {
-        await page.mouse.move(800, 450)
-        await page.keyboard.press(key)
-        await page.waitForTimeout(1600)
-      }
-    } else {
-      for (let y = 0; y < 30; y++) {
-        await page.mouse.wheel(0, 900)
-        await page.waitForTimeout(120)
-      }
-    }
-    await page.waitForTimeout(1000)
-    const late = await page.evaluate(seen => {
-      const before = new Set(seen)
-      const fetched = performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\.(webp|svg|png|jpg|avif)(\?|$)/.test(url) && !before.has(url))
-      // (blob: images are made on the page, never fetched: the rim, painted once and shown as a still.)
-      const shown = [...document.querySelectorAll('img')].map(img => img.currentSrc || img.src).filter(src => src && !src.startsWith('data:') && !src.startsWith('blob:') && !before.has(src))
-      return { fetched, shown }
-    }, atBoot)
-    expect(late).toEqual({ fetched: [], shown: [] })
+    // No picture held it up (home shows none; the tab's icon aside).
+    expect(atBoot.filter(url => /\/assets\/.*\.(jpg|png|webp|avif)(\?|$)/.test(url))).toEqual([])
+    // Behind it, in the background: every view's code, and every picture.
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\/(ProjectView|CertView|DocView)-[^/]*\.js$/.test(url)).length), { timeout: 15000 }).toBe(3)
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\.jpg(\?|$)/.test(entry.name)).length), { timeout: 30000 }).toBeGreaterThan(40)
+    // And a picture the camera comes to is there.
+    if (name === 'board') await page.mouse.move(800, 450)
+    await page.keyboard.press('2')
+    await page.waitForTimeout(1600)
+    expect(await page.locator('#works img').evaluateAll(images => images.filter(image => image.getAttribute('src')).every(image => image.complete && image.naturalWidth > 0))).toBe(true)
   })
 }
 
@@ -1680,6 +1687,7 @@ test('typography: one plain face, the device\'s own, for everything; nothing dow
   const fonts = []
   page.on('request', request => { if (/\.woff2?$/.test(request.url())) fonts.push(request.url()) })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const faces = await page.evaluate(() => {
     const family = el => getComputedStyle(el).fontFamily.split(',')[0].replace(/"/g, '').trim()
     const els = [document.body, ...document.querySelectorAll('.display, .label, .plate__notes')]
@@ -1719,6 +1727,7 @@ test('flying to Contact keeps its email and links inside the glass, wherever the
   for (const viewport of [{ width: 2000, height: 1040 }, { width: 938, height: 733 }]) {
     await page.setViewportSize(viewport)
     await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     for (const side of [0.98, 0.02]) {
       await page.mouse.move(viewport.width * side, viewport.height / 2)
       await page.keyboard.press('7')
@@ -1747,6 +1756,7 @@ test('under reduced motion the colour fringe stays, still: along the edge once s
   const page = await context.newPage()
   await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
   // (Nothing bends: no transforms on the blocks.)
   await scrollPage(page, 1500)
@@ -1764,6 +1774,7 @@ test('the screen itself fringes in the band: a field edge splits red from blue a
   const H = 1040
   await page.setViewportSize({ width: W, height: H })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(W / 2, H / 2)
   await page.keyboard.press('2')
   await page.waitForTimeout(3200)
@@ -1829,6 +1840,7 @@ test('the home crease pattern takes red and blue copies only where it crosses th
   test.skip(!EDGE_FRINGE, 'the colour fringe is off for now (glass.js EDGE_FRINGE)')
   await page.setViewportSize({ width: 2000, height: 1040 })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(1000, 1000)
   await page.waitForTimeout(2500)
   const points = await page.evaluate(() => {
@@ -1851,6 +1863,7 @@ test('the contact email is centred, sized from how it really renders (a share of
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1870, height: 1270 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
     await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     if (viewport.width > 767) {
       await page.mouse.move(viewport.width / 2, viewport.height / 2)
       await page.keyboard.press('7')
@@ -1882,11 +1895,14 @@ test('the contact email is centred, sized from how it really renders (a share of
 })
 
 test('experience: after a flight every row, company column included, stays clear of the rim, and a centre block carries no blur', async ({ browser }) => {
+  // (Two sizes, each flown to and read at rest.)
+  test.setTimeout(90000)
   for (const [viewport, dpr] of [[{ width: 1534, height: 797 }, 1.67], [{ width: 1440, height: 900 }, 1]]) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: dpr, serviceWorkers: 'block' })
     const page = await context.newPage()
     await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
     await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
     for (const side of [0.01, 0.99]) {
       await page.mouse.move(viewport.width / 2, viewport.height / 2)
@@ -1930,6 +1946,7 @@ test('the scrolling page (phones) gets a weaker edge band, live while scrolling,
   const page = await context.newPage()
   await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
   await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'page')
   const W = 390
@@ -1979,6 +1996,7 @@ test('the colour fringe never uses SVG filters, and the glass keeps its full qua
 test('works: Pungolay sa Panay is the sixth channel, and no two cards overlap on the board', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('#works .work')).toHaveCount(6)
   const boxes = await page.locator('#works .work').evaluateAll(cards => cards.map(card => ({ x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight })))
   for (let i = 0; i < boxes.length; i++) {
@@ -2016,6 +2034,7 @@ test('works: Pungolay sa Panay is the sixth channel, and no two cards overlap on
 test('experience: named for what it holds, everywhere', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('#experience h2')).toHaveText('Experience')
   await expect(page.locator('.plate__callout a[href="#experience"]')).toContainText('Experience')
   expect(await page.evaluate(() => /leaderships?\b/i.test(document.body.innerText))).toBe(false)
@@ -2269,6 +2288,7 @@ test('works: a card shows its caption when pointed at or nearest the middle, as 
 test('zoomed out, the works are pictures only: no card shows its title', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(800, 450)
   await page.keyboard.press('2')
   await page.waitForTimeout(3000)
