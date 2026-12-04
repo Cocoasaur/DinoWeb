@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
 import { K, FIT, bandFor } from '../lens/warp'
 import { aspectOf } from '../lens/pictures'
 import { EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, edgeBytes } from '../lens/glass'
@@ -11,16 +11,21 @@ import { useFull } from '../content/full'
 // past its flat box.
 const REACH = 0.16
 
+/** The colour fringe's band along the glass's edge (warp.js: bandFor). */
+type Band = NonNullable<ReturnType<typeof bandFor>['band']>
+type Rect = { left: number; top: number; width: number; height: number }
+type GL = WebGLRenderingContext | WebGL2RenderingContext
+
 // Where `el` sits on the screen without the pointer parallax (the CSS
 // `translate` on it and its ancestors, up to the view): the bend is worked
 // out for that resting place, so the parallax only moves the drawn picture
 // (a compositor move) instead of re-drawing it every frame. The parallax is
 // a few pixels; the curve's change over that is invisible.
-function restingRect(el) {
+function restingRect(el: HTMLElement): Rect {
   const rect = el.getBoundingClientRect()
   let x = 0
   let y = 0
-  for (let node = el; node && !node.hasAttribute?.('data-lens-frame'); node = node.parentElement) {
+  for (let node: HTMLElement | null = el; node && !node.hasAttribute('data-lens-frame'); node = node.parentElement) {
     const t = getComputedStyle(node).translate
     if (!t || t === 'none') continue
     const [tx = 0, ty = 0] = t.split(' ').map(value => parseFloat(value) || 0)
@@ -31,7 +36,8 @@ function restingRect(el) {
 }
 
 // A picture's width / height, from the cache when it is already loaded.
-function known(src) {
+function known(src: string | null | undefined): number | null {
+  if (!src) return null
   if (typeof Image === 'undefined') return null
   const probe = new Image()
   probe.src = src
@@ -112,9 +118,9 @@ void main() {
   gl_FragColor = vec4(vec3(red.x, here.g * here.a, blue.x) / a, a);
 }`
 
-function program(gl) {
-  const shader = (type, source) => {
-    const s = gl.createShader(type)
+function program(gl: GL): WebGLProgram | null {
+  const shader = (type: number, source: string) => {
+    const s = gl.createShader(type)!
     gl.shaderSource(s, source)
     gl.compileShader(s)
     return s
@@ -131,15 +137,20 @@ function program(gl) {
 // own plain 2D canvas. So the page only ever shows ordinary bitmaps (which
 // every browser composites cheaply, under the screen's colour split too),
 // and one WebGL context serves them all. Textures are kept per picture.
-let renderer
-function sharedRenderer() {
+interface Renderer {
+  /** Draws `img` through the barrel at `width` × `height`; returns the canvas it drew on. */
+  draw(job: { img: HTMLImageElement; box: Rect; canvas: Rect; view: [number, number]; amount: number; width: number; height: number; band: Band | null }): HTMLCanvasElement
+}
+
+let renderer: Renderer | null | undefined
+function sharedRenderer(): Renderer | null {
   if (renderer !== undefined) return renderer
   renderer = null
   const el = document.createElement('canvas')
-  const gl = el.getContext('webgl2', { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true })
+  const gl: GL | null = el.getContext('webgl2', { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true })
     || el.getContext('webgl', { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true })
   const p = gl && program(gl)
-  if (!p) return renderer
+  if (!gl || !p) return renderer
   const two = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext
   gl.useProgram(p)
   const buffer = gl.createBuffer()
@@ -148,24 +159,25 @@ function sharedRenderer() {
   const at = gl.getAttribLocation(p, 'a')
   gl.enableVertexAttribArray(at)
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0)
-  const u = name => gl.getUniformLocation(p, name)
+  const u = (name: string) => gl.getUniformLocation(p, name)
   gl.uniform2f(u('uK'), K, FIT)
   gl.uniform1i(u('uImage'), 0)
   gl.uniform1i(u('uEdge'), 1)
   // The visible edge's table (glass.js: edgeBytes), sent when it changes.
   const edge = gl.createTexture()
-  let edgeFor = null
-  const textures = new Map()
-  const texture = img => {
+  let edgeFor: unknown = null
+  const textures = new Map<string, WebGLTexture>()
+  const texture = (img: HTMLImageElement): WebGLTexture => {
     const key = img.currentSrc
-    if (textures.has(key)) return textures.get(key)
+    const kept = textures.get(key)
+    if (kept) return kept
     // Keep a few: a view holds one to three pictures at a time.
     if (textures.size > 8) {
-      const [oldest, t] = textures.entries().next().value
+      const [oldest, t] = textures.entries().next().value!
       gl.deleteTexture(t)
       textures.delete(oldest)
     }
-    const t = gl.createTexture()
+    const t = gl.createTexture()!
     gl.bindTexture(gl.TEXTURE_2D, t)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -186,7 +198,8 @@ function sharedRenderer() {
       gl.viewport(0, 0, width, height)
       gl.bindTexture(gl.TEXTURE_2D, texture(img))
       gl.uniform1f(u('uAmount'), amount)
-      gl.uniform2f(u('uAspect'), ...aspectOf(view[0], view[1]))
+      const [aspectX, aspectY] = aspectOf(view[0], view[1])
+      gl.uniform2f(u('uAspect'), aspectX, aspectY)
       gl.uniform4f(u('uCanvas'), canvas.left, canvas.top, canvas.width, canvas.height)
       gl.uniform4f(u('uBox'), box.left, box.top, box.width, box.height)
       gl.uniform2f(u('uView'), view[0], view[1])
@@ -226,7 +239,19 @@ function sharedRenderer() {
  *
  * `ratio`: a fallback until the picture loads.
  */
-export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6, className = '', style, ref, ...rest }) {
+type BentImageProps = {
+  src: string
+  /** A full-screen view's picture: sharpened to its full copy once that is in. */
+  full?: boolean
+  alt: string
+  /** Width / height until the picture has loaded. */
+  ratio?: number
+  className?: string
+  style?: CSSProperties
+  ref?: Ref<HTMLElement>
+} & Omit<HTMLAttributes<HTMLSpanElement>, 'style'> & { [attribute: `data-${string}`]: string | undefined }
+
+export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6, className = '', style, ref, ...rest }: BentImageProps) {
   // (A full-screen view's picture: sharpened to its full copy once that is in.)
   const sharp = useFull(full ? given : null)
   const src = full ? sharp : given
@@ -234,18 +259,20 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
   const ratio = (measured.src === src ? measured.ratio : known(src)) ?? fallback
   const reducedMotion = useReducedMotion()
   const flat = reducedMotion
-  const box = useRef(null)
-  const canvas = useRef(null)
-  const image = useRef(null)
+  const box = useRef<HTMLSpanElement | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const image = useRef<HTMLImageElement>(null)
   const [drawn, setDrawn] = useState(false)
 
   useEffect(() => {
     const el = canvas.current
     const wrapper = box.current
     const renderer = flat ? null : sharedRenderer()
-    if (!renderer || !el) return undefined
+    const img = image.current
+    if (!renderer || !el || !wrapper || !img) return undefined
     const context = el.getContext('2d')
-    const amount = Number(wrapper.closest('[data-lens-frame]')?.dataset.lensAmount ?? 1)
+    if (!context) return undefined
+    const amount = Number(wrapper.closest<HTMLElement>('[data-lens-frame]')?.dataset.lensAmount ?? 1)
     let last = ''
     let pending = 0
     // Drawn when something that changes the bend happens: the picture loads
@@ -255,9 +282,8 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
     let seen = true
     const draw = () => {
       pending = 0
-      const img = image.current
       // (A picture scrolled out of sight waits until it comes back.)
-      if (!seen || !img?.complete || !img.naturalWidth) return
+      if (!seen || !img.complete || !img.naturalWidth) return
       const b = restingRect(wrapper)
       const reach = b.width * REACH
       const reachY = b.height * REACH
@@ -266,7 +292,7 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       const H = window.innerHeight
       // The colour fringe's band (the lens's, warp.js: bandFor), unless
       // data-lens-sharp is set on it or around it.
-      const mode = wrapper.closest('[data-mode]')?.dataset.mode ?? 'board'
+      const mode = wrapper.closest<HTMLElement>('[data-mode]')?.dataset.mode ?? 'board'
       const fringe = wrapper.closest('[data-lens-sharp]') ? { band: null, key: 'sharp' } : bandFor({ left: 0, top: 0, width: W, height: H }, mode, PICTURE_FRINGE_SCALE)
       const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc},${fringe.key}`
       if (key === last) return
@@ -287,14 +313,13 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       context.clearRect(0, 0, width, height)
       context.drawImage(source, 0, 0)
       // (Where it was drawn for: lets a check see the bend is current.)
-      el.dataset.drawnTop = Math.round(b.top)
+      el.dataset.drawnTop = String(Math.round(b.top))
       el.dataset.drawnSrc = img.currentSrc || img.src
       setDrawn(true)
       // (For a view waiting to hand over to it: CertView's flight.)
       wrapper.dispatchEvent(new CustomEvent('bent:drawn', { detail: { src: img.currentSrc || img.src } }))
     }
     const soon = () => { if (!pending) pending = requestAnimationFrame(draw) }
-    const img = image.current
     img.addEventListener('load', soon)
     const sight = new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting
@@ -327,7 +352,7 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       ref={el => {
         box.current = el
         if (typeof ref === 'function') ref(el)
-        else if (ref) ref.current = el
+        else if (ref) (ref as { current: HTMLElement | null }).current = el
       }}
       className={`bent${drawn && !flat ? ' is-bent' : ''} ${className}`}
       style={{ ...style, '--ratio': ratio, '--reach': REACH }}
@@ -336,7 +361,7 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       <img
         ref={image}
         className="bent__source"
-        src={src}
+        src={src ?? undefined}
         alt={alt}
         draggable={false}
         onLoad={event => setMeasured({ src, ratio: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight })}
