@@ -8,13 +8,15 @@
 // a repository exists, my share of its commits as [mine, all].
 // (The medium copies: each also has a .full.jpg, for the full-screen view:
 // content/full.js.)
-const shots = import.meta.glob(['../assets/projects_screenshots/*/*.jpg', '!**/*.full.jpg'], { eager: true, query: '?url', import: 'default' });
+import type { Project } from './types'
 
-function gallery(folder, files) {
+const shots = import.meta.glob<string>(['../assets/projects_screenshots/*/*.jpg', '!**/*.full.jpg'], { eager: true, query: '?url', import: 'default' });
+
+function gallery(folder: string, files: string[]): string[] {
     return files.map(file => shots[`../assets/projects_screenshots/${folder}/${file}.jpg`]);
 }
 
-export const PROJECTS = [
+export const PROJECTS: Project[] = [
     {
         id: '01',
         slug: 'quarto',

@@ -3,10 +3,10 @@ import { TRAINING, DOCUMENTS } from './experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from './skills'
 import portrait from '../assets/images/profile/me.jpg'
 
-const unique = list => [...new Set(list.filter(Boolean))]
+const unique = (list: (string | null | undefined)[]): string[] => [...new Set(list.filter((url): url is string => Boolean(url)))]
 
 /** Every picture and icon on the site, roughly in the order a visitor reaches them (preload.js). */
-export function everything() {
+export function everything(): string[] {
   return unique([
     ...PROJECTS.map(project => project.images[0]),
     portrait,

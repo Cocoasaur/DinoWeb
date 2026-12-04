@@ -20,8 +20,9 @@ import cvPdf from '../assets/resume/John_Jessienel_Arquesola_Curriculum_Vitae.pd
 import resumePage1 from '../assets/resume/pages/resume-1.jpg';
 import cvPage1 from '../assets/resume/pages/cv-1.jpg';
 import cvPage2 from '../assets/resume/pages/cv-2.jpg';
+import type { Doc, Education, Role, Training } from './types';
 
-export const EDUCATION = [
+export const EDUCATION: Education[] = [
     {
         years: '2023 — Present',
         title: 'Bachelor of Science in Computer Science',
@@ -44,7 +45,7 @@ export const EDUCATION = [
 ];
 
 // Leadership roles and activities, newest first.
-export const LEADERSHIP = [
+export const LEADERSHIP: Role[] = [
     {
         id: 'ads-uiux',
         role: 'UI/UX Lead',
@@ -109,7 +110,7 @@ export const LEADERSHIP = [
     },
 ];
 
-export const TRAINING = [
+export const TRAINING: Training[] = [
     { title: 'Introduction to Cloud Computing', issuer: 'Simplilearn SkillUp', date: 'Nov 7, 2026', image: simplilearnCloud, category: 'Cloud' },
     { title: 'Introduction to Modern AI', issuer: 'Cisco Networking Academy', date: 'Nov 7, 2026', image: ciscoModernAi, category: 'AI & Data' },
     { title: 'Introduction to Cybersecurity', issuer: 'Cisco Networking Academy', date: 'Sep 29, 2026', image: ciscoCybersecurity, category: 'Security' },
@@ -125,7 +126,7 @@ export const TRAINING = [
     { title: 'DevFest 2023', issuer: 'Google Developer Groups Bacolod', date: 'Oct 2023', image: gdgBacolod, category: 'Tech Events' },
 ];
 
-export const DOCUMENTS = [
+export const DOCUMENTS: Doc[] = [
     { id: 'resume', label: 'Résumé', filename: 'John_Jessienel_Arquesola_Resume.pdf', href: resumePdf, pages: 1, images: [resumePage1] },
     { id: 'cv', label: 'Curriculum Vitae', filename: 'John_Jessienel_Arquesola_Curriculum_Vitae.pdf', href: cvPdf, pages: 2, images: [cvPage1, cvPage2] },
 ];

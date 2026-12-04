@@ -27,8 +27,9 @@ import git from '../assets/icons/skills/tools/Git.svg';
 import github from '../assets/icons/skills/tools/Github.svg';
 import gsap from '../assets/icons/skills/frontend/GSAP.svg';
 import drawio from '../assets/icons/skills/tools/drawio.svg';
+import type { SkillGroup, WorkflowTool } from './types';
 
-export const SKILL_GROUPS = [
+export const SKILL_GROUPS: SkillGroup[] = [
     {
         id: 'languages', index: '01', title: 'Programming Languages',
         description: 'The languages I write application logic in.',
@@ -83,7 +84,7 @@ export const SKILL_GROUPS = [
 ];
 
 // Site-only tools kept apart from the résumé's core skills.
-export const WORKFLOW_TOOLS = [
+export const WORKFLOW_TOOLS: WorkflowTool[] = [
     { name: 'Claude', kind: 'AI assistant', icon: claude },
     { name: 'Kimi', kind: 'AI assistant', icon: kimi },
     { name: 'Canva', kind: 'Visual design', icon: canva },
