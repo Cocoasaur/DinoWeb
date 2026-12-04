@@ -15,7 +15,7 @@ import { Static } from '../ui/Static'
 import { createFlight } from '../lens/pictures'
 import { flatRect, K, FIT } from '../lens/warp'
 import { onCard, inView, between, clamp01, whenDrawn } from '../lens/flight'
-import { useMode } from '../board/useMode'
+import { useLayout } from '../board/useMode'
 
 // Where the view stacks into one column (sections.css: a phone, or the
 // scrolling page on an upright tablet). The board never is under 768px.
@@ -79,8 +79,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   const [shot, setShot] = useState(0)
   const [zoomed, setZoomed] = useState(false)
   const reducedMotion = useReducedMotion()
-  const mode = useMode()
-  const stacked = useSyncExternalStore(onStackChange, isStacked, () => false) && mode === 'page'
+  const layout = useLayout()
+  const stacked = useSyncExternalStore(onStackChange, isStacked, () => false) && layout === 'page'
   const root = useRef(null)
   const screen = useRef(null)
   const big = useRef(null)

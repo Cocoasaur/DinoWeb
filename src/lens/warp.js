@@ -2,7 +2,7 @@ import { gsap } from '../motion/gsap'
 import { createPictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
 import { createGL, rgbOf } from './gl'
-import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, writeSessionNumber } from './quality'
+import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
 import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
@@ -1275,8 +1275,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
     const onPage = root.dataset.mode === 'page'
-    // (At rest every block is exact.)
-    const calmNow = onPage && calm && !settled
+    // (At rest every block is exact. Calm on the scrolling page, and on the
+    // board by finger: a phone or tablet moving it.)
+    const calmNow = (onPage || touchOnly()) && calm && !settled
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
     shifts.clear()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMode } from '../board/useMode'
+import { useLayout } from '../board/useMode'
 import { PixelMedia } from '../ui/PixelMedia'
 import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
@@ -31,7 +31,8 @@ const SPOTS = [
  * clicking tunes in, full screen.
  */
 export default function Works({ onOpen }) {
-  const board = useMode() === 'board'
+  // (The channel guide is the wide board's; phones and tablets get the reel.)
+  const board = useLayout() === 'board'
   const section = useRef(null)
 
   // Which card is nearest the middle of the glass (only while the works
@@ -119,7 +120,9 @@ export default function Works({ onOpen }) {
 const SCROLL_DRIVEN = typeof CSS !== 'undefined' && CSS.supports?.('(animation-timeline: scroll()) and (animation-range: 0% 100%)')
 // The progress meter's cells, each bent with the glass, so the row curves.
 const SEGMENTS = Array.from({ length: 20 }, (_, i) => i)
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// (Still: under reduced motion, and on the board on a phone, where nothing
+// scrolls to slide the row: the cards stack.)
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('.lens')?.dataset.mode === 'board'
 
 /**
  * On phones and tablets (the scrolling page) the page's own scroll slides

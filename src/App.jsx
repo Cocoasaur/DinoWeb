@@ -4,7 +4,7 @@ import { markAppReady } from './boot'
 import './ui/cursors'
 import { useReveals } from './hooks/useReveals'
 import { useReducedMotion } from './hooks/useReducedMotion'
-import { useMode } from './board/useMode'
+import { useMode, useLayout } from './board/useMode'
 import { startHoverEffects } from './motion/text'
 import Hero from './sections/Hero'
 import Works from './sections/Works'
@@ -44,6 +44,7 @@ export default function App() {
   const content = useRef(null)
   const reducedMotion = useReducedMotion()
   const mode = useMode()
+  const layout = useLayout()
   const camera = useRef(null)
   // What is open full screen: a project's channel, a certificate or a
   // document (the résumé or the CV), or nothing.
@@ -165,6 +166,7 @@ export default function App() {
       <a className="skip" href="#works" onClick={skip}>Skip to works</a>
       <Lens
         mode={mode}
+        layout={layout}
         cameraRef={camera}
         overlay={overlay}
         viewOpen={Boolean(view)}

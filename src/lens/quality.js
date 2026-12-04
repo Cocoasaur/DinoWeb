@@ -130,9 +130,9 @@ function modest() {
   return (memory !== undefined && memory < 4) || (cores !== undefined && cores <= 2) || Boolean(navigator.connection?.saveData)
 }
 
-// A touch-only device (a phone or tablet): it scrolls the page, where the
-// lighter tier keeps the scroll smooth (the curve stays on every tier).
-function touchOnly() {
+// A touch-only device (a phone or tablet): the lighter tier keeps its board
+// smooth under a finger (the curve stays on every tier).
+export function touchOnly() {
   return Boolean(window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches)
 }
 
