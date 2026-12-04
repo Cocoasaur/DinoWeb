@@ -826,7 +826,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   .certs__cards { grid-template-columns: 1fr 1fr; gap: 4vw; margin-top: 6vw; }
 
   .contact__mail { margin-top: 14vw; font-size: var(--mail-size, 9vw); }
-  .contact__foot { position: static; grid-template-columns: 1fr 1fr; margin-top: 14vw; row-gap: 6vw; }
+  .contact__foot { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 14vw; row-gap: 6vw; }
 }
 
 /* The scrolling page (phones, tablets, touch, reduced motion): whatever its
@@ -1035,6 +1035,12 @@ html { overflow-x: clip; }
     column-gap: 0.25em;
   }
   .cert__hud .tv__step { justify-content: center; min-width: 44px; }
+  /* The footer's links on a narrow screen: a size the longest one fits its
+     column at (curriculum vitae, with the phone's own font), and if a
+     wider font still doesn't, it wraps in its column rather than leave the
+     screen. */
+  .contact__foot { container-type: inline-size; }
+  .contact__foot a { flex-wrap: wrap; max-width: 100%; font-size: min(1em, 5.5cqi); }
 }
 
 /* A home callout's beam lights in the ink its colour chip asks for. */
@@ -1064,7 +1070,9 @@ html { overflow-x: clip; }
    tablet it fell back to the bottom left corner, under the rim.) */
 [data-layout='page'] .contact { display: flex; flex-direction: column; padding-top: var(--section-gap); padding-bottom: max(var(--section-gap), calc(var(--margin) + var(--glass-bottom))); }
 [data-layout='page'] .contact__mail { margin-block: auto; padding-block: var(--section-gap); }
-[data-layout='page'] .contact__foot { position: static; inset: auto; grid-template-columns: 1fr 1fr; row-gap: 6vw; margin-top: 0; }
+/* (Columns that never grow past their share: a wider phone font wraps a
+   link in its column instead of pushing the footer off the screen.) */
+[data-layout='page'] .contact__foot { position: static; inset: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6vw; margin-top: 0; }
 @media (min-width: 700px) {
   [data-layout='page'] .contact__foot { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 3vw; }
 }
