@@ -7,6 +7,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Tailwind 4 changes the base styles and the config format: a move made
+    # by hand, with a look at every screen, not in a weekly bump.
+    ignore:
+      - dependency-name: tailwindcss
+        update-types: ['version-update:semver-major']
     groups:
       npm:
         patterns: ['*']
