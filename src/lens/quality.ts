@@ -8,6 +8,8 @@ import { useSyncExternalStore } from 'react'
 // slow drops to lite; one that then runs fast for long enough comes back
 // (frameWindows below), each time needing longer, so it never flip-flops.
 
+export type Quality = 'full' | 'lite'
+
 const KEY = 'lens-quality'
 const DROPS_KEY = 'lens-quality-drops'
 
@@ -26,10 +28,10 @@ export const RECOVER_WINDOWS = 6
 // falling back waits longer each time.
 export const RECOVER_BACKOFF = 2
 
-const readNumber = key => {
+const readNumber = (key: string): number => {
   try { return Number(sessionStorage.getItem(key)) || 0 } catch { return 0 }
 }
-const writeNumber = (key, value) => {
+const writeNumber = (key: string, value: number): void => {
   try { sessionStorage.setItem(key, String(value)) } catch { /* private mode */ }
 }
 export { readNumber as readSessionNumber, writeNumber as writeSessionNumber }
@@ -42,8 +44,32 @@ export { readNumber as readSessionNumber, writeNumber as writeSessionNumber }
  * fast ones in a row call `onFast()`. Warm-ups (WARMUP_MS) and gaps
  * (GAP_MS) are never judged. Returns { sample, warm, stop }.
  */
-export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows = RECOVER_WINDOWS, drops = () => 0, onSlow, onFast }) {
-  let times = []
+interface WindowOptions {
+  /** Frames a window. */
+  size: number
+  /** A window whose median frame is over this (ms) is slow… */
+  slowMs: number
+  /** …and this many slow ones in a row call onSlow. */
+  slowWindows: number
+  /** A window under this (ms) is fast. */
+  fastMs?: number
+  recoverWindows?: number
+  /** Drops so far (each lengthens the wait before onFast). */
+  drops?: () => number
+  onSlow?: () => void
+  onFast?: () => void
+}
+
+export interface FrameWindows {
+  /** One frame at `now`; `active`: the board is moving (only those count). */
+  sample(now: number, active: boolean): void
+  /** Start a warm-up: nothing is judged for a moment. */
+  warm(): void
+  stop(): void
+}
+
+export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows = RECOVER_WINDOWS, drops = () => 0, onSlow, onFast }: WindowOptions): FrameWindows {
+  let times: number[] = []
   let last = 0
   let slow = 0
   let fast = 0
@@ -105,7 +131,7 @@ export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows
 // ---- The tier ----
 
 // Whether the browser draws in software (no GPU).
-export function softwareRendering() {
+export function softwareRendering(): boolean {
   try {
     const gl = document.createElement('canvas').getContext('webgl')
     if (!gl) return true
@@ -119,27 +145,29 @@ export function softwareRendering() {
 }
 
 // (Asked once: it makes and drops a WebGL context.)
-let software = null
-export const isSoftware = () => (software ??= softwareRendering())
+let software: boolean | null = null
+export const isSoftware = (): boolean => (software ??= softwareRendering())
 
 // What the device says about itself: little memory, few cores, data saver.
-function modest() {
+function modest(): boolean {
   if (typeof navigator === 'undefined') return false
-  const memory = navigator.deviceMemory
+  // (Not in every browser, nor in TypeScript's DOM types.)
+  const device = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } }
+  const memory = device.deviceMemory
   const cores = navigator.hardwareConcurrency
-  return (memory !== undefined && memory < 4) || (cores !== undefined && cores <= 2) || Boolean(navigator.connection?.saveData)
+  return (memory !== undefined && memory < 4) || (cores !== undefined && cores <= 2) || Boolean(device.connection?.saveData)
 }
 
 // A touch-only device (a phone or tablet): the lighter tier keeps its board
 // smooth under a finger (the curve stays on every tier).
-export function touchOnly() {
+export function touchOnly(): boolean {
   return Boolean(window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches)
 }
 
 // Lite because of what the device is, not how it ran: it never steps up.
 const born = typeof window === 'undefined' ? false : modest() || touchOnly() || isSoftware()
 
-function initial() {
+function initial(): Quality {
   if (typeof window === 'undefined') return 'full'
   try {
     const kept = sessionStorage.getItem(KEY)
@@ -148,27 +176,27 @@ function initial() {
   return born ? 'lite' : 'full'
 }
 
-let quality = initial()
+let quality: Quality = initial()
 // A tier set by hand for the session (sessionStorage 'lens-quality' = 'full'
 // with no drops recorded, for checking the full tier on a software
 // renderer) stays put. ('full' written back by a recovery is not a pin.)
 const pinned = (() => { try { return sessionStorage.getItem(KEY) === 'full' && !sessionStorage.getItem(DROPS_KEY) } catch { return false } })()
-const listeners = new Set()
+const listeners = new Set<() => void>()
 if (typeof document !== 'undefined') document.documentElement.dataset.quality = quality
 
-export function getQuality() {
+export function getQuality(): Quality {
   return quality
 }
 
-export const isLite = () => quality === 'lite'
+export const isLite = (): boolean => quality === 'lite'
 
 /** How many times this session has dropped to lite. */
-export const liteDrops = () => readNumber(DROPS_KEY)
+export const liteDrops = (): number => readNumber(DROPS_KEY)
 
 /** Whether this device's lite can step back up (not a modest or software one, nor a pinned tier). */
-export const canRecover = () => !born && !pinned
+export const canRecover = (): boolean => !born && !pinned
 
-function set(next) {
+function set(next: Quality): void {
   quality = next
   document.documentElement.dataset.quality = quality
   try { sessionStorage.setItem(KEY, quality) } catch { /* private mode */ }
@@ -176,29 +204,29 @@ function set(next) {
 }
 
 /** Drop to lite (the frame-rate watcher: slow while moving). */
-export function goLite() {
+export function goLite(): void {
   if (quality === 'lite' || pinned) return
   writeNumber(DROPS_KEY, liteDrops() + 1)
   set('lite')
 }
 
 /** Back to full (the frame-rate watcher: fast for long enough). */
-export function goFull() {
+export function goFull(): void {
   if (quality === 'full' || !canRecover()) return
   set('full')
 }
 
-function subscribe(listener) {
+function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => { listeners.delete(listener) }
 }
 
-export function useQuality() {
-  return useSyncExternalStore(subscribe, getQuality, () => 'full')
+export function useQuality(): Quality {
+  return useSyncExternalStore(subscribe, getQuality, (): Quality => 'full')
 }
 
 /** The device-pixel ratio a canvas should draw at, capped (1 on lite). */
-export function canvasScale(cap = 1.5) {
+export function canvasScale(cap = 1.5): number {
   return quality === 'lite' ? 1 : Math.min(window.devicePixelRatio || 1, cap)
 }
 
@@ -210,6 +238,6 @@ export function canvasScale(cap = 1.5) {
 export const PICTURE_DPR_CAP = 2
 
 /** The device-pixel ratio the pictures draw at (no GPU: as cheap as the rest). */
-export function pictureScale() {
+export function pictureScale(): number {
   return isSoftware() ? canvasScale() : Math.max(canvasScale(), Math.min(window.devicePixelRatio || 1, PICTURE_DPR_CAP))
 }

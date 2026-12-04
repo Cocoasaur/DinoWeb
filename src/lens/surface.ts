@@ -16,7 +16,7 @@
 // (night) it has a texture of its own: a fine, still phosphor grain over
 // soft, uneven patches of brightness, as on an old tube.
 
-import { aspectOf, rgbOf } from './gl'
+import { aspectOf, rgbOf, type Band, type GLContext } from './gl'
 import { EDGE_FRINGE_MIN_PX, FRINGE_BAND } from './glass'
 
 // A field's edge fades over this many of the canvas's own pixels (measured
@@ -190,26 +190,43 @@ const UNIFORMS = ['uQuad', 'uView', 'uAspect', 'uK', 'uAmount', 'uDpr', 'uCount'
 // Each tone's mark (index.css [data-screen]): home's dot (ntch's own), works'
 // plus, craft's triangle, about's paired dots, certificates' ring,
 // experience's dash, contact's square. Night has its own texture (−1).
-export const MARKS = { grey: 0, blue: 1, green: 2, graphite: 3, butter: 4, rose: 5, paper: 6, night: -1 }
+export const MARKS: Record<string, number> = { grey: 0, blue: 1, green: 2, graphite: 3, butter: 4, rose: 5, paper: 6, night: -1 }
 export const MAX_FIELDS = 8
 const EASE = 0.6 // seconds: the open screen changing colour (was the CSS transition)
 
 // The screen colour of a tone, from index.css (--screen-*), darkened towards
 // black by `share` (a view's backdrop: color-mix(surface k%, #000)).
-const screenColours = new Map()
-function screenColour(tone) {
-  if (!screenColours.has(tone)) screenColours.set(tone, rgbOf(getComputedStyle(document.documentElement).getPropertyValue(`--screen-${tone}`)))
-  return screenColours.get(tone)
+const screenColours = new Map<string, number[]>()
+function screenColour(tone: string): number[] {
+  let rgb = screenColours.get(tone)
+  if (!rgb) {
+    rgb = rgbOf(getComputedStyle(document.documentElement).getPropertyValue(`--screen-${tone}`))
+    screenColours.set(tone, rgb)
+  }
+  return rgb
 }
 
-const smooth = t => t * t * (3 - 2 * t)
+const smooth = (t: number): number => t * t * (3 - 2 * t)
 
 /**
  * The surface on the shared GL context `shared` (gl.js), for the barrel
  * `glass` ({ k, fit }). Driven by the lens (warp.js): `draw` each frame the
  * board moves or while the screen is changing colour (`dirty`).
  */
-export function createSurface(shared, glass) {
+/** A section's colour field: its flat box on screen, colour and mark. */
+export interface Field { left: number; top: number; width: number; height: number; rgb: number[]; mark: number }
+/** The glass on screen. */
+type Glass = { left: number; top: number; width: number; height: number }
+type Screen = { key: string; rgb: number[]; mark: number }
+
+export interface Surface {
+  readonly dirty: boolean
+  /** The open screen's tone, darkened by `share` (a view's backdrop). */
+  setScreen(tone: string, share?: number): void
+  draw(g: Glass, options: { fields: Field[]; origin: { x: number; y: number; scale?: number }; amount?: number; dpr?: number; band?: Band | null; taps?: number }): void
+}
+
+export function createSurface(shared: GLContext, glass: { k: number; fit: number }): Surface | null {
   const program = shared.program(FRAGMENT, UNIFORMS)
   if (!program) return null
   const { gl } = shared
@@ -218,12 +235,14 @@ export function createSurface(shared, glass) {
   const fills = new Float32Array(MAX_FIELDS * 3)
   const marks = new Float32Array(MAX_FIELDS)
   // The open screen: easing from `from` to `to` (each { rgb, mark }).
-  let from = null
-  let to = null
+  let from: Screen | null = null
+  let to: Screen | null = null
   let since = 0
   let dirty = true
 
-  function setScreen(tone, share = 1) {
+  const rgb3 = (at: WebGLUniformLocation | null, c: number[]) => gl.uniform3f(at, c[0], c[1], c[2])
+
+  function setScreen(tone: string, share = 1) {
     const base = screenColour(tone)
     const rgb = share === 1 ? base : base.map(v => v * share)
     const next = { key: `${tone}:${share}`, rgb, mark: MARKS[tone] ?? -1 }
@@ -241,12 +260,15 @@ export function createSurface(shared, glass) {
   }
 
   // The screen now: the two ends and how far between them.
-  function current() {
+  function current(): { rgb: number[]; mark: number; k: number; done: boolean; fromRgb?: number[]; fromMark?: number } {
+    // (Only once a screen has been set: setScreen, and draw's guard.)
+    const end = to!
+    const start = from ?? end
     const t = since ? Math.min(1, (performance.now() - since) / 1000 / EASE) : 1
     const k = smooth(t)
-    if (t >= 1) return { rgb: to.rgb, mark: to.mark, k: 1, done: true }
+    if (t >= 1) return { rgb: end.rgb, mark: end.mark, k: 1, done: true }
     // (A mid-way colour, keeping the newer mark.)
-    return { rgb: from.rgb.map((v, i) => v + (to.rgb[i] - v) * k), mark: to.mark, k, done: false, fromRgb: from.rgb, fromMark: from.mark }
+    return { rgb: start.rgb.map((v, i) => v + (end.rgb[i] - v) * k), mark: end.mark, k, done: false, fromRgb: start.rgb, fromMark: start.mark }
   }
 
   return {
@@ -264,7 +286,8 @@ export function createSurface(shared, glass) {
       program.use()
       gl.uniform4f(u.uQuad, 0, 0, g.width, g.height)
       gl.uniform2f(u.uView, g.width, g.height)
-      gl.uniform2f(u.uAspect, ...aspectOf(g.width, g.height))
+      const [aspectX, aspectY] = aspectOf(g.width, g.height)
+      gl.uniform2f(u.uAspect, aspectX, aspectY)
       gl.uniform2f(u.uK, glass.k, glass.fit)
       gl.uniform1f(u.uAmount, amount)
       gl.uniform1f(u.uDpr, dpr)
@@ -284,16 +307,16 @@ export function createSurface(shared, glass) {
       gl.uniform3f(u.uOrigin, origin.x, origin.y, origin.scale || 1)
       const now = current()
       if (now.done) {
-        gl.uniform3f(u.uScreenA, ...now.rgb)
-        gl.uniform3f(u.uScreenB, ...now.rgb)
+        rgb3(u.uScreenA, now.rgb)
+        rgb3(u.uScreenB, now.rgb)
         gl.uniform1f(u.uMarkA, now.mark)
         gl.uniform1f(u.uMarkB, now.mark)
         gl.uniform1f(u.uMix, 1)
       } else {
         // The colour eases; the old texture fades out under the new one.
-        gl.uniform3f(u.uScreenA, ...now.rgb)
-        gl.uniform3f(u.uScreenB, ...now.rgb)
-        gl.uniform1f(u.uMarkA, now.fromMark)
+        rgb3(u.uScreenA, now.rgb)
+        rgb3(u.uScreenB, now.rgb)
+        gl.uniform1f(u.uMarkA, now.fromMark ?? now.mark)
         gl.uniform1f(u.uMarkB, now.mark)
         gl.uniform1f(u.uMix, now.k)
         dirty = true
