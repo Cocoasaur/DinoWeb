@@ -110,11 +110,10 @@ test('the page loads with its sections, navigation and no errors', async ({ page
     for (const id of SECTIONS) await expect(page.locator(`#${id}`)).toHaveCount(1)
     // Six sections hang on the dino; on the board a seventh callout opens the whole board.
     await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(7)
-    // Nothing is printed in front of the glass (but the finger's map button,
-    // on a phone or tablet), and no element gets added
+    // Nothing is printed in front of the glass, and no element gets added
     // (neon) outlines: the only shadows are the colour fringe's red and blue
     // pair, pushed opposite ways (glass.js edgeFringe), never a glow around it.
-    await expect(page.locator('.hud:not(.hud--map)')).toHaveCount(0)
+    await expect(page.locator('.hud')).toHaveCount(0)
     const outlines = await page.locator('[data-lens], .lens-unit').evaluateAll(blocks => blocks.flatMap(block => {
       const shadows = [...block.style.filter.matchAll(/drop-shadow\(rgba\((\d+), (\d+), (\d+), [\d.]+\) (-?[\d.e-]+)px (-?[\d.e-]+)px/g)]
       if (!shadows.length) return []
@@ -3127,7 +3126,7 @@ test('phones: pictures stay as sharp as the screen at the GPU\'s lowest step', a
   await context.close()
 })
 
-test('phones: a pinch ends on a section or on the map, never in between; the map button opens the map', async ({ browser }) => {
+test('phones: a pinch ends on a section or on the map, never in between; a tap on the map flies in', async ({ browser }) => {
   const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
@@ -3152,43 +3151,26 @@ test('phones: a pinch ends on a section or on the map, never in between; the map
   await pinch(300, 90)
   await expect(html).toHaveAttribute('data-overview', '')
   await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
-  // The map button reads "back" over the map, and goes back.
-  const button = page.getByRole('button', { name: 'Map of the whole board' })
-  await expect(button).toBeVisible()
-  await expect(button.locator('.hud__back')).toBeVisible()
-  await expect(button.locator('.hud__open')).toBeHidden()
-  await button.tap()
-  await expect(html).not.toHaveAttribute('data-overview', '')
-  await expect.poll(zoom, { timeout: 4000 }).toBeGreaterThan(0.99)
-  await expect(button.locator('.hud__open')).toBeVisible()
-  await button.tap()
-  await expect(html).toHaveAttribute('data-overview', '')
-  await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+  // Nothing is printed over the map: no button.
+  await expect(page.getByRole('button', { name: 'Map of the whole board' })).toHaveCount(0)
   // A tap on a section there flies into it.
   const exp = await page.locator('#experience').boundingBox()
   await page.touchscreen.tap(exp.x + exp.width / 2, exp.y + exp.height / 2)
   await expect(html).not.toHaveAttribute('data-overview', '', { timeout: 4000 })
   await expect(page.locator('#experience .label').first()).toBeInViewport({ timeout: 4000 })
-  // Away while a view is open.
-  await tapOn(page, page.locator('#experience [data-doc-link]').first())
-  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 6000 })
-  await expect(button).toBeHidden()
   await context.close()
 })
 
-test('the map button is for the finger\'s board only: not on a desktop, nor on the plain page', async ({ browser }) => {
-  const desk = await browser.newContext({ viewport: sizes[0] })
-  const page = await desk.newPage()
-  await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('.hud--map')).toHaveCount(0)
-  await desk.close()
-  const still = await touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })
-  const phone = await still.newPage()
-  await phone.goto('./')
-  await expect(phone.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(phone.locator('.hud--map')).toHaveCount(0)
-  await still.close()
+test('no map button on any screen: the board stays clean (a pinch opens the map)', async ({ browser }) => {
+  for (const make of [() => browser.newContext({ viewport: sizes[0] }), () => touchContext(browser, PHONES[0]), () => touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })]) {
+    const context = await make()
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await expect(page.locator('.hud')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Map of the whole board' })).toHaveCount(0)
+    await context.close()
+  }
 })
 
 test('phones: when the address bar slides away the glass grows with the screen; the rim is painted once per height and the insets keep still', async ({ browser }) => {

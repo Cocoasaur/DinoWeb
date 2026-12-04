@@ -1039,7 +1039,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       setOverview(false, { fly: false })
       flyTo(home)
     },
-    toggleOverview: () => setOverview(!overview),
     get pose() { return { ...cam } },
     destroy() {
       stop()
