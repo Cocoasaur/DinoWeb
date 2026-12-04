@@ -6,9 +6,10 @@ import { PROFILE } from '../content/profile'
 import { longestWord } from '../ui/format'
 import { EDUCATION } from '../content/experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from '../content/skills'
+import type { Skill } from '../content/types'
 import portrait from '../assets/images/profile/me.jpg'
 
-const TOOLKIT = [...SKILL_GROUPS, { id: 'workflow', title: 'Workflow', skills: WORKFLOW_TOOLS }]
+const TOOLKIT: { id: string; title: string; skills: Skill[] }[] = [...SKILL_GROUPS, { id: 'workflow', title: 'Workflow', skills: WORKFLOW_TOOLS }]
 const CITY = PROFILE.location.split(',')[0]
 // (Its words, for fitting the longest to a phone's column: sections.css.)
 const STATEMENT = `A computer science student in ${CITY} who blends logic with imagination — and learns by shipping.`
@@ -67,10 +68,11 @@ export default function About() {
  * caret are bent pieces of their own, so the caret stays at the end of the
  * line on the curve. It only runs while the line is on screen.
  */
-function Availability({ text }) {
-  const typed = useRef(null)
-  const caret = useRef(null)
+function Availability({ text }: { text: string }) {
+  const typed = useRef<HTMLSpanElement>(null)
+  const caret = useRef<HTMLSpanElement>(null)
   useEffect(() => {
+    if (!typed.current || !caret.current) return undefined
     const loop = loopType(typed.current, caret.current)
     // (Out of sight it goes back to whole, so it is never seen frozen
     // half-erased; back in sight it holds, then loops again.)

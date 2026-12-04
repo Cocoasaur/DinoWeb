@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type ElementType, type ReactNode } from 'react'
 
 const SPEED = 40 // px per second while it swipes
 const MIN_TIME = 4 // seconds for a whole cycle, at least
@@ -10,9 +10,11 @@ const MIN_TIME = 4 // seconds for a whole cycle, at least
  * holds still while pointed at or focused, and with reduced motion it ends
  * in an ellipsis instead.
  */
-export function Marquee({ as: Tag = 'span', className = '', children, ...rest }) {
-  const outer = useRef(null)
-  const inner = useRef(null)
+type MarqueeProps = { as?: ElementType; className?: string; children?: ReactNode; [attribute: string]: unknown }
+
+export function Marquee({ as: Tag = 'span', className = '', children, ...rest }: MarqueeProps) {
+  const outer = useRef<HTMLElement>(null)
+  const inner = useRef<HTMLSpanElement>(null)
 
   useLayoutEffect(() => {
     const box = outer.current

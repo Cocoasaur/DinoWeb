@@ -19,14 +19,14 @@ const LONGEST = Math.max(user.length, host.length + 1)
 const MAIL_FIT_STEP_PX = 1
 
 function useFitMail() {
-  const mail = useRef(null)
+  const mail = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     const el = mail.current
     const section = el?.closest('.contact')
     if (!el || !section) return undefined
     let last = 0
     const fit = () => {
-      const lines = [...el.querySelectorAll('.contact__line')]
+      const lines = [...el.querySelectorAll<HTMLElement>('.contact__line')]
       // (Centred grid items take their content's width: the text's own, before any bend.)
       const widest = Math.max(...lines.map(line => line.offsetWidth))
       const column = el.clientWidth
@@ -59,7 +59,7 @@ function useFitMail() {
 }
 
 /** The end: the email as the biggest type on the board, and every other way in. */
-export default function Contact({ onOpenDocument }) {
+export default function Contact({ onOpenDocument }: { onOpenDocument?: (id: string, from: HTMLElement) => void }) {
   const mail = useFitMail()
   return (
     <footer id="contact" className="contact" data-screen="paper" data-cluster-key="contact" data-cluster-name="Contact" aria-labelledby="contact-title">

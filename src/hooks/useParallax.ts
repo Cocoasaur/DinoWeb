@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 import { gsap } from '../motion/gsap'
 
 /**
@@ -8,14 +8,14 @@ import { gsap } from '../motion/gsap'
  * properties on the view: those restyle the whole view every frame the
  * pointer moves.) Off with reduced motion, on touch screens and below 768px.
  */
-export function useParallax(ref, { disabled = false } = {}) {
+export function useParallax(ref: RefObject<HTMLElement | null>, { disabled = false }: { disabled?: boolean } = {}): void {
   useEffect(() => {
     const root = ref.current
     if (!root || disabled || !window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 768px)').matches) return undefined
-    let layers = []
+    let layers: { el: HTMLElement; x: number; y: number }[] = []
     const collect = () => {
-      layers = [...root.querySelectorAll('[data-depth]')].map(el => {
-        const [x = 0, y = 0] = el.dataset.depth.split(/\s+/).map(Number)
+      layers = [...root.querySelectorAll<HTMLElement>('[data-depth]')].map(el => {
+        const [x = 0, y = 0] = (el.dataset.depth ?? '').split(/\s+/).map(Number)
         return { el, x, y }
       })
     }
@@ -30,7 +30,7 @@ export function useParallax(ref, { disabled = false } = {}) {
     }
     const toX = gsap.quickTo(lean, 'x', { duration: 0.7, ease: 'power3.out', onUpdate: write })
     const toY = gsap.quickTo(lean, 'y', { duration: 0.7, ease: 'power3.out', onUpdate: write })
-    const move = event => {
+    const move = (event: PointerEvent) => {
       toX((event.clientX / window.innerWidth) * 2 - 1)
       toY((event.clientY / window.innerHeight) * 2 - 1)
     }

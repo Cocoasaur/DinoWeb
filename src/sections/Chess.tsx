@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent } from 'react'
+import type { Skill } from '../content/types'
 import { two } from '../ui/format'
 
 // On a phone a board is this many files wide (a checker of several ranks,
@@ -8,14 +9,14 @@ export const PHONE_FILES = 4
 
 // Where tool `at` sits: on the desktop's two-rank strip, and on the phone's
 // narrower board (rank by rank, the light squares alternating sides).
-function place(at) {
+function place(at: number): CSSProperties {
   const per = PHONE_FILES / 2
   const rank = Math.floor(at / per)
   return { '--col': at + 1, '--row': (at % 2) + 1, '--col-m': 2 * (at % per) + (rank % 2) + 1, '--row-m': rank + 1 }
 }
 
 // Two letters for a tool without an icon.
-const monogram = name => (name.match(/[A-Z]/g)?.slice(0, 2).join('') || name.slice(0, 2)).padEnd(2, name[1] ?? '').slice(0, 2).toUpperCase()
+const monogram = (name: string): string => (name.match(/[A-Z]/g)?.slice(0, 2).join('') || name.slice(0, 2)).padEnd(2, name[1] ?? '').slice(0, 2).toUpperCase()
 
 /**
  * One category of the toolkit as a strip of chessboard: two ranks, a file
@@ -27,16 +28,17 @@ const monogram = name => (name.match(/[A-Z]/g)?.slice(0, 2).join('') || name.sli
  * Tab; ← → (Home, End) move along it. On a phone the board folds into
  * PHONE_FILES files and as many ranks as it needs, still a checker.
  */
-export function Chess({ group }) {
+export function Chess({ group }: { group: { title: string; skills: Skill[] } }) {
   const { skills } = group
   const [current, setCurrent] = useState(0)
-  const step = (event, at) => {
-    const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: skills.length - 1 }[event.key]
+  const step = (event: KeyboardEvent<HTMLLIElement>, at: number) => {
+    const to = ({ ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: skills.length - 1 } as Record<string, number | undefined>)[event.key]
     if (to === undefined) return
     event.preventDefault()
     const next = (to + skills.length) % skills.length
     setCurrent(next)
-    event.currentTarget.parentElement.children[next]?.focus()
+    const square = event.currentTarget.parentElement?.children[next]
+    if (square instanceof HTMLElement) square.focus()
   }
   return (
     <section className="chess__row" data-r="lines" aria-label={group.title}>

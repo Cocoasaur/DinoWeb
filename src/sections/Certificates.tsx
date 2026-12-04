@@ -7,7 +7,7 @@ const CARDS = TRAINING.filter(item => item.image)
  * grid (each caption has room of its own), with the rest listed. Clicking a
  * certificate zooms into it, full screen (CertView).
  */
-export default function Certificates({ onOpen }) {
+export default function Certificates({ onOpen }: { onOpen?: (index: number, from: HTMLElement) => void }) {
   const rest = TRAINING.filter(item => !item.image)
   return (
     <section id="certificates" className="certs" data-screen="butter" data-cluster-key="certificates" data-cluster-name="Certificates" aria-labelledby="certs-title">

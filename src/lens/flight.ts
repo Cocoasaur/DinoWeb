@@ -5,14 +5,22 @@ import { coverCrop } from './pictures'
 import { flatRect } from './warp'
 import { fullOf } from '../content/full'
 
-export const clamp01 = value => Math.min(1, Math.max(0, value))
-const mix = (a, b, k) => a + (b - a) * k
-const absolute = src => new URL(src, window.location.href).href
+/** A picture's place at one moment of a flight: its box on screen, the share of its image shown, its corners, and how much the glass bends it. */
+export interface Pose {
+  box: { left: number; top: number; width: number; height: number }
+  crop: number[]
+  radius: number
+  amount: number
+}
+
+export const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k
+const absolute = (src: string): string => new URL(src, window.location.href).href
 
 // On its card: cropped to the card's box, rounded like it, bent fully …
 // (`picture`: the image whose proportions are cropped, if not the card's
 // own: a card the board never showed hasn't loaded its picture yet.)
-export function onCard(img, picture = img) {
+export function onCard(img: HTMLImageElement, picture: HTMLImageElement | null = img): Pose | null {
   const box = flatRect(img)
   if (!box || !picture?.naturalWidth || !box.width || !box.height) return null
   const scale = box.width / (img.offsetWidth || 1)
@@ -25,12 +33,12 @@ export function onCard(img, picture = img) {
 }
 
 // … or in the view: whole, square-cornered, bent as the view bends.
-export function inView(wrapper, amount) {
+export function inView(wrapper: Element, amount: number): Pose {
   const r = wrapper.getBoundingClientRect()
   return { box: { left: r.left, top: r.top, width: r.width, height: r.height }, crop: [0, 0, 1, 1], radius: 0, amount }
 }
 
-export function between(a, b, k) {
+export function between(a: Pose, b: Pose, k: number): Pose {
   return {
     box: { left: mix(a.box.left, b.box.left, k), top: mix(a.box.top, b.box.top, k), width: mix(a.box.width, b.box.width, k), height: mix(a.box.height, b.box.height, k) },
     crop: a.crop.map((value, i) => mix(value, b.crop[i], k)),
@@ -42,9 +50,9 @@ export function between(a, b, k) {
 // `done` once a BentImage wrapper has drawn `src`, in either of its sizes
 // (content/full.js), or after a moment, if it never says so: so a flight
 // hands over to it without a blink. Returns a cancel.
-export function whenDrawn(wrapper, src, done) {
+export function whenDrawn(wrapper: HTMLElement | null | undefined, src: string, done: () => void): () => void {
   const sizes = [absolute(src), absolute(fullOf(src))]
-  const drawn = () => sizes.includes(wrapper?.querySelector('canvas')?.dataset.drawnSrc)
+  const drawn = () => sizes.includes(wrapper?.querySelector('canvas')?.dataset.drawnSrc ?? '')
   if (!wrapper || drawn()) {
     done()
     return () => {}
@@ -52,7 +60,7 @@ export function whenDrawn(wrapper, src, done) {
   let timer = 0
   const stop = () => {
     window.clearTimeout(timer)
-    wrapper.removeEventListener('bent:drawn', check)
+    wrapper?.removeEventListener('bent:drawn', check)
   }
   const finish = () => {
     stop()

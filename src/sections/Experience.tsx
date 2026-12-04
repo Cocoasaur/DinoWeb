@@ -6,7 +6,7 @@ import { LEADERSHIP, DOCUMENTS } from '../content/experience'
  * class, as one ruled ledger, closed by the résumé and CV (each opens full
  * screen: DocView).
  */
-export default function Experience({ onOpenDocument }) {
+export default function Experience({ onOpenDocument }: { onOpenDocument?: (id: string, from: HTMLElement) => void }) {
   return (
     <section id="experience" className="exp" data-screen="green" data-cluster-key="experience" data-cluster-name="Experience" aria-labelledby="experience-title">
       <p className="label" data-lens="words" data-r="scramble">[02] experience — roles & recognition</p>
