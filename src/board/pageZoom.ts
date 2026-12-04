@@ -19,11 +19,20 @@ const FOCUS_ZOOM = 2.6
 const FILL = 0.92
 const MIN_ZOOM = 1.6
 
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
 
-export function createPageZoom({ page }) {
+/** The page, with the scale the lens reads to bend it at its zoomed size (warp.js: zoomOf). */
+export type ZoomedPage = HTMLElement & { lensScale?: number }
+
+export interface PageZoom {
+  focusOn(el: Element | null | undefined, options?: { duration?: number }): void
+  release(options?: { duration?: number }): void
+  destroy(): void
+}
+
+export function createPageZoom({ page }: { page: ZoomedPage }): PageZoom {
   const now = { z: 1, x: 0, y: 0 }
-  let tween = null
+  let tween: gsap.core.Tween | null = null
 
   const apply = () => {
     if (now.z === 1 && !now.x && !now.y) {
@@ -37,7 +46,7 @@ export function createPageZoom({ page }) {
     page.lensScale = now.z
   }
 
-  function focusOn(el, { duration = 0.75 } = {}) {
+  function focusOn(el: Element | null | undefined, { duration = 0.75 }: { duration?: number } = {}) {
     if (!el?.isConnected) return
     tween?.kill()
     // (Measured flat and unzoomed.)
@@ -45,7 +54,7 @@ export function createPageZoom({ page }) {
     apply()
     // (A link can name the words to zoom in on, `data-zoom-on`: the
     // document links' names, not their whole row with its page count.)
-    const spot = el.querySelector?.('[data-zoom-on]') ?? el
+    const spot = el.querySelector('[data-zoom-on]') ?? el
     const box = flatRect(spot) ?? spot.getBoundingClientRect()
     if (!box.width || !box.height) return
     const W = window.innerWidth
@@ -61,7 +70,7 @@ export function createPageZoom({ page }) {
     tween = gsap.to(now, { z, x: gx - at.left - z * cx, y: gy - at.top - z * cy, duration, ease: 'power2.inOut', onUpdate: apply })
   }
 
-  function release({ duration = 0.9 } = {}) {
+  function release({ duration = 0.9 }: { duration?: number } = {}) {
     tween?.kill()
     if (!duration) {
       Object.assign(now, { z: 1, x: 0, y: 0 })

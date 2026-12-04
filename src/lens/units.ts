@@ -17,18 +17,18 @@ const WHOLE = '[data-lens-whole]'
 // Blocks split since the warp last looked (warp.js: its mutation observer
 // lets the DOM changes of a split pass instead of measuring everything
 // again). Anything that splits text inside a lens block notes it here.
-const fresh = new Set()
+const fresh = new Set<Element>()
 // (No warp to take them, as on a page without the lens: never let it grow.)
 const FRESH_MAX = 512
 
 /** Notes that `block`'s text has just been split into pieces. */
-export function noteSplit(block) {
+export function noteSplit(block: Element): void {
   if (fresh.size > FRESH_MAX) fresh.clear()
   fresh.add(block)
 }
 
 /** The blocks split since the last call (and forgets them). */
-export function takeFreshSplits() {
+export function takeFreshSplits(): Element[] {
   const blocks = [...fresh]
   fresh.clear()
   return blocks
@@ -38,21 +38,21 @@ export function takeFreshSplits() {
  * Splits every not-yet-split `[data-lens="words"]` block in `root` (or
  * `root` itself) into bend units, each marked `.lens-unit`. Idempotent.
  */
-export function splitUnits(root) {
+export function splitUnits(root: Element): void {
   // Innermost first: a block may hold words blocks of its own (text React
   // replaces, keyed so it arrives as a new element to split).
   const blocks = [...root.querySelectorAll('[data-lens="words"]')].reverse()
-  if (root.matches?.('[data-lens="words"]')) blocks.push(root)
+  if (root.matches('[data-lens="words"]')) blocks.push(root)
   for (const block of blocks) {
     if (block.hasAttribute('data-split') || !block.isConnected) continue
     block.setAttribute('data-split', '')
     noteSplit(block)
     const displays = block.matches(DISPLAY)
       ? [block]
-      : [...block.querySelectorAll(DISPLAY)].filter(el => !el.parentElement.closest(DISPLAY) && !el.closest(WHOLE))
+      : [...block.querySelectorAll(DISPLAY)].filter(el => !el.parentElement?.closest(DISPLAY) && !el.closest(WHOLE))
     // (splitChars keeps its split, so letters split for an inner block stay.)
     for (const el of displays) {
-      splitChars(el)
+      splitChars(el as HTMLElement)
       for (const mask of el.querySelectorAll('.split-char-mask')) mask.classList.add('lens-unit')
     }
     if (!block.matches(DISPLAY)) {
@@ -75,6 +75,6 @@ export function splitUnits(root) {
 }
 
 /** The units of a split block, outermost only. */
-export function unitsOf(block) {
-  return [...block.querySelectorAll('.lens-unit')].filter(el => !el.parentElement.closest('.lens-unit'))
+export function unitsOf(block: Element): HTMLElement[] {
+  return [...block.querySelectorAll<HTMLElement>('.lens-unit')].filter(el => !el.parentElement?.closest('.lens-unit'))
 }
