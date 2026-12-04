@@ -350,8 +350,11 @@ function zoomOf(frame) {
   }
   return 1
 }
+// (Not the glass's view, which the whole page scrolls in on a phone:
+// lens.css. A line there shows wherever the glass does.)
 function scrollBoxOf(el) {
   for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (node.classList.contains('lens__view')) return null
     if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node
   }
   return null

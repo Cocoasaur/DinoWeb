@@ -5,6 +5,7 @@ import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
 import { CONTACT } from '../content/profile'
 import { two, longestWord } from '../ui/format'
+import { pageScroller, onPageScroll } from '../lens/scroller'
 
 const GITHUB = CONTACT.socials.find(social => social.label === 'GitHub')?.href
 // The channel guide on the board: each screenshot's left, top and width in vw,
@@ -156,7 +157,7 @@ function Reel({ section, head, all, onOpen }) {
       const last = row.lastElementChild
       run = still() || !first ? 0 : Math.max(0, Math.round(last.offsetLeft - first.offsetLeft))
       host.style.setProperty('--works-run', `${run}px`)
-      y = window.scrollY
+      y = pageScroller().scrollTop
       top = host.getBoundingClientRect().top + y
       span = host.offsetHeight - box.offsetHeight
       starts = [...row.children].map(card => card.offsetLeft - (first?.offsetLeft ?? 0))
@@ -168,7 +169,7 @@ function Reel({ section, head, all, onOpen }) {
     // after the lens has written its bends, reading it forced the browser to
     // restyle and lay out the whole page mid-frame, on every frame of every
     // scroll, the biggest single cost of scrolling on a phone.
-    let y = window.scrollY
+    let y = pageScroller().scrollTop
     let shown = -1 // the progress last applied
     const follow = () => {
       frame = 0
@@ -187,7 +188,7 @@ function Reel({ section, head, all, onOpen }) {
       setAt(p >= 0.999 ? count - 1 : best)
     }
     const onScroll = () => {
-      y = window.scrollY
+      y = pageScroller().scrollTop
       if (!frame) frame = requestAnimationFrame(follow)
     }
     // Tabbing to a card scrolls the page to where that card is in front.
@@ -201,8 +202,8 @@ function Reel({ section, head, all, onOpen }) {
       // (A frame on, after the browser's own scroll to the focused element,
       // which would otherwise cut this one short.)
       requestAnimationFrame(() => {
-        const top = window.scrollY + host.getBoundingClientRect().top + span * share
-        window.scrollTo({ top, behavior: 'smooth' })
+        const top = pageScroller().scrollTop + host.getBoundingClientRect().top + span * share
+        pageScroller().scrollTo({ top, behavior: 'smooth' })
       })
     }
     measure()
@@ -214,12 +215,12 @@ function Reel({ section, head, all, onOpen }) {
     document.fonts?.ready.then(measure)
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     motion.addEventListener('change', measure)
-    window.addEventListener('scroll', onScroll, { passive: true })
+    const stopScroll = onPageScroll(onScroll)
     row.addEventListener('focusin', onFocus)
     return () => {
       sizes.disconnect()
       motion.removeEventListener('change', measure)
-      window.removeEventListener('scroll', onScroll)
+      stopScroll()
       row.removeEventListener('focusin', onFocus)
       cancelAnimationFrame(frame)
       host.style.removeProperty('--works-run')

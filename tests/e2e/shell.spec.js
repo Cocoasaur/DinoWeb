@@ -18,6 +18,13 @@ const test = base.extend({
   },
 })
 
+// On phones and tablets the page scrolls inside the glass (lens.css), not
+// the document: scroll it, and read where it is, wherever it scrolls.
+// (In a page's own code: `(document.querySelector(SCROLLER) ?? document.scrollingElement)`.)
+const SCROLLER = '.lens[data-mode="page"] > .lens__view'
+const scrollPage = (page, top) => page.evaluate(([sel, y]) => (document.querySelector(sel) ?? document.scrollingElement).scrollTo({ top: y, behavior: 'instant' }), [SCROLLER, top])
+const pageTop = page => page.evaluate(sel => (document.querySelector(sel) ?? document.scrollingElement).scrollTop, SCROLLER)
+
 test.use({ serviceWorkers: 'block' })
 
 // Headless browsers draw in software, which the site treats as a modest
@@ -450,6 +457,7 @@ test('every visit starts on the home screen, whatever the address says', async (
   await page.goto('./#contact')
   await page.waitForTimeout(800)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect(await pageTop(page)).toBe(0)
   await expect(page.locator('.plate__specimen')).toBeInViewport()
 })
 
@@ -1355,7 +1363,7 @@ test('phones: text arcs with the bulge word by word near the rim, the tier is li
   expect(arcs, 'lines near the rim arc word by word').toBeGreaterThan(0)
 
   // A view's swiping title arcs too, its words following the curve as it swipes.
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await scrollPage(page, 0)
   const cert = page.locator('.certs__open').nth(8)
   await cert.scrollIntoViewIfNeeded()
   await page.waitForTimeout(600)
@@ -1667,7 +1675,7 @@ test('under reduced motion the colour fringe stays, still: along the edge once s
   await page.goto('./')
   await page.waitForFunction(() => window.__booted || !window.__boot, null, { timeout: 15000 }).catch(() => { })
   // (Nothing bends: no transforms on the blocks.)
-  await page.evaluate(() => window.scrollTo(0, 1500))
+  await scrollPage(page, 1500)
   await page.waitForTimeout(1200)
   const shown = await fringed(page)
   expect(shown.length).toBeGreaterThan(0)
@@ -1853,7 +1861,7 @@ test('the scrolling page (phones) gets a weaker edge band, live while scrolling,
   const W = 390
   const H = 844
   for (const y of [900, 2400]) {
-    await page.evaluate(top => window.scrollTo(0, top), y)
+    await scrollPage(page, y)
     await page.waitForTimeout(800)
     const shown = await fringed(page)
     expect(shown.length).toBeGreaterThan(0)
@@ -2506,10 +2514,10 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     await expect(pin).toHaveCSS('position', 'sticky')
     const track = page.locator('.works__track')
     const shift = () => track.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41 + (parseFloat(getComputedStyle(el).translate) || 0))
-    const span = await page.locator('#works').evaluate(el => ({ top: el.getBoundingClientRect().top + scrollY, run: el.offsetHeight - innerHeight }))
+    const span = await page.locator('#works').evaluate((el, src) => ({ top: el.getBoundingClientRect().top + (document.querySelector(src) ?? document.scrollingElement).scrollTop, run: el.offsetHeight - innerHeight }), SCROLLER)
     expect(span.run, 'the section is its row\'s run taller than the screen').toBeGreaterThan(size.width * 0.5)
     const at = async p => {
-      await page.evaluate(y => window.scrollTo(0, y), span.top + p * span.run)
+      await scrollPage(page, span.top + p * span.run)
       await page.waitForTimeout(400)
     }
     // How far a card's centre sits from the pin's (the card itself is never
@@ -2606,9 +2614,9 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     // (Text is split into its bend pieces ahead, at idle: none is split while scrolling.)
     await expect.poll(() => page.locator('[data-lens="words"]:not([data-split])').count(), { timeout: 8000 }).toBe(0)
     const units = await page.locator('.lens-unit').count()
-    const H = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
-    for (let y = 0; y <= H; y += 300) await page.evaluate(top => window.scrollTo(0, top), y)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const H = await page.evaluate(src => { const el = (document.querySelector(src) ?? document.scrollingElement); return el.scrollHeight - el.clientHeight }, SCROLLER)
+    for (let y = 0; y <= H; y += 300) await scrollPage(page, y)
+    await scrollPage(page, H + 1000)
     await page.waitForTimeout(600)
     expect(await page.locator('.lens-unit').count()).toBe(units)
     for (const box of await page.locator('.contact__foot a').evaluateAll(links => links.map(a => { const r = a.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }))) {
@@ -2783,12 +2791,13 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
       // Scroll a frame at a time, counting the blocks bent piece by piece.
       // (Not after a frame long enough to count as rest, SETTLE_MS: that can
       // happen to a loaded test machine, and rest is exact on purpose.)
-      const during = await page.evaluate(() => new Promise(done => {
+      const during = await page.evaluate(sel => new Promise(done => {
+        const scroller = document.querySelector(sel) ?? document.scrollingElement
         const counts = [0]
         let n = 0
         let last = performance.now()
         const tick = () => {
-          window.scrollBy(0, 24)
+          scroller.scrollBy({ top: 24, behavior: 'instant' })
           const now = performance.now()
           if (n++ > 3 && now - last < 100) counts.push(document.querySelectorAll('[data-pieces]').length)
           last = now
@@ -2796,7 +2805,7 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
           else done(counts)
         }
         requestAnimationFrame(tick)
-      }))
+      }), SCROLLER)
       await page.waitForTimeout(600)
       const rest = await page.locator('[data-pieces]').count()
       expect(rest, 'at rest, blocks near the rim bend word by word').toBeGreaterThan(0)
@@ -2807,6 +2816,39 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
   }
 }
 
+test('phones: the page scrolls inside the glass, so the browser\'s bars never slide away under it', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await expect(page.locator('html')).toHaveAttribute('data-page', '')
+  // The document itself never scrolls (a scrolling document is what makes a
+  // phone's browser slide its bars away)…
+  const doc = await page.evaluate(() => ({ overflow: getComputedStyle(document.documentElement).overflow, room: document.documentElement.scrollHeight - innerHeight }))
+  expect(doc.overflow).toBe('hidden')
+  expect(doc.room).toBeLessThanOrEqual(1)
+  // …the glass's view does, by touch.
+  const cdp = await context.newCDPSession(page)
+  let y = 700
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y }] })
+  for (let k = 0; k < 12; k++) {
+    y -= 40
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(() => pageTop(page)).toBeGreaterThan(100)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  // The glass's layers still reach the screen's bottom edge.
+  for (const layer of ['.lens__pictures', '.lens__rim-view', '.lens__fields']) {
+    const bottom = await page.locator(layer).evaluate(el => el.getBoundingClientRect().bottom)
+    expect(bottom, `${layer} reaches the bottom`).toBeGreaterThanOrEqual(843)
+  }
+  // Anchors still take the page there.
+  await page.locator('.plate a[href="#contact"]').first().click()
+  await expect(page.locator('#contact')).toBeInViewport()
+  await context.close()
+})
+
 test('phones: the screen behind the page takes the colour of the section in the middle of the glass, sections mounted late included', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
@@ -2815,10 +2857,11 @@ test('phones: the screen behind the page takes the colour of the section in the 
   const lens = page.locator('.lens')
   await expect(lens).toHaveAttribute('data-screen', 'grey')
   for (const [id, tone] of [['#experience', 'green'], ['#craft', 'rose'], ['#contact', 'paper'], ['#top', 'grey']]) {
-    await page.evaluate(sel => {
+    await page.evaluate(([sel, src]) => {
       const el = document.querySelector(sel)
-      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 40, behavior: 'instant' })
-    }, id)
+      const scroller = (document.querySelector(src) ?? document.scrollingElement)
+      scroller.scrollTo({ top: el.getBoundingClientRect().top + scroller.scrollTop + 40, behavior: 'instant' })
+    }, [id, SCROLLER])
     await expect(lens, `${id} sets the screen`).toHaveAttribute('data-screen', tone)
   }
   await context.close()

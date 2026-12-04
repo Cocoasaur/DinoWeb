@@ -252,21 +252,28 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   const fields = useRef(null)
   const pictures = useRef(null)
   const view = useRef(null)
-  // The glass never scrolls: on the board it is a fixed window with its
+  // On the board the glass never scrolls: it is a fixed window with its
   // overflow clipped, and a browser bringing something into view (a focus,
   // a find-in-page) would otherwise slide everything, overlays included,
-  // off its place. The camera does the moving.
+  // off its place. The camera does the moving. (On the page the view is
+  // what scrolls, instead of the document: lens.css.)
   useEffect(() => {
     const el = view.current
+    if (mode !== 'board') {
+      const html = document.documentElement
+      html.setAttribute('data-page', '')
+      return () => html.removeAttribute('data-page')
+    }
     const pin = () => {
       if (el.scrollTop || el.scrollLeft) {
         el.scrollTop = 0
         el.scrollLeft = 0
       }
     }
+    pin()
     el.addEventListener('scroll', pin, { passive: true })
     return () => el.removeEventListener('scroll', pin)
-  }, [])
+  }, [mode])
   const [outline, setOutline] = useState('')
   const nearestRef = useRef(onNearest)
   useEffect(() => { nearestRef.current = onNearest })
