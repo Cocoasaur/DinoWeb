@@ -3,7 +3,7 @@
 // clear, so they play where they can be seen.
 
 /** Runs `callback` once the boot screen has cleared (now, if it has). Returns a cancel. */
-export function whenBooted(callback) {
+export function whenBooted(callback: () => void): () => void {
   if (typeof window === 'undefined' || !window.__boot || window.__booted) {
     callback()
     return () => {}
@@ -24,30 +24,30 @@ export function whenBooted(callback) {
 // never reaches index.html's FAIL_AFTER "no signal" just from loading).
 const BOOT_CEILING_MS = 20000
 
-export function signalBooted(critical = Promise.resolve()) {
+export function signalBooted(critical: Promise<unknown> = Promise.resolve()): Promise<void> {
   if (typeof window === 'undefined' || !window.__boot) return Promise.resolve()
   // (Never held for ever: a stalled asset doesn't keep the site shut.)
-  const late = new Promise(resolve => setTimeout(resolve, BOOT_CEILING_MS))
-  return Promise.race([critical, late]).then(() => new Promise(resolve => {
+  const late = new Promise<void>(resolve => setTimeout(resolve, BOOT_CEILING_MS))
+  return Promise.race([critical, late]).then(() => new Promise<void>(resolve => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      window.__boot.done()
+      window.__boot?.done()
       resolve()
     }))
   }))
 }
 
 /** The boot screen's percentage, from what has loaded (0…1). */
-export function report(fraction) {
+export function report(fraction: number): void {
   window.__boot?.progress?.(fraction)
 }
 
 // The app has drawn its first screen (App.jsx: home; the other sections
 // arrive one by one after).
-let appReady
-const appMounted = new Promise(resolve => { appReady = resolve })
+let appReady: () => void = () => {}
+const appMounted = new Promise<void>(resolve => { appReady = resolve })
 /** App calls this once home is in (again later: only the first counts). */
-export function markAppReady() {
+export function markAppReady(): void {
   appReady()
 }
 /** Resolves once home is in. */
-export const whenAppReady = () => appMounted
+export const whenAppReady = (): Promise<void> => appMounted

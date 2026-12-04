@@ -3,7 +3,7 @@
 // slide away under the glass); elsewhere the document.
 
 /** The element the page scrolls in now. */
-export function pageScroller() {
+export function pageScroller(): Element {
   return document.querySelector('.lens[data-mode="page"] > .lens__view') ?? document.scrollingElement ?? document.documentElement
 }
 
@@ -11,8 +11,8 @@ export function pageScroller() {
  * Calls `fn` whenever the page scrolls, in either place. (A scroll event
  * doesn't bubble: heard on its way down instead.) Returns the stop.
  */
-export function onPageScroll(fn) {
-  const heard = event => {
+export function onPageScroll(fn: () => void): () => void {
+  const heard = (event: Event) => {
     const target = event.target
     if (target === document || target === document.scrollingElement || target === pageScroller()) fn()
   }

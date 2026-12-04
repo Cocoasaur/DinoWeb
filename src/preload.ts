@@ -11,12 +11,13 @@
 const PRELOAD_PARALLEL = 4
 
 // What has been fetched (or tried) already, so nothing is fetched twice.
-const started = new Map()
+const started = new Map<string, Promise<void>>()
 
 // One image fetched and decoded (so drawing it later costs nothing).
-function load(url, priority) {
-  if (started.has(url)) return started.get(url)
-  const loading = new Promise(resolve => {
+function load(url: string, priority: 'high' | 'low' | 'auto'): Promise<void> {
+  const already = started.get(url)
+  if (already) return already
+  const loading = new Promise<void>(resolve => {
     const img = new Image()
     img.decoding = 'async'
     if ('fetchPriority' in img) img.fetchPriority = priority
@@ -25,7 +26,7 @@ function load(url, priority) {
       window.dispatchEvent(new CustomEvent('picture:loaded', { detail: { url } }))
       resolve()
     })
-    img.onerror = resolve
+    img.onerror = () => resolve()
     img.src = url
   })
   started.set(url, loading)
@@ -33,14 +34,14 @@ function load(url, priority) {
 }
 
 // (A truly idle moment, or at the latest two seconds on.)
-const idle = () => new Promise(resolve => (window.requestIdleCallback ? window.requestIdleCallback(() => resolve(), { timeout: 2000 }) : setTimeout(resolve, 120)))
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const idle = () => new Promise<void>(resolve => (window.requestIdleCallback ? window.requestIdleCallback(() => resolve(), { timeout: 2000 }) : setTimeout(resolve, 120)))
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 /**
  * What the loading screen waits for: the stylesheet and the fonts,
  * reporting `progress(0…1)` as they land.
  */
-export async function preloadCritical({ progress = () => {} } = {}) {
+export async function preloadCritical({ progress = () => {} }: { progress?: (fraction: number) => void } = {}): Promise<void> {
   const fonts = document.fonts?.ready ?? Promise.resolve()
   let done = 0
   const step = () => progress(++done / 2)
@@ -49,11 +50,11 @@ export async function preloadCritical({ progress = () => {} } = {}) {
 
 // The site's stylesheet, which loads alongside the first paint (vite.config.js:
 // asyncStyles), applied.
-function styles() {
-  const pending = [...document.querySelectorAll('link[rel="preload"][as="style"]')]
-  return Promise.all(pending.map(link => new Promise(resolve => {
-    link.addEventListener('load', () => requestAnimationFrame(resolve), { once: true })
-    link.addEventListener('error', resolve, { once: true })
+function styles(): Promise<void[]> {
+  const pending = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="style"]')]
+  return Promise.all(pending.map(link => new Promise<void>(resolve => {
+    link.addEventListener('load', () => requestAnimationFrame(() => resolve()), { once: true })
+    link.addEventListener('error', () => resolve(), { once: true })
     // (Already swapped in.)
     if ([...document.styleSheets].some(sheet => sheet.href === link.href)) resolve()
   })))
@@ -65,7 +66,7 @@ function styles() {
  * camera arrives at asks for itself at once). Anything already loaded or on
  * its way is not fetched again.
  */
-export async function preloadRest({ views = [] } = {}) {
+export async function preloadRest({ views = [] }: { views?: (() => Promise<unknown>)[] } = {}): Promise<void> {
   // (Once the first entrances have started, so they keep the frame.)
   await wait(400)
   await Promise.all(views.map(view => view().catch(() => {})))
@@ -74,7 +75,7 @@ export async function preloadRest({ views = [] } = {}) {
   const worker = async () => {
     while (queue.length) {
       await idle()
-      await load(queue.shift(), 'low')
+      await load(queue.shift()!, 'low')
     }
   }
   await Promise.all(Array.from({ length: PRELOAD_PARALLEL }, worker))

@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.jsx'
+import App from './App'
 import { signalBooted, report, whenAppReady } from './boot'
 import { glassInsets } from './lens/glass'
 import { preloadCritical, preloadRest } from './preload'
@@ -15,12 +15,12 @@ window.scrollTo(0, 0)
 // What the glass hides along each side, before the first layout (Lens.jsx
 // keeps it current), so nothing shifts once it is known.
 const inset = glassInsets(window.innerWidth, window.innerHeight)
-for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
+for (const side of ['top', 'right', 'bottom', 'left'] as const) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
 
 // Under the maintenance lock (vite.config.js) the app never starts: the
 // loading screen says the site is under maintenance and stays.
 if (!__MAINTENANCE__) {
-  createRoot(document.getElementById('root')).render(
+  createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />
     </StrictMode>,

@@ -10,8 +10,10 @@ import { useSyncExternalStore } from 'react'
 const BOARD = '(prefers-reduced-motion: no-preference)'
 const WIDE = '(hover: hover) and (pointer: fine) and (min-width: 768px)'
 
-const store = query => {
-  const subscribe = notify => {
+export type Mode = 'board' | 'page'
+
+const store = (query: string) => {
+  const subscribe = (notify: () => void) => {
     const media = window.matchMedia(query)
     media.addEventListener('change', notify)
     return () => media.removeEventListener('change', notify)
@@ -22,7 +24,7 @@ const store = query => {
 const board = store(BOARD)
 const wide = store(WIDE)
 // (Either changing changes the layout.)
-const subscribeBoth = notify => {
+const subscribeBoth = (notify: () => void) => {
   const a = board.subscribe(notify)
   const b = wide.subscribe(notify)
   return () => {
@@ -31,18 +33,18 @@ const subscribeBoth = notify => {
   }
 }
 
-const modeNow = () => (board.matches() ? 'board' : 'page')
-const layoutNow = () => (board.matches() && wide.matches() ? 'board' : 'page')
+const modeNow = (): Mode => (board.matches() ? 'board' : 'page')
+const layoutNow = (): Mode => (board.matches() && wide.matches() ? 'board' : 'page')
 
 /** Whether this visit gets the board (outside React). */
-export const isBoard = () => typeof window !== 'undefined' && modeNow() === 'board'
+export const isBoard = (): boolean => typeof window !== 'undefined' && modeNow() === 'board'
 
 /** 'board' (free roam, by mouse or by finger) or 'page' (the scrolling page). */
-export function useMode() {
-  return useSyncExternalStore(board.subscribe, modeNow, () => 'page')
+export function useMode(): Mode {
+  return useSyncExternalStore(board.subscribe, modeNow, (): Mode => 'page')
 }
 
 /** 'board' (the wide layouts) or 'page' (phones and tablets: the narrow, stacked ones). */
-export function useLayout() {
-  return useSyncExternalStore(subscribeBoth, layoutNow, () => 'page')
+export function useLayout(): Mode {
+  return useSyncExternalStore(subscribeBoth, layoutNow, (): Mode => 'page')
 }

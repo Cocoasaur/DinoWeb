@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 
-function format(timeZone) {
+function format(timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
 }
 
 /** Live local time for the given zone, as 13:15h {PHT}. */
-export function LocalClock({ timeZone, suffix }) {
+export function LocalClock({ timeZone, suffix }: { timeZone: string; suffix?: string }) {
   const [time, setTime] = useState(() => format(timeZone))
 
   useEffect(() => {
