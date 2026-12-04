@@ -846,11 +846,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       if (press < 0.01) pressAt = { x: drag.x, y: drag.y }
       free = { ...cam }
       samples.length = 0
-      root.setAttribute('data-dragging', '')
       // (Only when there is one: clearing an empty selection still costs a
-      // full selection update.)
+      // full selection update. Read before the root changes, which would
+      // make it settle the page's styles there and then.)
       const selection = window.getSelection()
       if (selection && !selection.isCollapsed) selection.removeAllRanges()
+      root.setAttribute('data-dragging', '')
     }
     free.x -= (event.clientX - drag.lastX) / cam.z
     free.y -= (event.clientY - drag.lastY) / cam.z
@@ -861,6 +862,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     samples.push({ t: now, x: cam.x, y: cam.y })
     while (samples.length && now - samples[0].t > 90) samples.shift()
   }
+  // A drag never starts a selection (text stays selectable otherwise).
+  const noSelect = event => { if (drag?.moving || pinch) event.preventDefault() }
   // The pointer left the window: the lean settles back.
   const away = event => { if (!event.relatedTarget) pointer = null }
   const swallow = event => {
@@ -1013,6 +1016,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   gsap.ticker.add(tick, false, true)
   window.addEventListener('pointerdown', down)
   window.addEventListener('pointermove', move, { passive: true })
+  document.addEventListener('selectstart', noSelect)
   document.addEventListener('pointerout', away)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
@@ -1044,6 +1048,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       sizes.disconnect()
       window.removeEventListener('pointerdown', down)
       window.removeEventListener('pointermove', move)
+      document.removeEventListener('selectstart', noSelect)
       document.removeEventListener('pointerout', away)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)

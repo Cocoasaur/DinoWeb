@@ -27,10 +27,9 @@ html[data-moving] [data-mode='board'] .page { will-change: transform; }
      lens.css [data-fields]; elsewhere it keeps its own CSS colour.) */
 }
 
-/* Text stays selectable, but a drag never starts a selection. */
-/* (On the root alone: everything inside follows it, and a rule on every
-   element would restyle the whole page each time a drag starts and ends.) */
-html[data-dragging] { -webkit-user-select: none; user-select: none; }
+/* (Text stays selectable, but a drag never starts a selection: camera.js
+   stops it with selectstart. Not user-select on the root: inherited, it
+   restyled the whole page each time a drag started and ended.) */
 
 /* The overview, or zoomed out: clusters are targets. */
 html:is([data-overview], [data-far]) [data-cluster-key] { cursor: pointer; }

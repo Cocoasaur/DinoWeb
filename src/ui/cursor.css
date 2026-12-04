@@ -7,19 +7,11 @@ html [data-cursor='drag'] { cursor: var(--cur-open), grab; }
 
 /* The board: an open hand over empty space, a fist while dragging. */
 html[data-board] { cursor: var(--cur-open), grab; }
-/* Where the cursor is drawn on the CRT (any mouse or trackpad: Cursor.jsx)
-   these never show, so they don't exist there: each one restyles every
-   element on the page each time it switches (a drag starting and ending, a
-   flight, a zoom), which is a long frame on a page this size. */
-@media not ((hover: hover) and (pointer: fine)) {
-  html[data-dragging], html[data-dragging] * { cursor: var(--cur-fist), grabbing !important; }
-
-  /* The overview, or zoomed out: clusters are zoom targets. */
-  html:is([data-overview], [data-far]) [data-cluster-key], html:is([data-overview], [data-far]) [data-cluster-key] * { cursor: var(--cur-zoom), zoom-in !important; }
-
-  /* A long flight (a link, a key, the overview): the hourglass. */
-  html[data-flying], html[data-flying] * { cursor: var(--cur-busy), progress !important; }
-}
+/* (No fist, zoom or hourglass cursors switched on the root while dragging,
+   zoomed out or flying: with a mouse the cursor is drawn on the CRT
+   (Cursor.jsx) and they never showed; by finger there is no cursor at all.
+   Each one restyled every element on the page as it switched, a long frame
+   at the start and end of every drag.) */
 
 /* With a mouse the cursor is drawn on the CRT (Cursor.jsx): the system one
    is hidden everywhere. */
