@@ -124,3 +124,8 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
   bottom: auto;
   height: var(--view-h, 100%);
 }
+/* So is the layer the page is in: past the glass's bottom is the black
+   behind the CRT, never the page. (Samsung Internet's fixed layers are
+   taller than its innerHeight with its bars showing: a strip of flat page
+   showed between the rim and the browser's toolbar.) */
+.lens__view { bottom: auto; height: var(--view-h, 100%); }
