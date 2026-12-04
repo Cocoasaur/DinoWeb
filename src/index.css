@@ -147,7 +147,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
+  /* (The page's scroller on phones: lens.css. Not the board's view, which
+     is snapped back to 0 at once whenever something scrolls it.) */
+  html, [data-mode='page'] > .lens__view { scroll-behavior: smooth; }
 }
 
 @layer components {

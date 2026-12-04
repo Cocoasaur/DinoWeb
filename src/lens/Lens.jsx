@@ -252,21 +252,28 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   const fields = useRef(null)
   const pictures = useRef(null)
   const view = useRef(null)
-  // The glass never scrolls: on the board it is a fixed window with its
+  // On the board the glass never scrolls: it is a fixed window with its
   // overflow clipped, and a browser bringing something into view (a focus,
   // a find-in-page) would otherwise slide everything, overlays included,
-  // off its place. The camera does the moving.
+  // off its place. The camera does the moving. (On the page the view is
+  // what scrolls, instead of the document: lens.css.)
   useEffect(() => {
     const el = view.current
+    if (mode !== 'board') {
+      const html = document.documentElement
+      html.setAttribute('data-page', '')
+      return () => html.removeAttribute('data-page')
+    }
     const pin = () => {
       if (el.scrollTop || el.scrollLeft) {
         el.scrollTop = 0
         el.scrollLeft = 0
       }
     }
+    pin()
     el.addEventListener('scroll', pin, { passive: true })
     return () => el.removeEventListener('scroll', pin)
-  }, [])
+  }, [mode])
   const [outline, setOutline] = useState('')
   const nearestRef = useRef(onNearest)
   useEffect(() => { nearestRef.current = onNearest })
@@ -482,14 +489,34 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     }
   }, [mode, cameraRef])
 
-  // Page mode: the section crossing the middle of the glass sets the screen colour.
+  // Page mode: the section crossing the middle of the glass sets the screen
+  // colour. The sections arrive one by one after the first render (App.jsx),
+  // so each is watched as it arrives; only the page's own (a view opening
+  // carries a data-screen too, and would leave its colour behind it).
   useEffect(() => {
     if (mode !== 'page') return undefined
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) setScreen(entry.target.dataset.screen)
     }, { rootMargin: '-50% 0px -50% 0px' })
-    for (const section of root.current.querySelectorAll('[data-screen]')) observer.observe(section)
-    return () => observer.disconnect()
+    const watched = new WeakSet()
+    const watch = () => {
+      for (const section of page.current.querySelectorAll('[data-screen]')) {
+        if (watched.has(section)) continue
+        watched.add(section)
+        observer.observe(section)
+      }
+    }
+    watch()
+    // (Only for a section arriving, not for text splitting into pieces.)
+    const arrives = node => node.nodeType === 1 && (node.hasAttribute('data-screen') || Boolean(node.querySelector('[data-screen]')))
+    const arrivals = new MutationObserver(records => {
+      if (records.some(record => [...record.addedNodes].some(arrives))) watch()
+    })
+    arrivals.observe(page.current, { childList: true, subtree: true })
+    return () => {
+      arrivals.disconnect()
+      observer.disconnect()
+    }
   }, [mode])
 
   return (

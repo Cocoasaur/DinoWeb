@@ -49,6 +49,14 @@
 
 /* On the board, everything behind the glass sits in one fixed layer. */
 [data-mode='board'] .lens__view { position: fixed; inset: 0; overflow: hidden; }
+/* On the scrolling page (phones, tablets) the page scrolls inside the glass,
+   never the document: a scrolling document makes a phone's browser slide its
+   bars away, and the screen grew under the glass with no word until the
+   slide ended, a band of flat page showing below the rim each time (the
+   glass "lifting"). Scrolled in here the bars stay put and the screen never
+   changes size mid-scroll. (Its layers are fixed, so they stay put too.) */
+[data-mode='page'] .lens__view { position: fixed; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: none; }
 .lens__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 .lens__glass {
@@ -84,13 +92,6 @@
    repaints the page. (Not `filter`: the rim's blur is only written at rest,
    and promising it kept a filter-ready layer on every block.) */
 [data-lens][data-lensing] { will-change: transform; }
-/* …and so do a block's pieces while it bends piece by piece (near the rim):
-   each moves on its own every frame the page scrolls, and as plain boxes
-   they repainted and re-rasterised their block's whole layer each time. */
-[data-pieces] .lens-unit { will-change: transform; }
-/* (Not inside a swiping line: there a layer per word made its one-line box
-   measure taller than its line, clipping it on small phones.) */
-.marquee [data-pieces] .lens-unit, [data-pieces].marquee .lens-unit { will-change: auto; }
 
 /* warp.js writes each block's mapping about its centre. */
 [data-lens] { transform-origin: 50% 50%; }

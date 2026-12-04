@@ -960,12 +960,15 @@ html { overflow-x: clip; }
 }
 .works__count { margin: 0; flex: none; }
 @keyframes works-run { to { translate: calc(-1 * var(--works-run, 0px)) 0; } }
-@keyframes works-bar { from { opacity: 0; } to { opacity: 1; } }
+/* (The cells step on with visibility, not opacity: an opacity animation is
+   given a GPU layer of its own, and twenty of them, plus the layers their
+   neighbours then needed, were most of the page's layers on a phone.) */
+@keyframes works-bar { from { visibility: hidden; } to { visibility: visible; } }
 @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
   [data-mode='page'] .works { view-timeline: --works block; }
   [data-mode='page'] .works__track { animation: works-run linear both; animation-timeline: --works; animation-range: contain 0% contain 100%; }
   /* (A cell lights the moment the scroll enters its share: one step.) */
-  [data-mode='page'] .works__fill { animation: works-bar steps(1, jump-start) both; animation-timeline: --works; animation-range: contain calc(var(--i) * 100% / var(--n)) contain calc((var(--i) + 1) * 100% / var(--n)); }
+  [data-mode='page'] .works__fill { opacity: 1; animation: works-bar steps(1, jump-start) both; animation-timeline: --works; animation-range: contain calc(var(--i) * 100% / var(--n)) contain calc((var(--i) + 1) * 100% / var(--n)); }
 }
 /* A work's title fits its card in at most two balanced lines. */
 [data-mode='page'] .works__track .work__caption { font-size: min(clamp(1.75rem, 1rem + 6vw, 3.5rem), calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
