@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { gsap } from '../motion/gsap'
-import { typeText, hideText, showText } from '../motion/text'
+import { typeText, hideText, showText, type TextEl } from '../motion/text'
 import { splitUnits } from '../lens/units'
 import { scrollType } from '../motion/scrollType'
 import { useReducedMotion } from '../hooks/useReducedMotion'
@@ -11,11 +11,12 @@ import { PROJECTS } from '../content/projects'
 import { SKILL_GROUPS } from '../content/skills'
 import { two, longestWord } from '../ui/format'
 import { Marquee } from '../ui/Marquee'
-import { Static } from '../ui/Static'
-import { createFlight } from '../lens/pictures'
+import { Static, type StaticHandle } from '../ui/Static'
+import { createFlight, type Flight } from '../lens/pictures'
 import { flatRect, K, FIT } from '../lens/warp'
-import { onCard, inView, between, clamp01, whenDrawn } from '../lens/flight'
+import { onCard, inView, between, clamp01, whenDrawn, type Pose } from '../lens/flight'
 import { useLayout } from '../board/useMode'
+import type { Project } from '../content/types'
 
 // A swipe across the screenshot (by finger, mostly sideways, past this many
 // px) shows the next or previous one.
@@ -34,13 +35,13 @@ const SHOT = 0.6
 const shotEase = gsap.parseEase('power3.inOut')
 const ease = gsap.parseEase('power2.inOut')
 // A project's picture on the board (its card's first screen).
-const cardOf = slug => document.querySelector(`.work[data-slug="${slug}"] [data-bent] img`)
+const cardOf = (slug: string) => document.querySelector<HTMLImageElement>(`.work[data-slug="${slug}"] [data-bent] img`)
 
 // Each tool's icon, by name, from the toolkit (About).
-const ICONS = new Map(SKILL_GROUPS.flatMap(group => group.skills).filter(skill => skill.icon).map(skill => [skill.name, skill.icon]))
+const ICONS = new Map(SKILL_GROUPS.flatMap(group => group.skills).flatMap(skill => (skill.icon ? [[skill.name, skill.icon] as const] : [])))
 
 // "Team of 3 · 20 of 37 commits", from a project's `team`.
-function teamLine(team) {
+function teamLine(team: Project['team'] | undefined): string | null {
   if (!team?.size) return null
   const who = team.size === 1 ? 'Solo project' : `Team of ${team.size}`
   if (!team.commits || team.size === 1) return team.commits ? `${who} · ${team.commits[0]} commits` : who
@@ -66,7 +67,22 @@ function teamLine(team) {
  * `onClose`: the way back has begun (App zooms out); `onClosed`: it has
  * landed.
  */
-export function ProjectView({ index, from, onClose, onClosed, onTune }) {
+interface ProjectViewProps {
+  /** Which project. */
+  index: number
+  /** Its card's picture on the board (none when tuned in, ↑ ↓). */
+  from: HTMLImageElement | null
+  /** The way back has begun (App zooms out). */
+  onClose: () => void
+  /** It has landed. */
+  onClosed: () => void
+  /** Change to another project. */
+  onTune: (index: number) => void
+}
+
+type Tab = 'description' | 'screenshots'
+
+export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectViewProps) {
   const project = PROJECTS[index]
   const shots = project.images
   const count = PROJECTS.length
@@ -77,28 +93,28 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // never scrolls, its screenshots and its notes on two tabs.
   const stacked = useLayout() === 'page'
   // (It opens on the description: what the work is, then what it looks like.)
-  const [tab, setTab] = useState('description')
-  const swipe = useRef(null)
+  const [tab, setTab] = useState<Tab>('description')
+  const swipe = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(-Infinity)
-  const root = useRef(null)
-  const screen = useRef(null)
-  const big = useRef(null)
-  const title = useRef(null)
-  const off = useRef(null)
-  const shut = useRef(null)
-  const notes = useRef(null)
-  const info = useRef(null)
-  const snow = useRef(null)
-  const bigSnow = useRef(null)
+  const root = useRef<HTMLDivElement>(null)
+  const screen = useRef<HTMLButtonElement>(null)
+  const big = useRef<HTMLButtonElement>(null)
+  const title = useRef<HTMLHeadingElement & TextEl>(null)
+  const off = useRef<HTMLButtonElement>(null)
+  const shut = useRef<HTMLButtonElement>(null)
+  const notes = useRef<HTMLDivElement>(null)
+  const info = useRef<HTMLDivElement>(null)
+  const snow = useRef<StaticHandle>(null)
+  const bigSnow = useRef<StaticHandle>(null)
   const leaving = useRef(false)
-  const picture = useRef(null)
-  const canvas = useRef(null)
-  const flight = useRef(null)
-  const tween = useRef(null)
-  const lifted = useRef(null)
-  const intro = useRef(null)
-  const rail = useRef(null)
-  const bigPicture = useRef(null)
+  const picture = useRef<HTMLElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const flight = useRef<Flight | null>(null)
+  const tween = useRef<gsap.core.Tween | null>(null)
+  const lifted = useRef<Element | null>(null)
+  const intro = useRef<gsap.core.Timeline | null>(null)
+  const rail = useRef<HTMLDivElement>(null)
+  const bigPicture = useRef<HTMLElement>(null)
   // A screenshot flying between the album and the enlarged view.
   const enlarging = useRef(false)
   const landing = useRef(() => {})
@@ -107,7 +123,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   const arriving = Boolean(from) && !reducedMotion
   const flying = arriving && !stacked
   const [here, setHere] = useState(!flying)
-  const links = [['live site', project.links.live], ['repository', project.links.repo]].filter(([, href]) => href)
+  const links = ([['live site', project.links.live], ['repository', project.links.repo]] as const).flatMap(([text, href]) => (href ? [[text, href] as const] : []))
   const team = teamLine(project.team)
   // (The status only where the category doesn't already say it.)
   const status = project.status && !project.category.toLowerCase().includes(project.status.toLowerCase()) ? project.status : null
@@ -119,8 +135,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   useLayoutEffect(() => {
     // Its text in bend units first (the lens bends it piece by piece; typing
     // shows the pieces in turn).
-    if (!reducedMotion) splitUnits(title.current)
     const el = title.current
+    if (!el) return
+    if (!reducedMotion) splitUnits(el)
     el.style.fontSize = ''
     el.style.minHeight = ''
     let size = parseFloat(getComputedStyle(el).fontSize)
@@ -137,6 +154,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // Build.
   useLayoutEffect(() => {
     const el = root.current
+    if (!el) return undefined
     const focus = () => off.current?.focus({ preventScroll: true })
     if (reducedMotion) {
       el.setAttribute('data-on', '')
@@ -145,7 +163,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     }
     // The title types in (kept on the element, so a second run of this
     // effect, React's StrictMode, never loses it); the rest steps in.
-    const typed = [title.current]
+    const typed = title.current ? [title.current] : []
     for (const node of typed) hideText(node)
     const parts = el.querySelectorAll('[data-in]')
     gsap.set(parts, { autoAlpha: 0 })
@@ -153,11 +171,11 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     // (Held while the screenshot flies in; the flight plays it on landing.)
     const tl = gsap.timeline({ paused: flying })
     intro.current = tl
-    tl.call(() => typeText(title.current, { speed: 0.05 }), null, 0.15)
+    tl.call(() => { if (title.current) typeText(title.current, { speed: 0.05 }) }, undefined, 0.15)
     tl.to(parts, { autoAlpha: 1, duration: 0.35, ease: 'steps(3)', stagger: 0.05 }, 0.2)
-    tl.call(focus, null, 0.2)
+    tl.call(focus, undefined, 0.2)
     // The rail and the scroll cue come on once the notes have stepped in.
-    tl.call(() => el.setAttribute('data-on', ''), null, 0.2 + parts.length * 0.05 + 0.35)
+    tl.call(() => el.setAttribute('data-on', ''), undefined, 0.2 + parts.length * 0.05 + 0.35)
     return () => {
       tl.kill()
       el.removeAttribute('data-on')
@@ -187,6 +205,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   useEffect(() => {
     const box = info.current
     const wrap = notes.current
+    if (!box || !wrap) return undefined
     let frame = 0
     const meter = () => {
       frame = 0
@@ -240,10 +259,10 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   }, [stacked])
 
   // A finger swiping across the screenshot changes it (and isn't a tap).
-  const swipeStart = event => {
+  const swipeStart = (event: ReactPointerEvent) => {
     swipe.current = event.pointerType === 'touch' ? { x: event.clientX, y: event.clientY } : null
   }
-  const swipeEnd = event => {
+  const swipeEnd = (event: ReactPointerEvent) => {
     const start = swipe.current
     swipe.current = null
     if (!start || shots.length < 2) return
@@ -253,7 +272,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     showShot(shot + (dx < 0 ? 1 : -1))
   }
 
-  const lift = el => {
+  const lift = (el: Element | null) => {
     lifted.current?.removeAttribute('data-lifted')
     lifted.current = el
     el?.setAttribute('data-lifted', '')
@@ -264,9 +283,10 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // into the album's picture.
   useLayoutEffect(() => {
     const el = root.current
+    if (!el) return undefined
     const renderer = flying ? createFlight(canvas.current, { k: K, fit: FIT }) : null
     flight.current = renderer
-    if (!renderer) {
+    if (!renderer || !from) {
       // (No flight, or no WebGL: the channel just fades up.)
       if (arriving) {
         tween.current = gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out', onComplete: () => setHere(true) })
@@ -280,7 +300,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     const state = { t: 0 }
     const draw = () => {
       const a = onCard(from)
-      const b = inView(picture.current, AMOUNT)
+      const b = inView(picture.current!, AMOUNT)
       const q = ease(clamp01((state.t - HOLD) / (1 - HOLD)))
       if (a) renderer.draw([{ img: from, ...between(a, b, q), opacity: 1 }])
       el.style.setProperty('--arrive', clamp01((state.t - 0.45) / 0.55).toFixed(3))
@@ -329,18 +349,19 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     const track = rail.current
     const box = info.current
     if (!track || !box) return undefined
-    let drag = null
-    const scrollTo = y => {
+    let drag: { id: number; grab: number } | null = null
+    const knobOf = () => (track.firstElementChild ?? track).getBoundingClientRect()
+    const scrollTo = (y: number) => {
       const r = track.getBoundingClientRect()
-      const knob = track.firstElementChild.getBoundingClientRect()
+      const knob = knobOf()
       const span = r.height - knob.height
-      const pos = span > 0 ? Math.min(1, Math.max(0, (y - drag.grab - r.top) / span)) : 0
+      const pos = span > 0 ? Math.min(1, Math.max(0, (y - (drag?.grab ?? 0) - r.top) / span)) : 0
       box.scrollTop = pos * (box.scrollHeight - box.clientHeight)
     }
-    const down = event => {
+    const down = (event: PointerEvent) => {
       if (event.button !== 0 || !notes.current?.hasAttribute('data-scrollable')) return
       event.preventDefault()
-      const knob = track.firstElementChild.getBoundingClientRect()
+      const knob = knobOf()
       const onKnob = event.clientY >= knob.top && event.clientY <= knob.bottom
       // (Held where it was grabbed; from the track, by its middle.)
       drag = { id: event.pointerId, grab: onKnob ? event.clientY - knob.top : knob.height / 2 }
@@ -348,8 +369,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
       track.setAttribute('data-dragging', '')
       if (!onKnob) scrollTo(event.clientY)
     }
-    const move = event => { if (drag?.id === event.pointerId) scrollTo(event.clientY) }
-    const up = event => {
+    const move = (event: PointerEvent) => { if (drag?.id === event.pointerId) scrollTo(event.clientY) }
+    const up = (event: PointerEvent) => {
       if (drag?.id !== event.pointerId) return
       drag = null
       track.removeAttribute('data-dragging')
@@ -379,10 +400,10 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // A screenshot flies between two boxes in the view (the album's picture
   // and the enlarged one), as a certificate does, bent all the way; both
   // pictures wait (data-enlarging) until it lands.
-  const flyShot = (from, to, source, land) => {
+  const flyShot = (from: Pose | (() => Pose), to: Element | null, source: HTMLImageElement | null | undefined, land: (done: () => void) => void) => {
     const renderer = ensureFlight()
     const el = root.current
-    if (!renderer || !source?.naturalWidth || !to) return false
+    if (!el || !renderer || !source?.naturalWidth || !to) return false
     enlarging.current = true
     el.setAttribute('data-enlarging', '')
     const state = { t: 0 }
@@ -414,9 +435,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   }
   // Enlarged: the screenshot grows out of the album into its place.
   useLayoutEffect(() => {
-    if (!zoomed || reducedMotion || !here) return undefined
+    if (!zoomed || reducedMotion || !here || !picture.current) return undefined
     const from = inView(picture.current, AMOUNT)
-    const source = picture.current?.querySelector('.bent__source')
+    const source = picture.current.querySelector<HTMLImageElement>('.bent__source')
     flyShot(from, bigPicture.current, source, done => { landing.current = whenDrawn(bigPicture.current, shots[shot], done) })
     return () => landing.current()
     // Only as it opens.
@@ -431,7 +452,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
       settle()
     }
     const big = bigPicture.current
-    const source = big?.querySelector('.bent__source')
+    const source = big?.querySelector<HTMLImageElement>('.bent__source')
     const from = big && inView(big, AMOUNT)
     setZoomed(false)
     if (reducedMotion || !from) return
@@ -456,7 +477,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     leaving.current = true
     tween.current?.kill()
     onClose()
-    const shown = picture.current?.querySelector('.bent__source')
+    const shown = picture.current?.querySelector<HTMLImageElement>('.bent__source') ?? null
     const img = cardOf(project.slug)
     // (Closed the moment it was tuned in, neither the view's picture nor
     // the card's (off screen, never shown) may have loaded: wait a moment
@@ -474,18 +495,18 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     }
     flyHome(shown, img)
   }
-  function flyHome(shown, img) {
+  function flyHome(shown: HTMLImageElement | null, img: HTMLImageElement | null) {
     const el = root.current
     if (!el) return
     const renderer = flight.current ?? (reducedMotion ? null : createFlight(canvas.current, { k: K, fit: FIT }))
     flight.current = renderer
     // The card's frame (its box even before its picture has loaded), and
     // the picture to fly: the view's own, else the card's.
-    const card = img?.closest('[data-bent]')
+    const card = img?.closest<HTMLElement>('[data-bent]')
     const source = shown?.naturalWidth ? shown : img
     // (Closed from the description, there is no screenshot on screen to fly.)
-    const away = el.querySelector('.tv__picture')?.dataset.tab === 'description'
-    if (!renderer || !card || !source?.naturalWidth || !flatRect(card) || away) {
+    const away = el.querySelector<HTMLElement>('.tv__picture')?.dataset.tab === 'description'
+    if (!renderer || !card || !source?.naturalWidth || !flatRect(card) || away || !picture.current) {
       if (reducedMotion) onClosed()
       else gsap.to(el, { opacity: 0, duration: 0.25, ease: 'power2.in', onComplete: onClosed })
       return
@@ -499,7 +520,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     lift(card)
     const state = { t: 0 }
     const draw = () => {
-      const a = onCard(card, source)
+      const a = onCard(card as HTMLImageElement, source)
       const q = 1 - ease(state.t)
       if (a) renderer.draw([{ img: source, ...between(a, view, q), opacity: 1 }])
       el.style.setProperty('--arrive', (1 - clamp01(state.t / 0.6)).toFixed(3))
@@ -524,7 +545,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // a bright line, then a dot, static flares, and it opens on the next one.
   // (Clipped and brightened, never scaled: the bent picture is drawn for its
   // box, which stays put. The sides reach past the box, as the bow does.)
-  function showShot(target) {
+  function showShot(target: number) {
     const n = (target + shots.length) % shots.length
     if (n === shot) return
     const picture = zoomed ? big.current : screen.current
@@ -545,7 +566,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
       .to(picture, { clipPath: 'inset(-20% -20% -20% -20%)', filter: 'brightness(1)', duration: 0.18, ease: 'power3.out', clearProps: 'clipPath,filter' })
   }
 
-  function tune(step) {
+  function tune(step: number) {
     if (leaving.current) return
     leaving.current = true
     onTune((index + step + count) % count)
@@ -555,7 +576,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // (Before the first paint: the view shows on it, and a key pressed the
   // moment it appears must not be missed.)
   useLayoutEffect(() => {
-    const onKey = event => {
+    const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (zoomed) shrink()
         else powerOff()
@@ -619,7 +640,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // The channels either side (↑ ↓), their names swiping where long.
   const tuner = (
     <nav className="tv__tune" data-in="" aria-label="Other projects">
-      {[[-1, '↑', 'Previous project'], [1, '↓', 'Next project']].map(([step, arrow, what]) => {
+      {([[-1, '↑', 'Previous project'], [1, '↓', 'Next project']] as const).map(([step, arrow, what]) => {
         const other = PROJECTS[(index + step + count) % count]
         return (
           <button key={step} type="button" className="tv__tuner link" data-lens="words" onClick={() => tune(step)} aria-label={`${what}: ${other.title}`} tabIndex={zoomed ? -1 : undefined}>
@@ -630,7 +651,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
       })}
     </nav>
   )
-  const tabs = [['description', 'Description'], ['screenshots', 'Screenshots']]
+  const tabs: [Tab, string][] = [['description', 'Description'], ['screenshots', 'Screenshots']]
 
   return (
     <div ref={root} className={`tv${zoomed ? ' is-zoomed' : ''}${here ? ' is-here' : ''}`} role="dialog" aria-modal="true" aria-label={project.title} data-screen="blue" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
@@ -668,11 +689,11 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
               </ul>
             </section>
 
-            {project.contribution?.length > 0 && (
+            {(project.contribution?.length ?? 0) > 0 && (
               <section className="tv__block" data-in="" aria-labelledby="tv-mine">
                 <h3 id="tv-mine" className="tv__head label" data-rule="top" data-lens="words">My contribution</h3>
                 <ul className="tv__mine">
-                  {project.contribution.map(line => <li key={line} data-lens="words"><span className="tv__dot" aria-hidden="true" />{line}</li>)}
+                  {project.contribution?.map(line => <li key={line} data-lens="words"><span className="tv__dot" aria-hidden="true" />{line}</li>)}
                 </ul>
                 {team && <p className="tv__team label" data-lens="words">{team}</p>}
               </section>
