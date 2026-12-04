@@ -1218,7 +1218,25 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     }
   }
 
+  // On the scrolling page, where the frames are is read first in each frame
+  // (readEarly, a prioritized ticker callback), before GSAP's tweens write
+  // anything: read after them, each frame's reads made the browser restyle
+  // everything the tweens had touched, and then again for the bends written
+  // here, every frame of every scroll (the biggest scripted cost of scrolling
+  // on a phone). Not while the page is zoomed (pageZoom.js tweens its
+  // transform in the same frame), nor after a fresh measure; never on the
+  // board, whose world says where it is (camera.js).
+  let early = null
+  function readEarly() {
+    early = null
+    if (dirty || !enabled || !geometry || root.dataset.mode !== 'page' || page?.lensScale !== undefined) return
+    early = { frames, ...originsNow() }
+  }
+
   function render() {
+    const kept = early
+    early = null
+    const measured = dirty
     if (dirty) measure()
     else if (regeometry && geometry) {
       geometry = lensGeometry(glass.getBoundingClientRect())
@@ -1232,7 +1250,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     if (!geometry) return
     const g = geometry
     const bandChanged = upkeepBand()
-    let { origins, signature } = originsNow()
+    let { origins, signature } = !measured && kept?.frames === frames && page?.lensScale === undefined ? kept : originsNow()
     // A full-screen view (a dialog) covers everything else: blocks outside it
     // can't be seen, so they drop their filters until it closes (some
     // browsers would keep re-running them under the moving view).
@@ -1424,6 +1442,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // Anything that moves blocks around without resizing them (a panel
   // unfolding) asks for a fresh measure with this event.
   document.addEventListener('lens:measure', invalidate)
+  gsap.ticker.add(readEarly, false, true)
   gsap.ticker.add(render)
 
   return {
@@ -1452,6 +1471,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     get moving() { return performance.now() - movedAt < 250 },
     destroy() {
       if (ahead) cancelIdle(ahead)
+      gsap.ticker.remove(readEarly)
       gsap.ticker.remove(render)
       steps.stop()
       calmness.stop()
