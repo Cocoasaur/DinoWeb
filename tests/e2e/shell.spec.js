@@ -2883,6 +2883,10 @@ for (const size of PHONES) {
       await touch('touchMove', [[shot.x + shot.width * (0.8 - k * 0.1), y]])
       await page.waitForTimeout(16)
     }
+    // (Held still a moment before lifting: lifted mid-move, the browser
+    // starts a fling, and the next touch only stops it, with no click, as
+    // on a phone: the tap below would then open nothing.)
+    await page.waitForTimeout(150)
     await touch('touchEnd', [])
     await expect(page.locator('.tv__media .tv__count')).toHaveText('02 / 08', { timeout: 3000 })
     await expect(dialog.locator('.tv__lightbox')).toHaveCount(0)
