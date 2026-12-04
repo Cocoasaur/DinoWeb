@@ -1073,8 +1073,9 @@ html { overflow-x: clip; }
    scrolling view slid Samsung Internet's bars, and the enlarged screenshot
    landed wherever the scroll had left it). The title and its links on
    top, a Description | Screenshots switch (it opens on the description),
-   then one of the two: the notes, their type stepped down to fit
-   (ProjectView.jsx --tv-fit), or the screenshot centred with its steps and
+   then one of the two: the notes, their type stepped down a little and
+   scrolling in their own box (ProjectView.jsx --tv-fit), or the
+   screenshot centred with its steps and
    strip. The other projects along the bottom, on both. */
 [data-layout='page'] .tv__picture[data-tab] {
   grid-template-columns: minmax(0, 1fr);
@@ -1119,13 +1120,30 @@ html { overflow-x: clip; }
 /* (Every thumbnail on one row, however many.) */
 [data-layout='page'] .tv__picture[data-tab] .tv__thumb { width: min(15vw, 84px, calc((100cqw - (var(--n, 4) - 1) * 2vw) / var(--n, 4))); }
 [data-layout='page'] .tv__picture[data-tab] .tv__notes { height: 100%; }
-/* (Room round the notes inside their box, as on the board: the glass
-   carries words near its edges outwards, and a line near the box's edge
-   types itself out, scrollType.js.) */
-[data-layout='page'] .tv__picture[data-tab] .tv__info { height: calc(100% + 10svh); max-height: none; margin: -5svh -4vw; padding: 5svh 4vw; overflow: hidden; gap: calc(2.2svh * var(--tv-fit, 1)); }
+/* The notes scroll in their own box, the title, tabs and other projects
+   staying put (their type steps down a little first, --tv-fit). (Room
+   round them inside the box, as on the board: the glass carries words near
+   its edges outwards, and a line near the box's edge types itself out,
+   scrollType.js. Above, that room fades, so nothing scrolls under the
+   tabs; below, the notes fade out inside their own cell, clear of the
+   other projects' line.) */
+[data-layout='page'] .tv__picture[data-tab] .tv__info {
+  height: calc(100% + 5svh);
+  max-height: none;
+  margin: -5svh -4vw 0;
+  padding: 5svh 4vw 4svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  gap: calc(2.2svh * var(--tv-fit, 1));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 4svh, #000 calc(100% - 4svh), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 4svh, #000 calc(100% - 4svh), transparent 100%);
+}
 [data-layout='page'] .tv__picture[data-tab] .tv__summary { font-size: calc(min(4.2vw, 20px) * var(--tv-fit, 1)); }
 [data-layout='page'] .tv__picture[data-tab] :is(.tv__mine, .tv__chip, .tv__links) { font-size: calc(min(3.6vw, 16px) * var(--tv-fit, 1)); }
-[data-layout='page'] .tv__picture[data-tab] :is(.tv__rail, .tv__more) { display: none; }
+/* (No dial by finger; the cue stays while there is more below.) */
+[data-layout='page'] .tv__picture[data-tab] .tv__rail { display: none; }
+[data-layout='page'] .tv__picture[data-tab] .tv__more { display: block; bottom: 0; font-size: min(3.4vw, 14px); }
 /* Enlarged, the screenshot is alone on the screen. */
 [data-layout='page'] .tv.is-zoomed :is(.tv__top, .tv__tabs, .tv__foot) { opacity: 0; visibility: hidden; }
 [data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2em; margin: 0; padding-top: 1.2svh; }

@@ -212,8 +212,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     }
   }, [])
 
-  // Stacked, the notes fit their tab without scrolling: their type steps
-  // down (to 0.6 of its size at most) until they do.
+  // Stacked, the notes' type steps down a little (to 0.85 of its size at
+  // most, so it stays easy to read) to fit their tab; what still doesn't
+  // fit scrolls in its box.
   useEffect(() => {
     const box = info.current
     if (!stacked || !box) return undefined
@@ -222,7 +223,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
       frame = 0
       let scale = 1
       box.style.setProperty('--tv-fit', '1')
-      while (box.scrollHeight > box.clientHeight + 1 && scale > 0.6) {
+      while (box.scrollHeight > box.clientHeight + 1 && scale > 0.85) {
         scale = Math.round((scale - 0.05) * 100) / 100
         box.style.setProperty('--tv-fit', String(scale))
       }
