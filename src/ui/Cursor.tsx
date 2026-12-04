@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { CURSORS } from './cursors'
+import { CURSORS, type CursorKind } from './cursors'
 
 const SCALE = 2 // screen px per cursor pixel
 // Each cursor as two paths of unit squares: the outline and the fill.
+interface Shape { outline: string; fill: string; width: number; height: number; x: number; y: number }
 const SHAPES = Object.fromEntries(Object.entries(CURSORS).map(([name, [rows, x, y]]) => {
-  const paths = { B: '', W: '' }
+  const paths: Record<string, string> = { B: '', W: '' }
   rows.forEach((row, top) => [...row].forEach((cell, left) => {
     if (cell in paths) paths[cell] += `M${left} ${top}h1v1h-1z`
   }))
   return [name, { outline: paths.B, fill: paths.W, width: Math.max(...rows.map(row => row.length)), height: rows.length, x, y }]
-}))
+})) as Record<CursorKind, Shape>
 const POINTER = 'a, button, [role="button"], summary, label, [data-cursor]'
 
 // The cursor for what is under the pointer: the same rules as cursor.css.
-function kindAt(target) {
+function kindAt(target: EventTarget | null): CursorKind {
   const html = document.documentElement
   if (html.hasAttribute('data-flying')) return 'busy'
   if (html.hasAttribute('data-dragging')) return 'fist'
-  if ((html.hasAttribute('data-overview') || html.hasAttribute('data-far')) && target?.closest?.('[data-cluster-key]')) return 'zoom'
-  const pointer = target?.closest?.(POINTER)
+  const el = target instanceof Element ? target : null
+  if ((html.hasAttribute('data-overview') || html.hasAttribute('data-far')) && el?.closest('[data-cluster-key]')) return 'zoom'
+  const pointer = el?.closest<HTMLElement>(POINTER)
   if (pointer) return pointer.dataset.cursor === 'drag' ? 'open' : 'hand'
   if (html.hasAttribute('data-board')) return 'open'
   return 'arrow'
@@ -32,18 +34,18 @@ function kindAt(target) {
  * elsewhere the system cursors (cursor.css) stay.
  */
 export function Cursor() {
-  const el = useRef(null)
+  const el = useRef<SVGSVGElement>(null)
   const last = useRef({ x: -100, y: -100 })
   const [enabled] = useState(() => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-  const [state, setState] = useState({ kind: 'arrow', shown: false })
+  const [state, setState] = useState<{ kind: CursorKind; shown: boolean }>({ kind: 'arrow', shown: false })
 
   useEffect(() => {
     if (!enabled) return undefined
     const html = document.documentElement
     html.setAttribute('data-dom-cursor', '')
-    let target = null
-    let current = { kind: 'arrow', shown: false }
-    const update = patch => {
+    let target: EventTarget | null = null
+    let current: { kind: CursorKind; shown: boolean } = { kind: 'arrow', shown: false }
+    const update = (patch: Partial<typeof current>) => {
       const next = { ...current, ...patch }
       if (next.kind === current.kind && next.shown === current.shown) return
       current = next
@@ -58,7 +60,7 @@ export function Cursor() {
       if (el.current) el.current.style.transform = `translate3d(${x - shape.x * SCALE}px, ${y - shape.y * SCALE}px, 0)`
     }
     const place = () => { if (!frame) frame = requestAnimationFrame(draw) }
-    const move = event => {
+    const move = (event: PointerEvent) => {
       if (event.pointerType === 'touch') {
         update({ shown: false })
         return
@@ -67,12 +69,12 @@ export function Cursor() {
       place()
       if (!current.shown) update({ shown: true })
     }
-    const over = event => {
+    const over = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
       target = event.target
       update({ kind: kindAt(target), shown: true })
     }
-    const out = event => {
+    const out = (event: PointerEvent) => {
       if (!event.relatedTarget) update({ shown: false })
     }
     const states = new MutationObserver(() => update({ kind: kindAt(target) }))

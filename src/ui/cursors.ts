@@ -6,7 +6,11 @@ import './cursor.css'
 // URL in a CSS variable on :root (--cur-arrow, --cur-hand, …) that cursor.css
 // uses as the real browser cursor wherever the drawn one is off.
 // B: outline (black), W: fill (white), anything else: clear. [map, hotspot x, hotspot y]
-export const CURSORS = {
+/** A cursor: its rows of pixels, and its hotspot. */
+export type CursorMap = [rows: string[], x: number, y: number]
+export type CursorKind = 'arrow' | 'hand' | 'open' | 'fist' | 'zoom' | 'busy'
+
+export const CURSORS: Record<CursorKind, CursorMap> = {
   arrow: [[
     'B',
     'BB',
@@ -121,7 +125,7 @@ export const CURSORS = {
   ], 6, 7],
 }
 
-function toCursor([rows, x, y]) {
+function toCursor([rows, x, y]: CursorMap): string {
   const width = Math.max(...rows.map(row => row.length))
   const rects = rows.flatMap((row, top) => [...row].map((cell, left) => {
     if (cell !== 'B' && cell !== 'W') return ''

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type DependencyList, type RefObject } from 'react'
 import { gsap } from '../motion/gsap'
 import { splitChars, typeText, hideText } from '../motion/text'
 import { splitUnits } from '../lens/units'
@@ -22,7 +22,7 @@ const SHUT = '125%' // a bottom inset that, with TOP_BLEED on top, shows nothing
 // Entrances for anything marked data-r, by kind. They move the element
 // through CSS variables read by its `translate` and `scale` (sections.css),
 // because the lens owns `transform`.
-const REVEALS = {
+const REVEALS: Record<string, { from: gsap.TweenVars; to: gsap.TweenVars; duration: number; ease: string }> = {
   up: { from: { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.7em' }, to: { clipPath: `inset(${TOP_BLEED} ${BLEED} -20% ${BLEED})`, '--ry': '0em' }, duration: 0.9, ease: 'power4.out' },
   rule: { from: { '--rsx': 0 }, to: { '--rsx': 1 }, duration: 1.1, ease: 'power4.inOut' },
   fade: { from: { autoAlpha: 0 }, to: { autoAlpha: 1 }, duration: 0.5, ease: 'steps(4)' },
@@ -31,7 +31,8 @@ const REVEALS = {
 const CLEAR = ['--ry', '--rs', '--rsx', 'clip-path', 'opacity', 'visibility']
 
 // Kinds that animate the element's insides rather than the element itself.
-const INSIDE = {
+type Entrance = (el: HTMLElement, delay: number) => gsap.core.Tween | null
+const INSIDE: Record<string, Entrance> = {
   // Letters rise out of their word, each a beat after the last.
   chars(el, delay) {
     const chars = splitChars(el)
@@ -76,7 +77,7 @@ let handAt = -Infinity
 const FLING_SPEED = 1.5
 const FLING_HOLD_MS = 250
 let flingUntil = -Infinity
-function passing(el, destination) {
+function passing(el: Element, destination: Element | null): boolean {
   const html = document.documentElement
   if (!html.hasAttribute('data-board')) return performance.now() < flingUntil
   if (html.hasAttribute('data-far') || html.hasAttribute('data-overview')) return true
@@ -92,21 +93,21 @@ function passing(el, destination) {
  * they are done by the time it lands; whatever the camera only passes
  * shows at once.
  */
-export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
+export function useReveals(rootRef: RefObject<HTMLElement | null>, { disabled = false, deps = [] }: { disabled?: boolean; deps?: DependencyList } = {}): void {
   useEffect(() => {
     const root = rootRef.current
     if (!root) return undefined
-    const pending = [...root.querySelectorAll('[data-r]:not([data-shown])')]
+    const pending = [...root.querySelectorAll<HTMLElement>('[data-r]:not([data-shown])')]
     if (disabled) {
       for (const el of pending) el.dataset.shown = ''
       return undefined
     }
-    let queue = []
+    let queue: HTMLElement[] = []
     let frame = 0
     // Entrances under way, to finish at once if a fling starts. (Not the
     // typing, which shows its text in turn rather than sliding it.)
-    let live = new Set()
-    const playing = (tween, kind) => {
+    let live = new Set<gsap.core.Tween>()
+    const playing = (tween: gsap.core.Tween | null, kind?: string) => {
       if (!tween || kind === 'scramble' || typeof tween.progress !== 'function') return
       for (const done of live) if (done.progress() >= 1) live.delete(done)
       live.add(tween)
@@ -128,7 +129,7 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
       }
       flingUntil = at + FLING_HOLD_MS
     })
-    let destination = null // the section a flight is landing on
+    let destination: Element | null = null // the section a flight is landing on
     let landing = false // this batch is a flight's destination: built quickly
     const flush = () => {
       frame = 0
@@ -147,19 +148,21 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
         if (animated >= MAX_ANIMATED || (!quick && passing(el, destination))) return
         const index = animated++
         const delay = index * step + (quick ? Math.min(0.3, Number(el.dataset.delay || 0)) : Number(el.dataset.delay || 0))
-        if (INSIDE[el.dataset.r]) {
-          playing(INSIDE[el.dataset.r](el, delay), el.dataset.r)
+        const kind = el.dataset.r ?? ''
+        const inside = INSIDE[kind]
+        if (inside) {
+          playing(inside(el, delay), kind)
           return
         }
-        const { from, to, duration, ease } = REVEALS[el.dataset.r] ?? REVEALS.fade
+        const { from, to, duration, ease } = REVEALS[kind] ?? REVEALS.fade
         playing(gsap.fromTo(el, from, { ...to, duration, ease, delay, onComplete: () => { for (const name of CLEAR) el.style.removeProperty(name) } }))
       })
     }
-    const seen = entries => {
+    const seen = (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         observer.unobserve(entry.target)
-        queue.push(entry.target)
+        queue.push(entry.target as HTMLElement)
       }
       if (queue.length && !frame) frame = requestAnimationFrame(flush)
     }
@@ -192,10 +195,10 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
     drags.observe(html, { attributes: true, attributeFilter: ['data-dragging'] })
     window.addEventListener('wheel', hand, { passive: true })
     // A flight to a section: its entrances start now, on the way.
-    const flight = event => {
-      destination = event.detail?.target ?? null
+    const flight = (event: Event) => {
+      destination = (event as CustomEvent<{ target?: Element } | undefined>).detail?.target ?? null
       if (!booted || !destination) return
-      const waiting = [...destination.querySelectorAll('[data-r]:not([data-shown])')]
+      const waiting = [...destination.querySelectorAll<HTMLElement>('[data-r]:not([data-shown])')]
       if (!waiting.length) return
       for (const el of waiting) {
         observer.unobserve(el)
@@ -210,7 +213,7 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
     const added = new MutationObserver(records => {
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (node.nodeType !== 1) continue
+          if (!(node instanceof Element)) continue
           if (!booted) continue
           if (node.matches('[data-r]:not([data-shown])')) observer.observe(node)
           for (const el of node.querySelectorAll('[data-r]:not([data-shown])')) observer.observe(el)
@@ -220,8 +223,9 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
     added.observe(root, { childList: true, subtree: true })
     // Tabbing to something not yet revealed shows it at once, so keyboard
     // users can always reach and read what they focus.
-    const focused = event => {
-      for (let el = event.target.closest?.('[data-r]:not([data-shown])'); el; el = el.parentElement?.closest('[data-r]:not([data-shown])')) {
+    const focused = (event: FocusEvent) => {
+      const start = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-r]:not([data-shown])') : null
+      for (let el: HTMLElement | null | undefined = start; el; el = el.parentElement?.closest<HTMLElement>('[data-r]:not([data-shown])')) {
         observer.unobserve(el)
         el.dataset.shown = ''
       }
