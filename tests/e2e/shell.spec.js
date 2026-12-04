@@ -2712,6 +2712,10 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
   test(`${size.name}: opening the résumé zooms in on its name; the page sits centred above the bar, and zoomed keeps a margin to the glass`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
     const page = await context.newPage()
+    // (Word by word: calm, while the page zooms the name's whole row is bent,
+    // and its box reads where the bend carries the row, not where the zoom
+    // aimed. On screen the words are in the same place either way.)
+    await page.addInitScript(() => sessionStorage.setItem('lens-calm-pin', 'off'))
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     const link = page.locator('#experience [data-doc-link="resume"]')
