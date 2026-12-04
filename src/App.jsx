@@ -40,6 +40,19 @@ import './sections/sections.css'
 const ZOOM = 0.9
 const CUT_LEAD = 0.16
 
+// Phones and tablets: the map of the board, a tap away (a pinch opens it
+// too). It reads "back" while the map is open (board.css).
+function MapButton({ camera }) {
+  return (
+    <div className="hud hud--map">
+      <button type="button" className="hud__map label" onClick={() => camera.current?.toggleOverview()} aria-label="Map of the whole board">
+        <span className="hud__open">map</span>
+        <span className="hud__back" aria-hidden="true">back</span>
+      </button>
+    </div>
+  )
+}
+
 export default function App() {
   const content = useRef(null)
   const reducedMotion = useReducedMotion()
@@ -170,6 +183,7 @@ export default function App() {
         cameraRef={camera}
         overlay={overlay}
         viewOpen={Boolean(view)}
+        hud={mode === 'board' && layout === 'page' ? <MapButton camera={camera} /> : null}
       >
         <div ref={content} inert={Boolean(channel || cert || doc)}>
           <main>

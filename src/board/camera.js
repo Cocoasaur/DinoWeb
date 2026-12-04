@@ -17,6 +17,10 @@ const FRICTION = 0.3 // seconds for a fling to lose ~63% of its speed
 const DRAG_START = 5 // px before a press becomes a drag
 // …by finger: a tap wobbles more than a click, and must stay a tap.
 const TOUCH_DRAG_START = 10
+// A pinch let go zoomed out past this opens the map of the board (the
+// overview); short of it, the board springs back in to a section. Never an
+// in-between zoom, with columns cut off side by side.
+const PINCH_MAP = 0.8
 const PAN_SPEED = 640 // px/s, arrow keys
 // A long flight used to hop out (to 0.75) on the way: that showed the open
 // board between and beyond the sections. Flights keep their zoom now, and
@@ -733,6 +737,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   function movePinch() {
     const { d, mid } = pair()
+    pinch.last = mid
     const from = pinch.cam
     const z = clamp(from.z * (d / pinch.d), overview ? Math.min(MIN_ZOOM, from.z) : MIN_ZOOM, MAX_ZOOM)
     // The board point that was under the fingers' middle stays under it.
@@ -746,12 +751,23 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
   }
   function endPinch() {
+    const at = pinch.last ?? pinch.mid
     pinch = null
     root.removeAttribute('data-dragging')
     // (The click a lifting finger may send is not a click.)
     window.addEventListener('click', swallow, { capture: true, once: true })
     window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 60)
-    settleSoon(180)
+    if (overview) return
+    if (cam.z < PINCH_MAP) {
+      setOverview(true)
+      // (Back from the map: where the pinch began, at full size.)
+      overview = { ...cam, z: 1 }
+      return
+    }
+    // Back in to full size about the fingers' middle, onto a section.
+    const wx = cam.x + (at.x - W / 2) / cam.z
+    const wy = cam.y + (at.y - H / 2) / cam.z
+    flyTo({ x: wx - (at.x - W / 2), y: wy - (at.y - H / 2), z: 1 }, { duration: 0.45, ease: 'power3.out', hop: false })
   }
   const move = event => {
     // (Pointer jitter under LOOK_JITTER px doesn't move the lean. Over something to
