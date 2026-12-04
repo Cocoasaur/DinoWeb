@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 // How far two fingers must spread (or close) to step the zoom once.
 const PINCH_IN = 1.3
@@ -24,7 +24,21 @@ const TAP_PX = 24
  * `isPicture(target)`: whether an event's target is the picture itself (only
  * there does a double tap zoom, or a drag pan).
  */
-export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = () => true, enabled = true }) {
+type Point = { x: number; y: number }
+
+export interface ZoomGestures {
+  /** The current step (0: whole). */
+  zoom: number
+  /** Zooms to a step, keeping the screen point `at` where it is. */
+  zoomTo: (step: number, at: Point) => void
+  /** The step a double tap zooms in to. */
+  tapZoom?: number
+  /** Whether an event's target is the picture itself. */
+  isPicture?: (target: EventTarget | null) => boolean
+  enabled?: boolean
+}
+
+export function useZoomGestures(ref: RefObject<HTMLElement | null>, { zoom, zoomTo, tapZoom = 2, isPicture = () => true, enabled = true }: ZoomGestures): void {
   // (The latest values, read by listeners attached once.)
   const latest = useRef({ zoom, zoomTo, tapZoom, isPicture, enabled })
   useLayoutEffect(() => {
@@ -34,10 +48,10 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
   useEffect(() => {
     const el = ref.current
     if (!el) return undefined
-    const touches = new Map() // pointerId -> { x, y }
-    let pinch = null // { base } the fingers' distance the last step was taken at
-    let pan = null // a mouse drag: where it began, and the scroll then
-    let lastTap = null // { t, x, y }
+    const touches = new Map<number, Point>() // pointerId -> { x, y }
+    let pinch: { base: number } | null = null // the fingers' distance the last step was taken at
+    let pan: { x: number; y: number; left: number; top: number } | null = null // a mouse drag: where it began, and the scroll then
+    let lastTap: { t: number; x: number; y: number } | null = null
     let tapped = 0 // when a double tap last zoomed (the browser may follow it with a dblclick)
     let panned = false
 
@@ -50,14 +64,14 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     }
 
-    const wheel = event => {
+    const wheel = (event: WheelEvent) => {
       const now = latest.current
       if (!now.enabled || (!event.ctrlKey && !event.metaKey)) return
       event.preventDefault()
       now.zoomTo(now.zoom + (event.deltaY < 0 ? 1 : -1), { x: event.clientX, y: event.clientY })
     }
 
-    const down = event => {
+    const down = (event: PointerEvent) => {
       const now = latest.current
       if (!now.enabled) return
       if (event.pointerType === 'touch') {
@@ -71,7 +85,7 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
       el.setAttribute('data-panning', '')
     }
 
-    const move = event => {
+    const move = (event: PointerEvent) => {
       if (touches.has(event.pointerId)) {
         touches.set(event.pointerId, { x: event.clientX, y: event.clientY })
         if (!pinch || touches.size !== 2) return
@@ -91,7 +105,7 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
       el.scrollTop = pan.top - dy
     }
 
-    const up = event => {
+    const up = (event: PointerEvent) => {
       if (touches.has(event.pointerId)) {
         touches.delete(event.pointerId)
         if (touches.size < 2) pinch = null
@@ -103,16 +117,16 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
     }
 
     // A double click (or a double tap: two quick taps in one place).
-    const zoomAt = (x, y, target) => {
+    const zoomAt = (x: number, y: number, target: EventTarget | null) => {
       const now = latest.current
       if (!now.enabled || !now.isPicture(target)) return
       now.zoomTo(now.zoom === 0 ? now.tapZoom : 0, { x, y })
     }
-    const dblclick = event => {
+    const dblclick = (event: MouseEvent) => {
       if (performance.now() - tapped < 600) return
       zoomAt(event.clientX, event.clientY, event.target)
     }
-    const tap = event => {
+    const tap = (event: PointerEvent) => {
       if (event.pointerType !== 'touch' || touches.size) return
       const t = performance.now()
       const was = lastTap
@@ -124,7 +138,7 @@ export function useZoomGestures(ref, { zoom, zoomTo, tapZoom = 2, isPicture = ()
       }
     }
     // (A drag that panned is not a click: the view stays open.)
-    const click = event => {
+    const click = (event: MouseEvent) => {
       if (!panned) return
       panned = false
       event.stopPropagation()

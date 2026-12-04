@@ -2,13 +2,13 @@ import { useEffect, useRef } from 'react'
 import { gsap } from '../motion/gsap'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useEnter } from '../hooks/useEnter'
-import { FACETS, EYES, EYE_R, VIEW, CENTRE, centroid } from './dino-shape'
+import { FACETS, EYES, EYE_R, VIEW, CENTRE, centroid, type Facet } from './dino-shape'
 import './dino.css'
 
 // Pixel sparkles around the dino, in the site's square-marker style.
 const SPARKS = [[-20, 60], [480, 40], [430, 330], [-30, 300], [380, 500], [40, 560], [520, 200], [180, -30]]
 // Which way each facet steps out in the exploded view (a unit vector).
-const OFFSETS = Object.fromEntries(FACETS.map(item => {
+const OFFSETS: Record<string, [number, number]> = Object.fromEntries(FACETS.map(item => {
   const [x, y] = centroid(item)
   const dx = x - CENTRE[0]
   const dy = y - CENTRE[1]
@@ -18,9 +18,9 @@ const OFFSETS = Object.fromEntries(FACETS.map(item => {
 const NECK = '264px 268px' // where the head turns
 const FEET = '228px 520px' // where the whole dino leans from
 
-const lighter = hex => {
+const lighter = (hex: string): string => {
   const value = parseInt(hex.slice(1), 16)
-  const mix = channel => Math.round(channel + (255 - channel) * 0.45)
+  const mix = (channel: number) => Math.round(channel + (255 - channel) * 0.45)
   return `rgb(${mix(value >> 16)},${mix((value >> 8) & 255)},${mix(value & 255)})`
 }
 
@@ -36,8 +36,26 @@ const lighter = hex => {
  * drawing. `active: 'all'` explodes every facet. `onActive(id | null)`
  * reports the pointer entering or leaving a linked facet.
  */
-export function Dino({ className = '', links = {}, active = null, onActive }) {
-  const root = useRef(null)
+/** A section hung on a facet: the facet links there and floods with its colour. */
+export interface DinoLink {
+  id: string
+  href: string
+  color: string
+  /** The text colour on `color` (the eyes take it). */
+  ink?: string
+}
+
+interface DinoProps {
+  className?: string
+  /** Sections by facet name. */
+  links?: Record<string, DinoLink>
+  /** The active section's id, or 'all' for every facet. */
+  active?: string | null
+  onActive?: (id: string | null) => void
+}
+
+export function Dino({ className = '', links = {}, active = null, onActive }: DinoProps) {
+  const root = useRef<SVGSVGElement>(null)
   const ready = useRef(false)
   const reducedMotion = useReducedMotion()
 
@@ -45,7 +63,8 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
   useEnter(root, () => {
     if (reducedMotion) return undefined
     const svg = root.current
-    const facets = svg.querySelectorAll('.dino__facet')
+    if (!svg) return undefined
+    const facets = svg.querySelectorAll<SVGPolygonElement>('.dino__facet')
     const eyes = svg.querySelectorAll('.dino__eye')
     const sparks = svg.querySelectorAll('.dino__spark')
     const body = svg.querySelector('.dino__body')
@@ -53,8 +72,8 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
     // The loops that run while the dino idles; paused whenever it can't be
     // seen, the board is being dragged, or it sits at the rim of the glass
     // (where the lens splits its colours, which would then redo every frame).
-    const loops = []
-    const calls = { blink: null, shimmer: null }
+    const loops: gsap.core.Tween[] = []
+    const calls: { blink: gsap.core.Tween | null; shimmer: gsap.core.Tween | null } = { blink: null, shimmer: null }
     let running = true
 
     const intro = gsap.timeline({ delay: 0.35, onComplete: () => { ready.current = true } })
@@ -88,7 +107,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
     // One facet at a time catches the light.
     const shimmer = () => {
       const facet = gsap.utils.random([...facets])
-      gsap.to(facet, { attr: { fill: lighter(facet.dataset.fill) }, duration: 0.18, ease: 'steps(2)', yoyo: true, repeat: 1 })
+      gsap.to(facet, { attr: { fill: lighter(facet.dataset.fill ?? '#000000') }, duration: 0.18, ease: 'steps(2)', yoyo: true, repeat: 1 })
       calls.shimmer = gsap.delayedCall(gsap.utils.random(0.9, 1.8), shimmer)
       if (!running) calls.shimmer.pause()
     }
@@ -116,7 +135,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
     gsap.set(body, { transformOrigin: FEET })
     // (The dino's place on screen is read once per frame at most, never in
     // the middle of a burst of pointer events.)
-    let pointerX = null
+    let pointerX: number | null = null
     let frame = 0
     const aim = () => {
       frame = 0
@@ -127,7 +146,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
       turn(dx * 3)
       lean(dx * 3)
     }
-    const look = event => {
+    const look = (event: PointerEvent) => {
       pointerX = event.clientX
       if (!frame) frame = requestAnimationFrame(aim)
     }
@@ -171,23 +190,24 @@ export function Dino({ className = '', links = {}, active = null, onActive }) {
   // middle of the dino through its own centre; 'all' moves every facet.
   useEffect(() => {
     if (reducedMotion || !ready.current) return
-    const facets = root.current.querySelectorAll('.dino__facet')
+    const facets = root.current?.querySelectorAll<SVGPolygonElement>('.dino__facet') ?? []
     facets.forEach(facet => {
       const out = active === 'all' || (active && facet.dataset.section === active)
-      const [cx, cy] = OFFSETS[facet.dataset.name]
+      const [cx, cy] = OFFSETS[facet.dataset.name ?? ''] ?? [0, 0]
       const reach = active === 'all' ? 26 : 18
       gsap.to(facet, { x: out ? cx * reach : 0, y: out ? cy * reach : 0, duration: out ? 0.4 : 0.5, ease: out ? 'steps(4)' : 'power3.out', overwrite: 'auto' })
     })
   }, [active, reducedMotion])
 
   // A click flashes the chosen facet on its way out.
-  const flash = name => {
+  const flash = (name: string) => {
     if (reducedMotion) return
-    const polygon = root.current.querySelector(`.dino__facet[data-name="${name}"]`)
+    const polygon = root.current?.querySelector(`.dino__facet[data-name="${name}"]`)
+    if (!polygon) return
     gsap.fromTo(polygon, { fillOpacity: 0.2 }, { fillOpacity: 1, duration: 0.3, ease: 'steps(3)', clearProps: 'fill-opacity' })
   }
 
-  const facet = item => {
+  const facet = (item: Facet) => {
     const link = links[item.name]
     return (
       <polygon

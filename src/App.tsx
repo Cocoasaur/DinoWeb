@@ -19,10 +19,12 @@ const ProjectView = lazy(() => loadProject().then(m => ({ default: m.ProjectView
 const CertView = lazy(() => loadCert().then(m => ({ default: m.CertView })))
 const DocView = lazy(() => loadDoc().then(m => ({ default: m.DocView })))
 import { ScreenStatic } from './ui/ScreenStatic'
+import type { StaticHandle } from './ui/Static'
 // The sections after home: their code (sections/later.js) is fetched as the
 // loading screen lifts, and they mount one by one behind it.
 const loadLater = () => import('./sections/later')
-const later = name => lazy(() => loadLater().then(m => ({ default: m[name] })))
+// (Generic, so each section keeps its own props.)
+const later = <K extends 'Works' | 'Experience' | 'About' | 'Certificates' | 'Craft' | 'Contact'>(name: K) => lazy(() => loadLater().then(m => ({ default: m[name] })))
 const Works = later('Works')
 const Experience = later('Experience')
 const About = later('About')
@@ -44,28 +46,39 @@ import './sections/sections.css'
 const ZOOM = 0.9
 const CUT_LEAD = 0.16
 
+/** The board's camera (board/camera.js), as far as App drives it. */
+interface Camera {
+  /** Zoom in on `el` and hold the board still until release(). */
+  focusOn(el: Element, options?: { duration?: number }): void
+  release(options?: { duration?: number }): void
+  /** Focus back to `el` once the camera has come back to it. */
+  handBack?(el: Element | null): void
+}
+
+type Opened = { index: number; from: HTMLImageElement | null }
+
 export default function App() {
-  const content = useRef(null)
+  const content = useRef<HTMLDivElement>(null)
   const reducedMotion = useReducedMotion()
   const mode = useMode()
   const layout = useLayout()
-  const camera = useRef(null)
+  const camera = useRef<Camera | null>(null)
   // What is open full screen: a project's channel, a certificate or a
   // document (the résumé or the CV), or nothing.
-  const [channel, setChannel] = useState(null)
-  const [cert, setCert] = useState(null)
-  const [doc, setDoc] = useState(null)
-  const opener = useRef(null)
+  const [channel, setChannel] = useState<Opened | null>(null)
+  const [cert, setCert] = useState<Opened | null>(null)
+  const [doc, setDoc] = useState<{ id: string } | null>(null)
+  const opener = useRef<Element | null>(null)
   // Focus back to what opened a view, as it closes (the board doesn't follow
   // it; the phone's page zoom has nothing to follow).
-  const giveBack = el => (camera.current?.handBack ? camera.current.handBack(el) : el?.focus?.({ preventScroll: true }))
-  const screen = useRef(null)
+  const giveBack = (el: Element | null) => (camera.current?.handBack ? camera.current.handBack(el) : el instanceof HTMLElement && el.focus({ preventScroll: true }))
+  const screen = useRef<StaticHandle>(null)
   const busy = useRef(false)
 
   // Opening: the CRT's picture zooms in on what was clicked, and as it lands
   // the screen cuts through static to the view. (On phones and tablets the
   // page zooms instead of the board's camera: pageZoom.js.)
-  const enter = useCallback((el, show) => {
+  const enter = useCallback((el: Element | null | undefined, show: () => void) => {
     if (busy.current) return
     opener.current = el ?? document.activeElement
     if (reducedMotion) {
@@ -84,7 +97,7 @@ export default function App() {
   }, [reducedMotion])
 
   // Closing: the reverse; static cuts back to the board, which zooms back out.
-  const leave = useCallback(hide => {
+  const leave = useCallback((hide: () => void) => {
     const back = () => {
       hide()
       camera.current?.release({ duration: reducedMotion ? 0 : ZOOM })
@@ -97,21 +110,21 @@ export default function App() {
   // A project or a certificate opens without static: the screen zooms in on
   // its card while its picture flies into its full-screen place (ProjectView,
   // CertView), and back the same way.
-  const open = useCallback((index, el) => {
+  const open = useCallback((index: number, el?: Element | null) => {
     loadProject()
     if (busy.current) return
     opener.current = el ?? document.activeElement
     if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
-    setChannel({ index, from: el?.querySelector('[data-bent] img') ?? null })
+    setChannel({ index, from: el?.querySelector<HTMLImageElement>('[data-bent] img') ?? null })
   }, [reducedMotion])
   // (Tuned in, ↑ ↓: no card to fly from.)
-  const tune = useCallback(index => setChannel({ index, from: null }), [])
+  const tune = useCallback((index: number) => setChannel({ index, from: null }), [])
   const closedChannel = useCallback(() => {
     setChannel(null)
     // (Once the board is no longer inert.)
     requestAnimationFrame(() => giveBack(opener.current))
   }, [])
-  const openCert = useCallback((index, el) => {
+  const openCert = useCallback((index: number, el?: Element | null) => {
     loadCert()
     if (busy.current) return
     opener.current = el ?? document.activeElement
@@ -124,7 +137,7 @@ export default function App() {
     // (Once the board is no longer inert.)
     requestAnimationFrame(() => giveBack(opener.current))
   }, [])
-  const openDoc = useCallback((id, el) => {
+  const openDoc = useCallback((id: string, el?: Element | null) => {
     loadDoc()
     enter(el, () => setDoc({ id }))
   }, [enter])
@@ -155,8 +168,9 @@ export default function App() {
   const [mounted, setMounted] = useState(1)
   const total = 7
   useEffect(() => {
-    const later = window.requestIdleCallback ?? (callback => window.setTimeout(callback, 16))
-    const cancel = window.cancelIdleCallback ?? window.clearTimeout
+    // (Safari has no idle callbacks: a short timeout stands in.)
+    const later: (callback: () => void, options?: IdleRequestOptions) => number = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 16))
+    const cancel: (id: number) => void = window.cancelIdleCallback ?? window.clearTimeout
     // (All in, the last section drawn (its code may still be on its way):
     // the loading screen, long since lifted, may leave the page.)
     const settle = () => {

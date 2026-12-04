@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useZoomGestures } from '../hooks/useZoomGestures'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
-import { Static } from '../ui/Static'
+import { Static, type StaticHandle } from '../ui/Static'
 import { BentImage } from '../ui/BentImage'
 import { Arrow } from '../ui/Arrow'
 import { DOCUMENTS } from '../content/experience'
@@ -23,22 +23,23 @@ import { two } from '../ui/format'
 // How close the pages can be looked at.
 const ZOOMS = [1, 1.5, 2, 3]
 
-export function DocView({ id, onClose }) {
-  const doc = DOCUMENTS.find(item => item.id === id)
+export function DocView({ id, onClose }: { id: string; onClose: () => void }) {
+  // (App opens it only for a document's own id.)
+  const doc = DOCUMENTS.find(item => item.id === id) ?? DOCUMENTS[0]
   const count = doc.images.length
   const [page, setPage] = useState(0)
   const [zoom, setZoom] = useState(0) // index into ZOOMS
   // Where to keep still while zooming: a point of the pages (0–1 of their
   // scrolling size) and where it is on screen.
-  const anchor = useRef(null)
+  const anchor = useRef<{ u: number; v: number; x: number; y: number } | null>(null)
   const reducedMotion = useReducedMotion()
-  const root = useRef(null)
-  const backdrop = useRef(null)
-  const strip = useRef(null)
-  const first = useRef(null)
-  const hud = useRef(null)
-  const noise = useRef(null)
-  const close = useRef(null)
+  const root = useRef<HTMLDivElement>(null)
+  const backdrop = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const first = useRef<HTMLElement>(null)
+  const hud = useRef<HTMLDivElement>(null)
+  const noise = useRef<StaticHandle>(null)
+  const close = useRef<HTMLButtonElement>(null)
   const leaving = useRef(false)
 
   useParallax(root, { disabled: reducedMotion })
@@ -71,19 +72,22 @@ export function DocView({ id, onClose }) {
 
   // The page counter follows the scroll.
   useEffect(() => {
-    const pages = [...strip.current.querySelectorAll('.doc__page')]
+    const scroller = strip.current
+    if (!scroller) return undefined
+    const pages = [...scroller.querySelectorAll('.doc__page')]
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) setPage(pages.indexOf(entry.target))
-    }, { root: strip.current, threshold: 0.55 })
+    }, { root: scroller, threshold: 0.55 })
     for (const el of pages) observer.observe(el)
     return () => observer.disconnect()
   }, [])
 
   // Zoom, keeping the point under the pointer (or the middle) where it is.
-  function zoomTo(next, at) {
+  function zoomTo(next: number, at?: { x: number; y: number }) {
     const target = Math.max(0, Math.min(ZOOMS.length - 1, next))
     if (target === zoom) return
     const el = strip.current
+    if (!el) return
     const box = el.getBoundingClientRect()
     const x = at ? at.x - box.left : box.width / 2
     const y = at ? at.y - box.top : box.height / 2
@@ -93,7 +97,7 @@ export function DocView({ id, onClose }) {
   useLayoutEffect(() => {
     const el = strip.current
     const a = anchor.current
-    if (!a) return
+    if (!a || !el) return
     anchor.current = null
     el.scrollLeft = a.u * el.scrollWidth - a.x
     el.scrollTop = a.v * el.scrollHeight - a.y
@@ -103,11 +107,11 @@ export function DocView({ id, onClose }) {
 
   // Ctrl/⌘ + wheel or a trackpad's pinch, two fingers on a touch screen,
   // or a double tap zoom; dragging pans when zoomed (useZoomGestures).
-  useZoomGestures(strip, { zoom, zoomTo, isPicture: target => Boolean(target.closest?.('.doc__page')) })
+  useZoomGestures(strip, { zoom, zoomTo, isPicture: target => target instanceof Element && Boolean(target.closest('.doc__page')) })
 
-  function go(step) {
+  function go(step: number) {
     const next = Math.max(0, Math.min(count - 1, page + step))
-    strip.current.querySelectorAll('.doc__page')[next]?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' })
+    strip.current?.querySelectorAll('.doc__page')[next]?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' })
     setPage(next)
   }
 
@@ -121,7 +125,7 @@ export function DocView({ id, onClose }) {
   // Keys: ← → ↑ ↓ pages, Esc back. (Before the first paint: the view shows
   // on it, and a key pressed the moment it appears must not be missed.)
   useLayoutEffect(() => {
-    const onKey = event => {
+    const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss()
       else if (event.key === '+' || event.key === '=') zoomTo(zoom + 1)
       else if (event.key === '-' || event.key === '_') zoomTo(zoom - 1)

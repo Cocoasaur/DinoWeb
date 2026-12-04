@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import type { Project } from '../content/types'
 import { useLayout } from '../board/useMode'
 import { Photo } from '../ui/Photo'
 import { Arrow } from '../ui/Arrow'
@@ -14,7 +15,11 @@ const GITHUB = CONTACT.socials.find(social => social.label === 'GitHub')?.href
 const INSET_SCALE = 0.86
 // …and start below the section's heading.
 const GUIDE_TOP = 8
-const SPOTS = [
+type Spot = { x: number; y: number; w: number }
+/** Opens project `index`, zooming in from the card's button. */
+type OnOpen = (index: number, from: HTMLElement) => void
+
+const SPOTS: Spot[] = [
   { x: 3, y: 13, w: 46 },
   { x: 54, y: 8, w: 40 },
   { x: 58, y: 44, w: 37 },
@@ -30,25 +35,28 @@ const SPOTS = [
  * pointed at, the beam redraws its title and a scanline sweeps the picture;
  * clicking tunes in, full screen.
  */
-export default function Works({ onOpen }) {
+export default function Works({ onOpen }: { onOpen: OnOpen }) {
   // (The channel guide is the wide board's; phones and tablets get the reel.)
   const board = useLayout() === 'board'
-  const section = useRef(null)
+  const section = useRef<HTMLElement>(null)
 
   // Which card is nearest the middle of the glass (only while the works
   // are on screen and the board is moving, and once it comes to rest).
   useEffect(() => {
     if (!board) return undefined
     const el = section.current
+    if (!el) return undefined
     let timer = 0
-    let near = null
+    let near: Element | null = null
     const check = () => {
       const W = window.innerWidth
       const H = window.innerHeight
-      let best = null
+      let best: Element | null = null
       let bestDistance = Infinity
       for (const card of el.querySelectorAll('.work')) {
-        const r = card.querySelector('.work__image').getBoundingClientRect()
+        const image = card.querySelector('.work__image')
+        if (!image) continue
+        const r = image.getBoundingClientRect()
         if (r.right < 0 || r.left > W || r.bottom < 0 || r.top > H) continue
         const distance = Math.hypot(r.left + r.width / 2 - W / 2, r.top + r.height / 2 - H / 2)
         if (distance < bestDistance) {
@@ -122,7 +130,7 @@ const SCROLL_DRIVEN = typeof CSS !== 'undefined' && CSS.supports?.('(animation-t
 const SEGMENTS = Array.from({ length: 20 }, (_, i) => i)
 // (Still: under reduced motion, and on the board on a phone, where nothing
 // scrolls to slide the row: the cards stack.)
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('.lens')?.dataset.mode === 'board'
+const still = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector<HTMLElement>('.lens')?.dataset.mode === 'board'
 
 /**
  * On phones and tablets (the scrolling page) the page's own scroll slides
@@ -133,9 +141,9 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
  * pin and the row are lens frames, so the cards bend where they show. With
  * reduced motion nothing pins: the cards stack.
  */
-function Reel({ section, head, all, onOpen }) {
-  const pin = useRef(null)
-  const track = useRef(null)
+function Reel({ section, head, all, onOpen }: { section: RefObject<HTMLElement | null>; head: ReactNode; all: ReactNode; onOpen: OnOpen }) {
+  const pin = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const count = PROJECTS.length
 
@@ -152,18 +160,18 @@ function Reel({ section, head, all, onOpen }) {
     // where each card starts along the row.
     let top = 0
     let span = 0
-    let starts = []
+    let starts: number[] = []
     // How far the row has to travel: until the last card rests where the
     // first one did (centred, sections.css).
     const measure = () => {
-      const first = row.firstElementChild
-      const last = row.lastElementChild
-      run = still() || !first ? 0 : Math.max(0, Math.round(last.offsetLeft - first.offsetLeft))
+      const first = row.firstElementChild as HTMLElement | null
+      const last = row.lastElementChild as HTMLElement | null
+      run = still() || !first || !last ? 0 : Math.max(0, Math.round(last.offsetLeft - first.offsetLeft))
       host.style.setProperty('--works-run', `${run}px`)
       y = pageScroller().scrollTop
       top = host.getBoundingClientRect().top + y
       span = host.offsetHeight - box.offsetHeight
-      starts = [...row.children].map(card => card.offsetLeft - (first?.offsetLeft ?? 0))
+      starts = [...row.children].map(card => (card as HTMLElement).offsetLeft - (first?.offsetLeft ?? 0))
       shown = -1
       follow()
     }
@@ -182,7 +190,7 @@ function Reel({ section, head, all, onOpen }) {
       shown = p
       if (!SCROLL_DRIVEN && !still()) {
         row.style.translate = `${(-p * run).toFixed(1)}px 0`
-        box.querySelectorAll('.works__fill').forEach((fill, i) => { fill.style.opacity = p * SEGMENTS.length > i ? '1' : '0' })
+        box.querySelectorAll<HTMLElement>('.works__fill').forEach((fill, i) => { fill.style.opacity = p * SEGMENTS.length > i ? '1' : '0' })
       }
       // (The card in front: the one whose start the row has slid to.)
       const slid = p * run
@@ -195,10 +203,10 @@ function Reel({ section, head, all, onOpen }) {
       if (!frame) frame = requestAnimationFrame(follow)
     }
     // Tabbing to a card scrolls the page to where that card is in front.
-    const onFocus = event => {
-      const card = event.target.closest?.('.work')
+    const onFocus = (event: FocusEvent) => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.work') : null
       if (!card || still()) return
-      const first = row.children[0]
+      const first = row.children[0] as HTMLElement
       const span = host.offsetHeight - box.offsetHeight
       // (How far through the run this card's start lines up with the first's.)
       const share = run ? Math.min(1, (card.offsetLeft - first.offsetLeft) / run) : 0
@@ -247,11 +255,11 @@ function Reel({ section, head, all, onOpen }) {
   )
 }
 
-function Work({ project, index, spot, onOpen }) {
+function Work({ project, index, spot, onOpen }: { project: Project; index: number; spot: Spot | null; onOpen: OnOpen }) {
   // (The guide's spots, set inside the section's inset: clear of the rim.)
   const style = spot ? { left: `calc(var(--inset) + ${spot.x * INSET_SCALE}vw)`, top: `${spot.y + GUIDE_TOP}vw`, width: `${spot.w * INSET_SCALE}vw` } : undefined
   // The screen zooms in on this card (App).
-  const open = event => onOpen(index, event.currentTarget)
+  const open = (event: MouseEvent<HTMLButtonElement>) => onOpen(index, event.currentTarget)
 
   return (
     <figure className="work" style={style} data-slug={project.slug} data-beam-host="">

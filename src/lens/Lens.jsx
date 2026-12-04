@@ -240,6 +240,17 @@ function paintRim(canvas, width, height, d) {
  * In `mode` 'board' the page is a plane of clusters ([data-cluster-key]) that
  * a free-roam camera moves (src/board); `cameraRef` receives its controls and
  * `onNearest(index, cluster)` hears which cluster is in the middle.
+ *
+ * @param {{
+ *   children?: import('react').ReactNode,
+ *   hud?: import('react').ReactNode,
+ *   overlay?: import('react').ReactNode,
+ *   viewOpen?: boolean,
+ *   mode?: 'board' | 'page',
+ *   layout?: 'board' | 'page',
+ *   cameraRef?: { current: any },
+ *   onNearest?: (index: number, cluster: Element) => void,
+ * }} props
  */
 export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', layout = mode, cameraRef, onNearest }) {
   const root = useRef(null)
@@ -490,7 +501,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   }, [mode, cameraRef])
 
   // Page mode: the section crossing the middle of the glass sets the screen
-  // colour. The sections arrive one by one after the first render (App.jsx),
+  // colour. The sections arrive one by one after the first render (App.tsx),
   // so each is watched as it arrives; only the page's own (a view opening
   // carries a data-screen too, and would leave its colour behind it).
   useEffect(() => {

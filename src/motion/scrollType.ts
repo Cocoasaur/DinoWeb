@@ -17,9 +17,11 @@ const SAME_LINE = 4
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // `el`'s top in `scroller`'s content (flat layout, before the lens's bend).
-function topIn(el, scroller) {
+interface Line { pieces: HTMLElement[]; top: number; bottom: number }
+
+function topIn(el: HTMLElement, scroller: HTMLElement): number | null {
   let y = 0
-  for (let node = el; node && node !== scroller; node = node.offsetParent) {
+  for (let node: HTMLElement | null = el; node && node !== scroller; node = node.offsetParent as HTMLElement | null) {
     if (!node.offsetParent) return null
     y += node.offsetTop
   }
@@ -29,19 +31,19 @@ function topIn(el, scroller) {
 // The scroller's lines: each { pieces (in reading order), top, bottom }. A
 // piece is a letter (of a word the lens bends, or of display type), or for
 // what has no letters (a bullet, a chip, a button) the element itself.
-function linesOf(scroller) {
+function linesOf(scroller: HTMLElement): Line[] {
   splitUnits(scroller)
-  const lines = []
-  for (const block of scroller.querySelectorAll('[data-lens]')) {
+  const lines: Line[] = []
+  for (const block of scroller.querySelectorAll<HTMLElement>('[data-lens]')) {
     // (A block inside another is a piece of that one.)
     const outer = block.parentElement?.closest('[data-lens]')
     if (outer && scroller.contains(outer)) continue
-    const units = block.dataset.lens === 'words' ? unitsOf(block) : []
+    const units: HTMLElement[] = block.dataset.lens === 'words' ? unitsOf(block) : []
     const placed = (units.length ? units : [block]).flatMap(el => {
       const top = topIn(el, scroller)
       return top === null || !el.offsetHeight ? [] : [{ el, top, bottom: top + el.offsetHeight }]
     })
-    let line = null
+    let line: Line | null = null
     for (const piece of placed) {
       if (!line || Math.abs(piece.top - line.top) > SAME_LINE) {
         line = { pieces: [], top: piece.top, bottom: piece.bottom }
@@ -65,15 +67,24 @@ function linesOf(scroller) {
  * that stops it (everything shown again). Nothing happens with reduced
  * motion or when the box doesn't scroll.
  */
-export function scrollType(scroller, { delay = 0 } = {}) {
+/** A line as it types: how much of it shows, and the tween moving it. */
+interface TypedLine extends Line {
+  state: { n: number; moving: boolean }
+  shown: number
+  inside: boolean
+  caret: HTMLElement | null
+  tween: gsap.core.Tween | null
+}
+
+export function scrollType(scroller: HTMLElement | null, { delay = 0 }: { delay?: number } = {}): () => void {
   if (!scroller || reduced()) return () => {}
-  let lines = []
+  let lines: TypedLine[] = []
   let frame = 0
   let stopped = false
   let started = false
 
   // (Only the letters whose state changed are written.)
-  const draw = line => {
+  const draw = (line: TypedLine) => {
     const n = Math.round(line.state.n)
     if (n !== line.shown) {
       for (let i = Math.min(n, line.shown); i < Math.max(n, line.shown); i++) line.pieces[i].style.visibility = i < n ? '' : 'hidden'
@@ -88,7 +99,7 @@ export function scrollType(scroller, { delay = 0 } = {}) {
     }
   }
 
-  const set = (line, inside, now = false) => {
+  const set = (line: TypedLine, inside: boolean, now = false) => {
     if (line.inside === inside) return
     line.inside = inside
     line.tween?.kill()

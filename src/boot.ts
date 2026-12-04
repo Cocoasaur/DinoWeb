@@ -41,7 +41,7 @@ export function report(fraction: number): void {
   window.__boot?.progress?.(fraction)
 }
 
-// The app has drawn its first screen (App.jsx: home; the other sections
+// The app has drawn its first screen (App.tsx: home; the other sections
 // arrive one by one after).
 let appReady: () => void = () => {}
 const appMounted = new Promise<void>(resolve => { appReady = resolve })
