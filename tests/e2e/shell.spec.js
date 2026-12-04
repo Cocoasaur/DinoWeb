@@ -59,7 +59,10 @@ async function bring(page, locator, { fly = true } = {}) {
   let last = null
   for (let i = 0; i < 12; i++) {
     const r = await locator.boundingBox()
-    const dx = W / 2 - (r.x + r.width / 2)
+    // (Not sideways while it is whole on screen across: a section is one
+    // screen wide, and a push out past Certificates' side goes on to Contact.)
+    const across = r.x >= W * 0.04 && r.x + r.width <= W * 0.96
+    const dx = across ? 0 : W / 2 - (r.x + r.width / 2)
     const dy = H / 2 - (r.y + r.height / 2)
     if (Math.abs(dx) < W * 0.3 && Math.abs(dy) < H * 0.3) break
     // (Up against the end of its section, as near the middle as it goes.)
@@ -2780,7 +2783,7 @@ for (const size of PHONES) {
     await context.close()
   })
 
-  test(`${size.name}: a project fits one screen, never scrolling: it opens on its description, its links and the other projects always in view; its screenshot centred on the other tab`, async ({ browser }) => {
+  test(`${size.name}: a project fits one screen, never scrolling: it opens on its description, scrolling by finger in its box, its links and the other projects always in view; its screenshot centred on the other tab`, async ({ browser }) => {
     const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
@@ -2796,13 +2799,25 @@ for (const size of PHONES) {
     })
     const still = () => page.locator('.tv__picture').evaluate(el => el.scrollHeight <= el.clientHeight + 1)
     expect(await still(), 'the view never scrolls').toBe(true)
-    // It opens on the description (the first tab), all of it, without scrolling.
+    // It opens on the description (the first tab).
     const tabs = page.getByRole('tab')
     await expect(tabs).toHaveText(['Description', 'Screenshots'])
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.tv__summary')).toBeVisible()
     await expect(page.locator('.tv__media')).toBeHidden()
-    await expect.poll(() => page.locator('.tv__info').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+    // Its type stays easy to read; what doesn't fit scrolls by finger, in
+    // its own box (the view around it stays put).
+    const info = page.locator('.tv__info')
+    expect(Number(await info.evaluate(el => el.style.getPropertyValue('--tv-fit')))).toBeGreaterThanOrEqual(0.85)
+    if (await info.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
+      await expect(page.locator('.tv__more')).toBeVisible()
+      const box = await info.boundingBox()
+      const y = Math.min(box.y + box.height, glass.bottom) - 60
+      await touchDrag(page, 0, -Math.min(250, box.height / 2), { from: [box.x + box.width / 2, y] })
+      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(40)
+      expect(await still(), 'only the notes scroll').toBe(true)
+      await info.evaluate(el => { el.scrollTop = 0 })
+    }
     // Its links and the other projects show, inside the glass, on both tabs.
     const shown = async () => {
       for (const sel of ['.tv__top .tv__links a', '.tv__tuner']) {
@@ -2982,6 +2997,82 @@ test('phones: the screen behind the board takes the colour of the section in the
   }
   await context.close()
 })
+
+// The foot of Certificates has open board to its right: moved right there,
+// the camera carries on to Contact instead of springing back.
+async function toFootOfCerts(page) {
+  const lens = page.locator('.lens')
+  const n = await page.evaluate(() => [...document.querySelectorAll('[data-cluster-key]')].findIndex(el => el.dataset.clusterKey === 'certificates'))
+  await page.keyboard.press(String(n + 1))
+  await expect(lens).toHaveAttribute('data-screen', 'butter', { timeout: 6000 })
+  await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
+}
+async function toFoot(page) {
+  await page.keyboard.down('ArrowDown')
+  await page.waitForTimeout(5000)
+  await page.keyboard.up('ArrowDown')
+  await page.waitForTimeout(600)
+}
+
+test('desktop: at the foot of Certificates, moving right goes on to Contact (drag and arrow key)', async ({ page }) => {
+  // (Three trips down a long section, by key.)
+  test.setTimeout(90000)
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const lens = page.locator('.lens')
+  const { W, H } = await page.evaluate(() => ({ W: innerWidth, H: innerHeight }))
+  for (const how of ['drag', 'key']) {
+    await toFootOfCerts(page)
+    await toFoot(page)
+    await expect(lens).toHaveAttribute('data-screen', 'butter')
+    if (how === 'drag') {
+      await page.mouse.move(W * 0.8, H / 2)
+      await page.mouse.down()
+      for (let k = 1; k <= 12; k++) {
+        await page.mouse.move(W * 0.8 - (W * 0.6 * k) / 12, H / 2)
+        await page.waitForTimeout(16)
+      }
+      await page.waitForTimeout(120)
+      await page.mouse.up()
+    } else {
+      await page.keyboard.down('ArrowRight')
+      await page.waitForTimeout(1500)
+      await page.keyboard.up('ArrowRight')
+    }
+    await expect(lens, `by ${how}`).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
+    await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
+    await expect(page.locator('#contact')).toBeInViewport({ ratio: 0.6 })
+  }
+  // A little push only springs back: Certificates stays.
+  await toFootOfCerts(page)
+  await toFoot(page)
+  await page.mouse.move(W * 0.6, H / 2)
+  await page.mouse.down()
+  await page.mouse.move(W * 0.5, H / 2, { steps: 4 })
+  await page.waitForTimeout(120)
+  await page.mouse.up()
+  await page.waitForTimeout(1200)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+})
+
+for (const size of PHONES) {
+  test(`${size.name}: at the foot of Certificates, a finger moving right goes on to Contact`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await toFootOfCerts(page)
+    await toFoot(page)
+    const lens = page.locator('.lens')
+    await expect(lens).toHaveAttribute('data-screen', 'butter')
+    await touchDrag(page, -size.width * 0.6, 0)
+    await expect(lens).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
+    await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
+    await expect(page.locator('#contact')).toBeInViewport({ ratio: 0.6 })
+    await context.close()
+  })
+}
 
 test('phones: nothing of the page shows past the glass, whatever the browser\'s bars do', async ({ browser }) => {
   const context = await touchContext(browser, { width: 390, height: 788 })
