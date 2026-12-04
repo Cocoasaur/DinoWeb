@@ -41,12 +41,13 @@ export function report(fraction) {
   window.__boot?.progress?.(fraction)
 }
 
-// The app has mounted everything (App.jsx: its sections arrive one by one).
+// The app has drawn its first screen (App.jsx: home; the other sections
+// arrive one by one after).
 let appReady
 const appMounted = new Promise(resolve => { appReady = resolve })
-/** App calls this once every section is in. */
+/** App calls this once home is in (again later: only the first counts). */
 export function markAppReady() {
   appReady()
 }
-/** Resolves once every section is in. */
+/** Resolves once home is in. */
 export const whenAppReady = () => appMounted

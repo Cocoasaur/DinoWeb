@@ -100,6 +100,9 @@ export default defineConfig({
   ],
   build: {
     target: 'es2020',
+    // (Icons as files, not text inside the code: inlined, the skill icons
+    // were a quarter of the code the first screen waits for.)
+    assetsInlineLimit: file => (file.endsWith('.svg') ? false : undefined),
     rollupOptions: {
       output: {
         manualChunks(id) {

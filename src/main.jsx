@@ -5,7 +5,6 @@ import App from './App.jsx'
 import { signalBooted, report, whenAppReady } from './boot'
 import { glassInsets } from './lens/glass'
 import { preloadCritical, preloadRest } from './preload'
-import { isBoard } from './board/useMode'
 
 // Every visit starts on the home screen: no jump to an address's #section,
 // no scroll position carried over from the last visit.
@@ -26,13 +25,12 @@ if (!__MAINTENANCE__) {
       <App />
     </StrictMode>,
   )
-  // The loading screen lifts once everything is in (preload.js) and every
-  // section is mounted; whatever is still missing then (a thrifty connection,
-  // or the screen's ceiling reached) loads in the background.
-  const board = isBoard()
+  // The loading screen lifts once the stylesheet and fonts are in
+  // (preload.js) and home is mounted; the other sections, the pictures and
+  // the views' code arrive in the background after.
   const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
-  signalBooted(Promise.all([preloadCritical({ board, progress: report, views }), whenAppReady()])).then(() => {
-    preloadRest({ board, views })
+  signalBooted(Promise.all([preloadCritical({ progress: report }), whenAppReady()])).then(() => {
+    preloadRest({ views })
   })
 }
 
