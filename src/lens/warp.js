@@ -63,20 +63,13 @@ const PIECES_LEAVE = 0.35
 // line arcs with the bulge there as well. (Only blocks that stray from one
 // bend are split, near the rim.)
 const PAGE_PIECES = true
-// ...except on a device too slow for it: moving every word every scroll frame
-// was the main cost of scrolling there (a tablet at 4x CPU: frames of 50-67ms
-// at the 90th percentile). Where scrolling runs slow, the page turns calm:
-// while it scrolls each block bends whole, still with the glass (the bulge
-// stays), and its words arc again in the exact pass once it rests (SETTLE_MS).
-// Judged on scroll frames only (quality.js: frameWindows), and lifted again
-// when scrolling runs fast for long enough. sessionStorage 'lens-calm-pin'
-// ('on' or 'off') fixes it for the session, for checking either way.
-const CALM_WINDOW = 30
-const CALM_SLOW_MS = 22
-const CALM_SLOW_WINDOWS = 2
-const CALM_FAST_MS = 18 // (above a 60 Hz frame, 16.7 ms: or a 60 Hz screen could never recover)
-const CALM_KEY = 'lens-calm'
-const CALM_DROPS_KEY = 'lens-calm-drops'
+// ...at rest. While the page scrolls it is calm: each block bends whole,
+// still with the glass (the bulge stays), and its words arc again in the
+// exact pass once it rests (SETTLE_MS). Moving every word every scroll frame
+// was the main cost of scrolling on a phone, and judging it by frame times
+// first left a phone janking for its first seconds of every visit.
+// sessionStorage 'lens-calm-pin' 'off' moves the words while scrolling
+// anyway (and 'on' keeps the default), for checking either way.
 function calmPin() {
   try {
     const pin = sessionStorage.getItem('lens-calm-pin')
@@ -432,25 +425,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   let tone = '' // the open screen's tone, as last given to the surface
   let step = firstStep() // how cheaply the GL layer draws (STEPS)
   const pinnedCalm = calmPin()
-  let calm = pinnedCalm ?? readSessionNumber(CALM_KEY) > 0 // whole blocks while the page scrolls (CALM_*)
-  const calmness = frameWindows({
-    size: CALM_WINDOW,
-    slowMs: CALM_SLOW_MS,
-    slowWindows: CALM_SLOW_WINDOWS,
-    fastMs: CALM_FAST_MS,
-    drops: () => readSessionNumber(CALM_DROPS_KEY),
-    onSlow: () => {
-      if (calm || pinnedCalm !== null) return
-      calm = true
-      writeSessionNumber(CALM_DROPS_KEY, readSessionNumber(CALM_DROPS_KEY) + 1)
-      writeSessionNumber(CALM_KEY, 1)
-    },
-    onFast: () => {
-      if (!calm || pinnedCalm !== null) return
-      calm = false
-      writeSessionNumber(CALM_KEY, 0)
-    },
-  })
+  const calm = pinnedCalm ?? true // whole blocks while the page scrolls (calmPin)
   // Steps down when moving is slow, back up when it is fast (not software).
   const steps = frameWindows({
     size: STEP_WINDOW,
@@ -1291,8 +1266,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
     const onPage = root.dataset.mode === 'page'
-    // (Only the page's scroll frames judge calm; at rest every block is exact.)
-    calmness.sample(now, onPage && changed && !settled)
+    // (At rest every block is exact.)
     const calmNow = onPage && calm && !settled
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
@@ -1477,7 +1451,6 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       gsap.ticker.remove(readEarly)
       gsap.ticker.remove(render)
       steps.stop()
-      calmness.stop()
       window.removeEventListener('resize', onResize)
       window.visualViewport?.removeEventListener('resize', onResize)
       resizes.disconnect()
