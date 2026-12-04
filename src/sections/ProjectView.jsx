@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { gsap } from '../motion/gsap'
 import { typeText, hideText, showText } from '../motion/text'
 import { splitUnits } from '../lens/units'
@@ -17,15 +17,9 @@ import { flatRect, K, FIT } from '../lens/warp'
 import { onCard, inView, between, clamp01, whenDrawn } from '../lens/flight'
 import { useLayout } from '../board/useMode'
 
-// Where the view stacks into one column (sections.css: a phone, or the
-// scrolling page on an upright tablet). The board never is under 768px.
-const STACKED = '(max-width: 767px), (orientation: portrait)'
-const onStackChange = notify => {
-  const media = window.matchMedia(STACKED)
-  media.addEventListener('change', notify)
-  return () => media.removeEventListener('change', notify)
-}
-const isStacked = () => window.matchMedia(STACKED).matches
+// A swipe across the screenshot (by finger, mostly sideways, past this many
+// px) shows the next or previous one.
+const SWIPE = 40
 
 // The view bends a little less than the board (its data-lens-amount).
 const AMOUNT = 0.7
@@ -79,8 +73,13 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   const [shot, setShot] = useState(0)
   const [zoomed, setZoomed] = useState(false)
   const reducedMotion = useReducedMotion()
-  const layout = useLayout()
-  const stacked = useSyncExternalStore(onStackChange, isStacked, () => false) && layout === 'page'
+  // Phones and tablets (the narrow layouts): the view fits one screen and
+  // never scrolls, its screenshots and its notes on two tabs.
+  const stacked = useLayout() === 'page'
+  // (It opens on the description: what the work is, then what it looks like.)
+  const [tab, setTab] = useState('description')
+  const swipe = useRef(null)
+  const swiped = useRef(-Infinity)
   const root = useRef(null)
   const screen = useRef(null)
   const big = useRef(null)
@@ -103,8 +102,10 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   // A screenshot flying between the album and the enlarged view.
   const enlarging = useRef(false)
   const landing = useRef(() => {})
-  // Flying in from a card: the notes wait for it to land.
-  const flying = Boolean(from) && !reducedMotion
+  // Flying in from a card: the notes wait for it to land. (Stacked, it opens
+  // on the description, the screenshot a tab away: it fades up instead.)
+  const arriving = Boolean(from) && !reducedMotion
+  const flying = arriving && !stacked
   const [here, setHere] = useState(!flying)
   const links = [['live site', project.links.live], ['repository', project.links.repo]].filter(([, href]) => href)
   const team = teamLine(project.team)
@@ -211,6 +212,46 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     }
   }, [])
 
+  // Stacked, the notes fit their tab without scrolling: their type steps
+  // down (to 0.6 of its size at most) until they do.
+  useEffect(() => {
+    const box = info.current
+    if (!stacked || !box) return undefined
+    let frame = 0
+    const fit = () => {
+      frame = 0
+      let scale = 1
+      box.style.setProperty('--tv-fit', '1')
+      while (box.scrollHeight > box.clientHeight + 1 && scale > 0.6) {
+        scale = Math.round((scale - 0.05) * 100) / 100
+        box.style.setProperty('--tv-fit', String(scale))
+      }
+      box.scrollTop = 0
+    }
+    const later = () => { if (!frame) frame = requestAnimationFrame(fit) }
+    fit()
+    const sizes = new ResizeObserver(later)
+    sizes.observe(box)
+    return () => {
+      cancelAnimationFrame(frame)
+      sizes.disconnect()
+    }
+  }, [stacked])
+
+  // A finger swiping across the screenshot changes it (and isn't a tap).
+  const swipeStart = event => {
+    swipe.current = event.pointerType === 'touch' ? { x: event.clientX, y: event.clientY } : null
+  }
+  const swipeEnd = event => {
+    const start = swipe.current
+    swipe.current = null
+    if (!start || shots.length < 2) return
+    const dx = event.clientX - start.x
+    if (Math.abs(dx) < SWIPE || Math.abs(dx) < Math.abs(event.clientY - start.y)) return
+    swiped.current = event.timeStamp
+    showShot(shot + (dx < 0 ? 1 : -1))
+  }
+
   const lift = el => {
     lifted.current?.removeAttribute('data-lifted')
     lifted.current = el
@@ -226,7 +267,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     flight.current = renderer
     if (!renderer) {
       // (No flight, or no WebGL: the channel just fades up.)
-      if (flying) {
+      if (arriving) {
         tween.current = gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out', onComplete: () => setHere(true) })
         intro.current?.play()
       }
@@ -441,7 +482,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     // the picture to fly: the view's own, else the card's.
     const card = img?.closest('[data-bent]')
     const source = shown?.naturalWidth ? shown : img
-    if (!renderer || !card || !source?.naturalWidth || !flatRect(card)) {
+    // (Closed from the description, there is no screenshot on screen to fly.)
+    const away = el.querySelector('.tv__picture')?.dataset.tab === 'description'
+    if (!renderer || !card || !source?.naturalWidth || !flatRect(card) || away) {
       if (reducedMotion) onClosed()
       else gsap.to(el, { opacity: 0, duration: 0.25, ease: 'power2.in', onComplete: onClosed })
       return
@@ -528,11 +571,12 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   const label = `${project.title}, screen ${shot + 1} of ${shots.length}`
 
   // The album: the picture, its steps, and a strip of every screenshot.
-  // Beside the notes on a wide screen; stacked (a phone, a tablet upright),
-  // under the tech stack, so the view opens on what the work is.
+  // Beside the notes on a wide screen; stacked (phones, tablets), on its
+  // own tab, centred.
+  const away = stacked && tab !== 'screenshots'
   const album = (
-    <div className="tv__media" data-depth="16 10" aria-hidden={zoomed || undefined}>
-      <button ref={screen} type="button" className="tv__screen" onClick={enlarge} aria-label={`Enlarge ${label}`} tabIndex={zoomed ? -1 : undefined}>
+    <div className="tv__media" data-depth="16 10" aria-hidden={zoomed || away || undefined} inert={away || undefined}>
+      <button ref={screen} type="button" className="tv__screen" onClick={event => { if (event.timeStamp - swiped.current > 400) enlarge() }} onPointerDown={swipeStart} onPointerUp={swipeEnd} onPointerCancel={() => { swipe.current = null }} aria-label={`Enlarge ${label}`} tabIndex={zoomed ? -1 : undefined}>
         <BentImage ref={picture} className="tv__shot" src={shots[shot]} full alt={label} />
         <Static ref={snow} className="tv__snow" />
       </button>
@@ -544,7 +588,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
         </div>
       )}
       {many && (
-        <ul className="tv__thumbs" data-in="" aria-label="Screenshots">
+        <ul className="tv__thumbs" data-in="" aria-label="Screenshots" style={{ '--n': shots.length }}>
           {shots.map((source, at) => (
             <li key={source}>
               <button type="button" className="tv__thumb" data-lens="" aria-current={at === shot || undefined} aria-label={`Screen ${at + 1} of ${shots.length}`} onClick={() => showShot(at)} tabIndex={zoomed ? -1 : undefined}>
@@ -557,19 +601,56 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     </div>
   )
 
+  const head = (
+    <>
+      <Marquee as="p" className="tv__kicker label" data-in="" data-lens="words">{kicker}</Marquee>
+      <h2 ref={title} className="tv__title display" data-lens="words" style={{ '--longest': longestWord(project.title) }}>{project.title}</h2>
+    </>
+  )
+  // The live site and the repository. (Stacked, under the title, on both tabs.)
+  const linkLine = links.length > 0 && (
+    <p className="tv__links" data-in="" data-lens="words">
+      {links.map(([text, href]) => <a key={text} className="link" href={href} target="_blank" rel="noreferrer" tabIndex={zoomed ? -1 : undefined}>{text} <Arrow /></a>)}
+    </p>
+  )
+  // The channels either side (↑ ↓), their names swiping where long.
+  const tuner = (
+    <nav className="tv__tune" data-in="" aria-label="Other projects">
+      {[[-1, '↑', 'Previous project'], [1, '↓', 'Next project']].map(([step, arrow, what]) => {
+        const other = PROJECTS[(index + step + count) % count]
+        return (
+          <button key={step} type="button" className="tv__tuner link" data-lens="words" onClick={() => tune(step)} aria-label={`${what}: ${other.title}`} tabIndex={zoomed ? -1 : undefined}>
+            <span className="label">[{arrow}]</span>
+            <Marquee>{other.title}</Marquee>
+          </button>
+        )
+      })}
+    </nav>
+  )
+  const tabs = [['description', 'Description'], ['screenshots', 'Screenshots']]
+
   return (
     <div ref={root} className={`tv${zoomed ? ' is-zoomed' : ''}${here ? ' is-here' : ''}`} role="dialog" aria-modal="true" aria-label={project.title} data-screen="blue" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
       {/* The view's curved hairlines (warp.js), over the backdrop. */}
       <svg className="lens__surface" aria-hidden="true" />
       {/* (Each part that can scroll is a lens frame of its own, so the bend
           follows its scroll: the whole view on a phone, the notes here.) */}
-      <div className="tv__picture" data-backdrop="1" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
-        {!stacked && album}
+      <div className="tv__picture" data-backdrop="1" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off" data-tab={stacked ? tab : undefined}>
+        {stacked && (
+          <>
+            <header className="tv__top" aria-hidden={zoomed || undefined}>{head}{linkLine}</header>
+            <div className="tv__tabs" role="tablist" aria-label="Show" aria-hidden={zoomed || undefined}>
+              {tabs.map(([key, name]) => (
+                <button key={key} type="button" role="tab" className="tv__tab link label" data-lens="words" aria-selected={tab === key} onClick={() => setTab(key)} tabIndex={zoomed ? -1 : undefined}>{name}</button>
+              ))}
+            </div>
+          </>
+        )}
+        {album}
 
-        <div ref={notes} className="tv__notes" data-depth="10 6">
-          <div ref={info} className="tv__info" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off" aria-hidden={zoomed || undefined}>
-            <Marquee as="p" className="tv__kicker label" data-in="" data-lens="words">{kicker}</Marquee>
-            <h2 ref={title} className="tv__title display" data-lens="words" style={{ '--longest': longestWord(project.title) }}>{project.title}</h2>
+        <div ref={notes} className="tv__notes" data-depth="10 6" inert={(stacked && tab !== 'description') || undefined}>
+          <div ref={info} className="tv__info" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off" aria-hidden={zoomed || (stacked && tab !== 'description') || undefined}>
+            {!stacked && head}
             <p className="tv__summary" data-in="" data-lens="words">{project.description ?? project.summary}</p>
 
             <section className="tv__block" data-in="" aria-labelledby="tv-stack">
@@ -584,9 +665,6 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
               </ul>
             </section>
 
-            {/* (Stacked, the screenshots come after what it's built with.) */}
-            {stacked && album}
-
             {project.contribution?.length > 0 && (
               <section className="tv__block" data-in="" aria-labelledby="tv-mine">
                 <h3 id="tv-mine" className="tv__head label" data-rule="top" data-lens="words">My contribution</h3>
@@ -597,30 +675,16 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
               </section>
             )}
 
-            {links.length > 0 && (
-              <p className="tv__links" data-in="" data-lens="words">
-                {links.map(([text, href]) => <a key={text} className="link" href={href} target="_blank" rel="noreferrer" tabIndex={zoomed ? -1 : undefined}>{text} <Arrow /></a>)}
-              </p>
-            )}
+            {!stacked && linkLine}
 
-            {/* The channels either side (↑ ↓), their names swiping where long. */}
-            <nav className="tv__tune" data-in="" aria-label="Other projects">
-              {[[-1, '↑', 'Previous project'], [1, '↓', 'Next project']].map(([step, arrow, what]) => {
-                const other = PROJECTS[(index + step + count) % count]
-                return (
-                  <button key={step} type="button" className="tv__tuner link" data-lens="words" onClick={() => tune(step)} aria-label={`${what}: ${other.title}`} tabIndex={zoomed ? -1 : undefined}>
-                    <span className="label">[{arrow}]</span>
-                    <Marquee>{other.title}</Marquee>
-                  </button>
-                )
-              })}
-            </nav>
+            {!stacked && tuner}
           </div>
           {/* Where in the notes you are: a tuning dial down the right, and a
               cue while there is more below. */}
           <div ref={rail} className="tv__rail" data-lens="" data-cursor="drag" aria-hidden="true"><span className="tv__knob" /></div>
           <p className="tv__more label" data-lens="words" aria-hidden="true">[↓] scroll</p>
         </div>
+        {stacked && <div className="tv__foot" aria-hidden={zoomed || undefined}>{tuner}</div>}
 
         {zoomed && (
           <div className="tv__lightbox" role="group" aria-label={`${project.title} screenshots, enlarged`}>

@@ -1069,14 +1069,65 @@ html { overflow-x: clip; }
   [data-layout='page'] .contact__foot { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 3vw; }
 }
 
-/* A tablet held upright: the channel stacks as on a phone (the picture and
-   its steps on top, the notes under them, the whole view scrolling) instead
-   of the side-by-side columns, which left the picture floating halfway
-   down a tall screen beside a long column of notes. */
-@media (min-width: 768px) and (orientation: portrait) {
-  [data-layout='page'] .tv__picture { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 5svh; overflow-y: auto; padding: calc(var(--glass-top) + max(8svh, var(--tv-off))) calc(var(--glass-right) + 8vw) calc(var(--glass-bottom) + 6svh) calc(var(--glass-left) + 8vw); }
-  [data-layout='page'] .tv__shot { width: min(calc(var(--safe-w) * 0.8), calc(var(--safe-h) * 0.42 * var(--ratio))); }
-  [data-layout='page'] .tv__info { max-height: none; overflow: visible; padding-right: 0; }
-  [data-layout='page'] :is(.tv__rail, .tv__more) { display: none; }
-  [data-layout='page'] .tv__title { max-width: none; white-space: normal; }
+/* Phones and tablets: the channel fits one screen and never scrolls (a
+   scrolling view slid Samsung Internet's bars, and the enlarged screenshot
+   landed wherever the scroll had left it). The title and its links on
+   top, a Description | Screenshots switch (it opens on the description),
+   then one of the two: the notes, their type stepped down to fit
+   (ProjectView.jsx --tv-fit), or the screenshot centred with its steps and
+   strip. The other projects along the bottom, on both. */
+[data-layout='page'] .tv__picture[data-tab] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  align-content: stretch;
+  align-items: stretch;
+  gap: 2svh;
+  overflow: hidden;
+  padding: calc(var(--glass-top) + var(--tv-off)) calc(var(--glass-right) + 6vw) calc(var(--glass-bottom) + 2.4svh) calc(var(--glass-left) + 6vw);
 }
+[data-layout='page'] .tv__top { display: flex; flex-direction: column; gap: 0.8svh; min-width: 0; }
+/* (The links under the title, finger-sized.) */
+[data-layout='page'] .tv__top .tv__links { gap: 1.6em; margin-top: 0.4svh; font-size: min(3.8vw, 16px); }
+/* (Not a flex box: one would drop the space between the link's split words.) */
+[data-layout='page'] .tv__top .tv__links a { display: inline-block; padding-block: 0.7em; }
+[data-layout='page'] .tv__picture[data-tab] .tv__title { font-size: min(8.6vw, 5.6svh, 64px, calc(var(--safe-w) * 0.86 / (var(--longest, 8) * var(--display-em-per-char)))); }
+/* (Over the notes' room above them, so a tap on a tab is the tab's.) */
+[data-layout='page'] .tv__picture > .tv__tabs { z-index: 2; display: flex; gap: 1.8em; border-bottom: 1px solid var(--line); }
+[data-layout='page'] .tv__tab {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: inset 0 -2px 0 transparent;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+[data-layout='page'] .tv__tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
+/* (Both in the one cell; the tab not shown is hidden, still laid out, so a
+   screenshot flying home from it lands where it belongs.) */
+[data-layout='page'] .tv__picture[data-tab] > :is(.tv__media, .tv__notes) { grid-row: 3; grid-column: 1; min-height: 0; }
+[data-layout='page'] .tv__picture[data-tab='description'] > .tv__media,
+[data-layout='page'] .tv__picture[data-tab='screenshots'] > .tv__notes { visibility: hidden; opacity: 0; pointer-events: none; }
+/* The screenshot as big as its cell allows, less its steps and strip. */
+[data-layout='page'] .tv__picture[data-tab] > .tv__media { container-type: size; justify-content: center; gap: 1.6svh; }
+[data-layout='page'] .tv__picture[data-tab] .tv__shot { width: min(100cqw, calc((100cqh - 44px - min(15vw, 84px) * 0.625 - 5svh) * var(--ratio))); }
+[data-layout='page'] .tv__picture[data-tab] .tv__nav .tv__step { min-height: 44px; }
+[data-layout='page'] .tv__picture[data-tab] .tv__thumbs { flex-wrap: nowrap; gap: 2vw; max-width: 100cqw; }
+/* (Every thumbnail on one row, however many.) */
+[data-layout='page'] .tv__picture[data-tab] .tv__thumb { width: min(15vw, 84px, calc((100cqw - (var(--n, 4) - 1) * 2vw) / var(--n, 4))); }
+[data-layout='page'] .tv__picture[data-tab] .tv__notes { height: 100%; }
+/* (Room round the notes inside their box, as on the board: the glass
+   carries words near its edges outwards, and a line near the box's edge
+   types itself out, scrollType.js.) */
+[data-layout='page'] .tv__picture[data-tab] .tv__info { height: calc(100% + 10svh); max-height: none; margin: -5svh -4vw; padding: 5svh 4vw; overflow: hidden; gap: calc(2.2svh * var(--tv-fit, 1)); }
+[data-layout='page'] .tv__picture[data-tab] .tv__summary { font-size: calc(min(4.2vw, 20px) * var(--tv-fit, 1)); }
+[data-layout='page'] .tv__picture[data-tab] :is(.tv__mine, .tv__chip, .tv__links) { font-size: calc(min(3.6vw, 16px) * var(--tv-fit, 1)); }
+[data-layout='page'] .tv__picture[data-tab] :is(.tv__rail, .tv__more) { display: none; }
+/* Enlarged, the screenshot is alone on the screen. */
+[data-layout='page'] .tv.is-zoomed :is(.tv__top, .tv__tabs, .tv__foot) { opacity: 0; visibility: hidden; }
+[data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2em; margin: 0; padding-top: 1.2svh; }
+[data-layout='page'] .tv__foot .tv__tuner { min-height: 44px; }
+[data-layout='page'] .tv__bigshot { width: min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.78 * var(--ratio))); }
