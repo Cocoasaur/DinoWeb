@@ -823,6 +823,21 @@ async function screenPixels(page, regions) {
   }, { data: shot, regions })
 }
 
+test('the stylesheet keeps every class the code uses, in TypeScript files too', async ({ page }) => {
+  // (Tailwind keeps a class only if it finds it in the files it scans: when
+  // .tsx files were left out, sr-only and display--light went missing.)
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const look = await page.evaluate(() => {
+    const hidden = document.querySelector('.hero__name .sr-only')
+    const light = document.querySelector('.about__statement.display--light')
+    return { hiddenWidth: hidden?.getBoundingClientRect().width, lightWeight: light && getComputedStyle(light).fontWeight }
+  })
+  expect(look.hiddenWidth).toBeLessThanOrEqual(1)
+  expect(look.lightWeight).toBe('300')
+})
+
 test('home shows the faint DINOWEB title behind the dino once it has faded in', async ({ page }) => {
   await page.setViewportSize({ width: 2000, height: 1040 })
   await page.goto('./')
