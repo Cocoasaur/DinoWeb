@@ -1,0 +1,1 @@
+import{t as e}from"./vendor-QB2V0voB.js";var t=e();function n(){return(0,t.jsx)(`svg`,{className:`arrow`,viewBox:`0 0 10 10`,"aria-hidden":`true`,children:(0,t.jsx)(`path`,{d:`M1.5 8.5 8.5 1.5M3 1.5h5.5V7`,fill:`none`,stroke:`currentColor`,strokeWidth:`1.3`})})}export{n as t};
