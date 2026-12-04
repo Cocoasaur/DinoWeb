@@ -291,7 +291,7 @@ export function CertView({ index: first, from, onClose, onClosed }) {
           own lens frame, so the bend follows the scroll); a click on the
           stage around it closes, as the backdrop's does. */}
       <div ref={stage} className="cert__stage" style={{ '--zoom': ZOOMS[zoom] }} data-zoomed={zoom > 0 ? '' : undefined} data-lens-frame="" data-lens-amount={AMOUNT} data-lens-split="off" onClick={event => { if (event.target === event.currentTarget) dismiss() }}>
-        <BentImage ref={picture} className="cert__image" data-depth="16 11" src={cert.image} alt={`${cert.title} certificate from ${cert.issuer}`} ratio={1.48} />
+        <BentImage ref={picture} className="cert__image" data-depth="16 11" src={cert.image} full alt={`${cert.title} certificate from ${cert.issuer}`} ratio={1.48} />
       </div>
 
       {/* The details bar's box, drawn curved by the lens (data-surface). */}

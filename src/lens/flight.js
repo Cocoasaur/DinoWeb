@@ -3,6 +3,7 @@
 // createFlight (pictures.js). These are its two ends and the steps between.
 import { coverCrop } from './pictures'
 import { flatRect } from './warp'
+import { fullOf } from '../content/full'
 
 export const clamp01 = value => Math.min(1, Math.max(0, value))
 const mix = (a, b, k) => a + (b - a) * k
@@ -38,11 +39,12 @@ export function between(a, b, k) {
   }
 }
 
-// `done` once a BentImage wrapper has drawn `src` (or after a moment, if it
-// never says so), so a flight hands over to it without a blink. Returns a
-// cancel.
+// `done` once a BentImage wrapper has drawn `src`, in either of its sizes
+// (content/full.js), or after a moment, if it never says so: so a flight
+// hands over to it without a blink. Returns a cancel.
 export function whenDrawn(wrapper, src, done) {
-  const drawn = () => wrapper?.querySelector('canvas')?.dataset.drawnSrc === absolute(src)
+  const sizes = [absolute(src), absolute(fullOf(src))]
+  const drawn = () => sizes.includes(wrapper?.querySelector('canvas')?.dataset.drawnSrc)
   if (!wrapper || drawn()) {
     done()
     return () => {}

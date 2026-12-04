@@ -141,7 +141,7 @@ export function DocView({ id, onClose }) {
       <Static ref={noise} className="doc__static" />
       <div ref={strip} className="doc__strip" style={{ '--zoom': ZOOMS[zoom] }} data-zoomed={zoom > 0 ? '' : undefined}>
         {doc.images.map((source, at) => (
-          <BentImage key={source} ref={at === 0 ? first : undefined} className="doc__page" data-depth="14 9" src={source} alt={`${doc.label}, page ${at + 1} of ${count}`} ratio={1020 / 1320} />
+          <BentImage key={source} ref={at === 0 ? first : undefined} className="doc__page" data-depth="14 9" src={source} full alt={`${doc.label}, page ${at + 1} of ${count}`} ratio={1020 / 1320} />
         ))}
       </div>
       <svg className="lens__surface" aria-hidden="true" />

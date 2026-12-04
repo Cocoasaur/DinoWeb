@@ -1,7 +1,7 @@
 import { PROJECTS } from './content/projects'
 import { TRAINING, DOCUMENTS } from './content/experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from './content/skills'
-import portrait from './assets/images/profile/me.webp'
+import portrait from './assets/images/profile/me.jpg'
 
 // What the site loads, and when. The loading screen holds until everything
 // the portfolio shows is in: every picture and icon fetched and decoded, and

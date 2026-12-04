@@ -6,7 +6,7 @@ import { PROFILE } from '../content/profile'
 import { longestWord } from '../ui/format'
 import { EDUCATION } from '../content/experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from '../content/skills'
-import portrait from '../assets/images/profile/me.webp'
+import portrait from '../assets/images/profile/me.jpg'
 
 const PORTRAIT = [portrait]
 const TOOLKIT = [...SKILL_GROUPS, { id: 'workflow', title: 'Workflow', skills: WORKFLOW_TOOLS }]

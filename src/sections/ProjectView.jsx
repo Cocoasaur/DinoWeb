@@ -533,7 +533,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
   const album = (
     <div className="tv__media" data-depth="16 10" aria-hidden={zoomed || undefined}>
       <button ref={screen} type="button" className="tv__screen" onClick={enlarge} aria-label={`Enlarge ${label}`} tabIndex={zoomed ? -1 : undefined}>
-        <BentImage ref={picture} className="tv__shot" src={shots[shot]} alt={label} />
+        <BentImage ref={picture} className="tv__shot" src={shots[shot]} full alt={label} />
         <Static ref={snow} className="tv__snow" />
       </button>
       {many && (
@@ -625,7 +625,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
         {zoomed && (
           <div className="tv__lightbox" role="group" aria-label={`${project.title} screenshots, enlarged`}>
             <button type="button" className="tv__big" ref={big} onClick={shrink} aria-label="Back to the project" data-depth="8 5">
-              <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} alt={label} />
+              <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} full alt={label} />
               <Static ref={bigSnow} className="tv__snow" />
             </button>
             {many && (

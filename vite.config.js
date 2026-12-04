@@ -49,7 +49,7 @@ export default defineConfig({
       // knows how to prompt.
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['dino-icon.webp', 'favicon.svg'],
+      includeAssets: ['dino-icon.png', 'favicon.svg'],
       manifest: {
         name: 'DinoWeb — John Jessienel Arquesola',
         short_name: 'DinoWeb',
@@ -60,8 +60,8 @@ export default defineConfig({
         start_url: '/DinoWeb/',
         scope: '/DinoWeb/',
         icons: [
-          { src: '/DinoWeb/pwa-192x192.webp', sizes: '192x192', type: 'image/webp' },
-          { src: '/DinoWeb/pwa-512x512.webp', sizes: '512x512', type: 'image/webp' },
+          { src: '/DinoWeb/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/DinoWeb/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
         ],
       },
       workbox: {
