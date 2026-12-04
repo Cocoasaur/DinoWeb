@@ -22,7 +22,7 @@ export interface GLContext {
 }
 
 // The WebGL plumbing shared by the glass's canvas layers: the section
-// surface (surface.js) and the curved pictures (pictures.js) draw into one
+// surface (surface.ts) and the curved pictures (pictures.ts) draw into one
 // context on one canvas, so the screen holds a single full-screen GL layer.
 
 // One quad, placed in screen px by uQuad (left, top, width, height).
@@ -116,7 +116,7 @@ export function createGL(target: HTMLCanvasElement | null | undefined): GLContex
   }
 
   // A layer drawn at a lower scale than the canvas and stretched over it
-  // (the surface, under sharper pictures: warp.js paint).
+  // (the surface, under sharper pictures: warp.ts paint).
   let low: { texture: WebGLTexture; fb: WebGLFramebuffer; w?: number; h?: number; ok?: boolean } | null = null
   const BLIT = `
 precision mediump float;

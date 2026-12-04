@@ -655,7 +655,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
 
   return (
     <div ref={root} className={`tv${zoomed ? ' is-zoomed' : ''}${here ? ' is-here' : ''}`} role="dialog" aria-modal="true" aria-label={project.title} data-screen="blue" data-lens-frame="" data-lens-amount="0.7" data-lens-split="off">
-      {/* The view's curved hairlines (warp.js), over the backdrop. */}
+      {/* The view's curved hairlines (warp.ts), over the backdrop. */}
       <svg className="lens__surface" aria-hidden="true" />
       {/* (Each part that can scroll is a lens frame of its own, so the bend
           follows its scroll: the whole view on a phone, the notes here.) */}

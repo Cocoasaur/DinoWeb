@@ -48,7 +48,7 @@ export function splitChars(el: TextEl): HTMLElement[] {
 /**
  * The letters `el` types in, one per character, or null when its text isn't
  * in pieces. Display type has its letters already (splitChars); text the lens
- * bends word by word (units.js) has each word split once more into plain
+ * bends word by word (units.ts) has each word split once more into plain
  * letters, inside the word, so the lens still bends words and the caret
  * moves a letter at a time. (Kept on the element.)
  */

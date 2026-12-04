@@ -8,7 +8,7 @@
 /* A hairline of each facet's own colour closes the seams between facets. */
 .dino__facet { stroke-width: 1.5; stroke-linejoin: round; }
 .dino__facet { pointer-events: none; }
-/* The still copies that take the pointer (Dino.jsx). */
+/* The still copies that take the pointer (Dino.tsx). */
 .dino__hit { fill: transparent; stroke: none; pointer-events: all; }
 .dino a { cursor: pointer; outline: none; }
 .dino__eye { fill: var(--eye, #2b2b2b); pointer-events: none; transition: fill 0.2s steps(3); }

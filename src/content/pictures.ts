@@ -5,7 +5,7 @@ import portrait from '../assets/images/profile/me.jpg'
 
 const unique = (list: (string | null | undefined)[]): string[] => [...new Set(list.filter((url): url is string => Boolean(url)))]
 
-/** Every picture and icon on the site, roughly in the order a visitor reaches them (preload.js). */
+/** Every picture and icon on the site, roughly in the order a visitor reaches them (preload.ts). */
 export function everything(): string[] {
   return unique([
     ...PROJECTS.map(project => project.images[0]),

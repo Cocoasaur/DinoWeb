@@ -11,7 +11,7 @@ import { useFull } from '../content/full'
 // past its flat box.
 const REACH = 0.16
 
-/** The colour fringe's band along the glass's edge (warp.js: bandFor). */
+/** The colour fringe's band along the glass's edge (warp.ts: bandFor). */
 type Band = NonNullable<ReturnType<typeof bandFor>['band']>
 type Rect = { left: number; top: number; width: number; height: number }
 type GL = WebGLRenderingContext | WebGL2RenderingContext
@@ -290,7 +290,7 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       const c = { left: b.left - reach, top: b.top - reachY, width: b.width + reach * 2, height: b.height + reachY * 2 }
       const W = window.innerWidth
       const H = window.innerHeight
-      // The colour fringe's band (the lens's, warp.js: bandFor), unless
+      // The colour fringe's band (the lens's, warp.ts: bandFor), unless
       // data-lens-sharp is set on it or around it.
       const mode = wrapper.closest<HTMLElement>('[data-mode]')?.dataset.mode ?? 'board'
       const fringe = wrapper.closest('[data-lens-sharp]') ? { band: null, key: 'sharp' } : bandFor({ left: 0, top: 0, width: W, height: H }, mode, PICTURE_FRINGE_SCALE)

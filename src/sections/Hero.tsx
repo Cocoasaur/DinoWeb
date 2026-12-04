@@ -165,7 +165,7 @@ export default function Hero() {
  * display face. (As the page's biggest word, live text would be what
  * browsers time the page's main paint by, though it is only a backdrop.)
  */
-/** The canvas, with the version of its drawing the glass last took (pictures.js). */
+/** The canvas, with the version of its drawing the glass last took (pictures.ts). */
 type WordCanvas = HTMLCanvasElement & { lensVersion?: number }
 
 function HeroWord() {
@@ -198,7 +198,7 @@ function HeroWord() {
       context.textBaseline = 'alphabetic'
       context.fillText('DINOWEB', box.width / 2, box.height * 0.94, box.width)
       // (The glass draws it as one of its pictures, so it curves and takes
-      // the colour fringe at the edge: pictures.js sends it again only when
+      // the colour fringe at the edge: pictures.ts sends it again only when
       // this version moves on.)
       el.lensVersion = (el.lensVersion || 0) + 1
       document.dispatchEvent(new Event('lens:measure'))

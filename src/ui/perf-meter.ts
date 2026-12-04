@@ -1,7 +1,7 @@
 // A frame meter for development: add ?perf to the address. Shows the median
 // and 95th-percentile frame time over the last 120 frames, the frames over
 // 50 ms (long), and the quality tier, in a corner above the glass. Never in
-// a production build (main.jsx imports it only in development).
+// a production build (main.tsx imports it only in development).
 
 export function startPerfMeter(): void {
   const box = document.createElement('div')

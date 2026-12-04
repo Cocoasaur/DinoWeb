@@ -21,7 +21,7 @@ function load(url: string, priority: 'high' | 'low' | 'auto'): Promise<void> {
     const img = new Image()
     img.decoding = 'async'
     if ('fetchPriority' in img) img.fetchPriority = priority
-    // (Announced, so the lens makes its texture ahead: pictures.js.)
+    // (Announced, so the lens makes its texture ahead: pictures.ts.)
     img.onload = () => img.decode().catch(() => {}).then(() => {
       window.dispatchEvent(new CustomEvent('picture:loaded', { detail: { url } }))
       resolve()

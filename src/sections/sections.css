@@ -206,11 +206,11 @@ em { font-style: normal; color: var(--accent); }
 @keyframes sweep { to { transform: translateY(720%); } }
 
 /* On the board, as on ntch.design, the caption shows only for the card
-   pointed at, focused, or nearest the middle (Works.jsx: data-near). */
+   pointed at, focused, or nearest the middle (Works.tsx: data-near). */
 .works--board .work__caption { opacity: 0; transition: opacity 0.2s steps(3); }
 .works--board .work:is(:hover, :focus-within, [data-near]) .work__caption { opacity: 1; }
 /* Zoomed out (or in the overview) the works are pictures only: no title,
-   whichever card is nearest or pointed at (camera.js: data-far, data-overview). */
+   whichever card is nearest or pointed at (camera.ts: data-far, data-overview). */
 html:is([data-overview], [data-far]) .works--board .work .work__caption { opacity: 0; }
 
 /* The title sits across the picture's lower edge, overlapping it. */
@@ -434,7 +434,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .tv__big { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
 .tv__bigshot { width: min(calc(var(--safe-w) * 0.76), calc(var(--safe-h) * 0.72 * var(--ratio))); }
 
-/* A view's curved lines and boxes (warp.js): one full-screen layer over its
+/* A view's curved lines and boxes (warp.ts): one full-screen layer over its
    backdrop, under its text. While it is on, the CSS lines and boxes it
    replaces only hold their place. */
 .lens__surface { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -648,13 +648,13 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 
 .about__toolhead { grid-column: 1 / var(--about-start); display: grid; align-content: start; gap: 0.6em; }
 
-/* The toolkit as chessboards (Chess.jsx): per category two ranks, a file
+/* The toolkit as chessboards (Chess.tsx): per category two ranks, a file
    per tool. The light squares hold the icons; the dark ones are the
    section's own background. Every board shares one square size, so their
    files line up. */
 /* On a phone (below): --phone-sq-max caps a square's size, and
    --phone-tag-scale sizes the tool's name as a share of its square.
-   (--phone-files, the phone board's width in files, comes from Chess.jsx.)
+   (--phone-files, the phone board's width in files, comes from Chess.tsx.)
    --chess-name-w: the category names' column; --sq-max caps a square. */
 .chess { --phone-sq-max: 96px; --phone-tag-scale: 0.12; --chess-name-w: 9em; --sq-max: 180px; grid-column: var(--about-start) / -1; display: grid; gap: 3vw; container-type: inline-size; }
 .chess__row { --sq: min(calc((100cqw - var(--chess-name-w) - 2vw) / 8), var(--sq-max)); display: grid; grid-template-columns: var(--chess-name-w) auto; column-gap: 2vw; align-items: center; }
@@ -747,7 +747,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 
 /* The address, centred, at a share of the section's width
    (--contact-mail-fill) and never taller than --contact-mail-max-h.
-   Contact.jsx measures the lines as they render and sets --mail-size; the
+   Contact.tsx measures the lines as they render and sets --mail-size; the
    calc here (from --longest at --display-em-per-char) is only the first
    paint's estimate. */
 .contact { --contact-mail-fill: 0.72; --contact-mail-max-h: 16svh; }
@@ -881,7 +881,7 @@ html { overflow-x: clip; }
   [data-layout='page'] .plate__callout:nth-last-child(2) { border-bottom: 1px solid var(--line); }
   [data-layout='page'] .plate__notes { font-size: 13px; }
 }
-/* A title's longest word fits its column (Works.jsx sets --longest), and a
+/* A title's longest word fits its column (Works.tsx sets --longest), and a
    word's letters never wrap apart. */
 .split-word { white-space: nowrap; }
 [data-layout='page'] .work { container-type: inline-size; }
@@ -901,7 +901,7 @@ html { overflow-x: clip; }
 }
 [data-layout='page'] .tv__title { font-size: min(10.4vw, 8.5svh, calc(var(--safe-w) * 0.86 / (var(--longest, 8) * var(--display-em-per-char)))); text-wrap: balance; }
 [data-layout='page'] :is(.works__title, .craft__title, .certs__title, .exp__title) { text-wrap: balance; }
-/* Phones and tablets: the page's scroll slides the works (Works.jsx, Reel).
+/* Phones and tablets: the page's scroll slides the works (Works.tsx, Reel).
    The section is its row's run taller than the screen; inside, the pin
    holds the screen while the row moves left, tied to the section's view
    timeline (scrubbed both ways). The pin runs to the screen's edges and
@@ -1082,7 +1082,7 @@ html { overflow-x: clip; }
    landed wherever the scroll had left it). The title and its links on
    top, a Description | Screenshots switch (it opens on the description),
    then one of the two: the notes, their type stepped down a little and
-   scrolling in their own box (ProjectView.jsx --tv-fit), or the
+   scrolling in their own box (ProjectView.tsx --tv-fit), or the
    screenshot centred with its steps and
    strip. The other projects along the bottom, on both. */
 [data-layout='page'] .tv__picture[data-tab] {
@@ -1132,7 +1132,7 @@ html { overflow-x: clip; }
    staying put (their type steps down a little first, --tv-fit). (Room
    round them inside the box, as on the board: the glass carries words near
    its edges outwards, and a line near the box's edge types itself out,
-   scrollType.js. Above, that room fades, so nothing scrolls under the
+   scrollType.ts. Above, that room fades, so nothing scrolls under the
    tabs; below, the notes fade out inside their own cell, clear of the
    other projects' line.) */
 [data-layout='page'] .tv__picture[data-tab] .tv__info {

@@ -12,7 +12,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 if (window.location.hash) history.replaceState(history.state, '', window.location.pathname + window.location.search)
 window.scrollTo(0, 0)
 
-// What the glass hides along each side, before the first layout (Lens.jsx
+// What the glass hides along each side, before the first layout (Lens.tsx
 // keeps it current), so nothing shifts once it is known.
 const inset = glassInsets(window.innerWidth, window.innerHeight)
 for (const side of ['top', 'right', 'bottom', 'left'] as const) document.documentElement.style.setProperty(`--glass-${side}`, `${inset[side].toFixed(1)}px`)
@@ -26,7 +26,7 @@ if (!__MAINTENANCE__) {
     </StrictMode>,
   )
   // The loading screen lifts once the stylesheet and fonts are in
-  // (preload.js) and home is mounted; the other sections, the pictures and
+  // (preload.ts) and home is mounted; the other sections, the pictures and
   // the views' code arrive in the background after.
   const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
   signalBooted(Promise.all([preloadCritical({ progress: report }), whenAppReady()])).then(() => {

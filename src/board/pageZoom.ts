@@ -1,4 +1,4 @@
-// The scrolling page's stand-in for the board camera (camera.js), for
+// The scrolling page's stand-in for the board camera (camera.ts), for
 // phones and tablets: opening something (a project, a certificate, a
 // document) zooms the whole picture in on it until it nearly fills the
 // glass, as the board does, and release() zooms back out. Same interface
@@ -7,11 +7,11 @@
 //
 // The page is scaled and shifted about its top left corner, and says how
 // much in `page.lensScale`, so the lens bends everything on it at its
-// zoomed size and place (warp.js: zoomOf).
+// zoomed size and place (warp.ts: zoomOf).
 import { gsap } from '../motion/gsap'
 import { flatRect, glassInsets } from '../lens/warp'
 
-// As far as the board's camera zooms in on something opening (camera.js).
+// As far as the board's camera zooms in on something opening (camera.ts).
 const FOCUS_ZOOM = 2.6
 // …and how much of the glass the thing fills. On a phone a link or a card
 // can already span the screen: it still zooms in at least this much, so
@@ -21,7 +21,7 @@ const MIN_ZOOM = 1.6
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
 
-/** The page, with the scale the lens reads to bend it at its zoomed size (warp.js: zoomOf). */
+/** The page, with the scale the lens reads to bend it at its zoomed size (warp.ts: zoomOf). */
 export type ZoomedPage = HTMLElement & { lensScale?: number }
 
 export interface PageZoom {

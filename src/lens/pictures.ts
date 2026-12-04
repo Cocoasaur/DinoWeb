@@ -4,7 +4,7 @@
 // same barrel as the rest of the screen, so a picture near the rim bows
 // exactly as the glass does instead of tilting as a flat card. The elements
 // themselves stay where they are (for layout, pointer and alt text), unseen
-// while the layer is on. Driven by the lens (warp.js): drawn on the frames
+// while the layer is on. Driven by the lens (warp.ts): drawn on the frames
 // the board moves, and when a picture changes (it loads, it is hovered).
 
 import { canvasScale, isLite, pictureScale } from './quality'
@@ -14,8 +14,8 @@ import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LIT
 export { aspectOf }
 import type { Pose } from './flight'
 
-/** The glass on screen, as the lens measures it (warp.js; bend reads the rest). */
-export interface GlassView { left: number; top: number; width: number; height: number; [key: string]: number }
+/** The glass on screen, as the lens measures it (warp.ts; bend reads the rest). */
+export interface GlassView { left: number; top: number; width: number; height: number }
 /** A frame's place on screen: where its top left is and how much it is scaled. */
 export type Origin = { x: number; y: number; scale: number }
 /** The barrel: K and FIT (glass.js). */
@@ -85,7 +85,7 @@ export interface Flight {
 
 // For each pixel on the screen, where the glass shows it from (the lens's
 // barrel, ntch's: c = s · (1 + K·r²) · FIT, r measured in the screen's own
-// proportions, warp.js); that point's place in the picture's
+// proportions, warp.ts); that point's place in the picture's
 // flat box; the picture's own crop, rounded corners and tone.
 const FRAGMENT = /* glsl */ `
 precision highp float;
@@ -226,7 +226,7 @@ const FRINGE_UNIFORMS = ['uQuad', 'uView', 'uChannel', 'uTaps', 'uLayer', 'uEdge
 
 /**
  * The layer for the pictures in `root`, on the lens's shared GL context
- * (`shared`, gl.js), drawn after the surface. `bend` and the barrel's
+ * (`shared`, gl.ts), drawn after the surface. `bend` and the barrel's
  * `glass` ({ k, fit }) come from the lens, as does `offsetIn` (an element's
  * place in its frame, by layout).
  */
@@ -236,7 +236,7 @@ interface PicturesOptions {
   /** Where a page point shows through the glass (glass.js bend). */
   bend: (g: GlassView, x: number, y: number) => number[]
   glass: Barrel
-  /** An element's place in its frame, by layout (warp.js). */
+  /** An element's place in its frame, by layout (warp.ts). */
   offsetIn: (el: Element, frame: Element) => { x: number; y: number } | null
 }
 
@@ -327,7 +327,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   }
 
   // A picture's texture made ahead, as the background loader brings its
-  // picture in (preload.js: picture:loaded), so nothing is decoded and sent
+  // picture in (preload.ts: picture:loaded), so nothing is decoded and sent
   // as the camera arrives. By address: a Photo's data-first, or an image's
   // src (lazy ones included). Textures are keyed by address, so the element
   // finds it later. (Only with a worker: on this thread it would cost the
@@ -637,7 +637,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
         gl.deleteTexture(layer.texture)
         gl.deleteFramebuffer(layer.fb)
       }
-      // (The program and context belong to the shared GL: gl.js.)
+      // (The program and context belong to the shared GL: gl.ts.)
     },
   }
 }

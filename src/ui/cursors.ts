@@ -1,7 +1,7 @@
 import './cursor.css'
 
 // A 90s cursor set, drawn pixel by pixel like the Windows 95/98 ones: white
-// with a black outline, the same in every section. With a mouse, Cursor.jsx
+// with a black outline, the same in every section. With a mouse, Cursor.tsx
 // draws them on the CRT itself, twice the size. Each also becomes an SVG data
 // URL in a CSS variable on :root (--cur-arrow, --cur-hand, …) that cursor.css
 // uses as the real browser cursor wherever the drawn one is off.

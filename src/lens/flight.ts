@@ -1,6 +1,6 @@
 // A picture flying between its card on the board and its place in a
 // full-screen view (CertView, ProjectView), drawn through the glass by
-// createFlight (pictures.js). These are its two ends and the steps between.
+// createFlight (pictures.ts). These are its two ends and the steps between.
 import { coverCrop } from './pictures'
 import { flatRect } from './warp'
 import { fullOf } from '../content/full'
