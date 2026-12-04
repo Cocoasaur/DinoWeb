@@ -84,13 +84,6 @@
    repaints the page. (Not `filter`: the rim's blur is only written at rest,
    and promising it kept a filter-ready layer on every block.) */
 [data-lens][data-lensing] { will-change: transform; }
-/* …and so do a block's pieces while it bends piece by piece (near the rim):
-   each moves on its own every frame the page scrolls, and as plain boxes
-   they repainted and re-rasterised their block's whole layer each time. */
-[data-pieces] .lens-unit { will-change: transform; }
-/* (Not inside a swiping line: there a layer per word made its one-line box
-   measure taller than its line, clipping it on small phones.) */
-.marquee [data-pieces] .lens-unit, [data-pieces].marquee .lens-unit { will-change: auto; }
 
 /* warp.js writes each block's mapping about its centre. */
 [data-lens] { transform-origin: 50% 50%; }

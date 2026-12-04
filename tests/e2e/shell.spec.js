@@ -2528,7 +2528,12 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     expect(middle, 'scrolling down slides the row left').toBeLessThan(start - size.width * 0.3)
     expect(Math.abs((await pin.boundingBox()).y), 'pinned while it slides').toBeLessThan(2)
     // The progress meter: cells that light whole (never part-way), about half of them here.
-    const cells = () => page.locator('.works__fill').evaluateAll(fills => fills.map(fill => Number(getComputedStyle(fill).opacity)))
+    // (Lit is shown: visible, and at full opacity. The scroll-driven cells
+    // step on with visibility, the script fallback with opacity.)
+    const cells = () => page.locator('.works__fill').evaluateAll(fills => fills.map(fill => {
+      const style = getComputedStyle(fill)
+      return style.visibility === 'visible' ? Number(style.opacity) : 0
+    }))
     const half = await cells()
     expect(half).toHaveLength(20)
     expect(half.every(value => value === 0 || value === 1), 'each cell is lit or not').toBe(true)
@@ -2801,6 +2806,23 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     })
   }
 }
+
+test('phones: the screen behind the page takes the colour of the section in the middle of the glass, sections mounted late included', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const lens = page.locator('.lens')
+  await expect(lens).toHaveAttribute('data-screen', 'grey')
+  for (const [id, tone] of [['#experience', 'green'], ['#craft', 'rose'], ['#contact', 'paper'], ['#top', 'grey']]) {
+    await page.evaluate(sel => {
+      const el = document.querySelector(sel)
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 40, behavior: 'instant' })
+    }, id)
+    await expect(lens, `${id} sets the screen`).toHaveAttribute('data-screen', tone)
+  }
+  await context.close()
+})
 
 test('phones: when the address bar slides away the glass grows with the screen; the rim is painted once per height and the insets keep still', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 788 }, hasTouch: true, isMobile: true })
