@@ -1,25 +1,25 @@
 // Education, leadership, activities and credentials. Mirrors
 // scripts/career_documents.py. `metrics` lists impact figures the owner still
 // needs to supply; nothing here is estimated.
-import aignite from '../assets/certifications/AIgnite.webp';
-import courseraExcel from '../assets/certifications/Coursera_Excel.webp';
-import courseraExcelData from '../assets/certifications/Coursera_Excel1.webp';
-import zuitt from '../assets/certifications/ZUITT_Free_Coding_Bootcamp.webp';
-import gdgBacolod from '../assets/certifications/GDG_Bacolod.webp';
-import googleForEducation from '../assets/certifications/Google_for_Education.webp';
-import ciscoDataScience from '../assets/certifications/Cisco_Data_Science.webp';
-import ciscoDataScienceDict from '../assets/certifications/Cisco_Data_Science_DICT.webp';
-import ciscoPacketTracer from '../assets/certifications/Cisco_Packet_Tracer.webp';
-import ciscoCybersecurity from '../assets/certifications/Cisco_Cybersecurity.webp';
-import ciscoModernAi from '../assets/certifications/Cisco_Modern_AI.webp';
-import ciscoPython from '../assets/certifications/Cisco_Python_Essentials_1.webp';
-import simplilearnCloud from '../assets/certifications/Simplilearn_Cloud_Computing.webp';
+import aignite from '../assets/certifications/AIgnite.jpg';
+import courseraExcel from '../assets/certifications/Coursera_Excel.jpg';
+import courseraExcelData from '../assets/certifications/Coursera_Excel1.jpg';
+import zuitt from '../assets/certifications/ZUITT_Free_Coding_Bootcamp.jpg';
+import gdgBacolod from '../assets/certifications/GDG_Bacolod.jpg';
+import googleForEducation from '../assets/certifications/Google_for_Education.jpg';
+import ciscoDataScience from '../assets/certifications/Cisco_Data_Science.jpg';
+import ciscoDataScienceDict from '../assets/certifications/Cisco_Data_Science_DICT.jpg';
+import ciscoPacketTracer from '../assets/certifications/Cisco_Packet_Tracer.jpg';
+import ciscoCybersecurity from '../assets/certifications/Cisco_Cybersecurity.jpg';
+import ciscoModernAi from '../assets/certifications/Cisco_Modern_AI.jpg';
+import ciscoPython from '../assets/certifications/Cisco_Python_Essentials_1.jpg';
+import simplilearnCloud from '../assets/certifications/Simplilearn_Cloud_Computing.jpg';
 import resumePdf from '../assets/resume/John_Jessienel_Arquesola_Resume.pdf';
 import cvPdf from '../assets/resume/John_Jessienel_Arquesola_Curriculum_Vitae.pdf';
 // Each page as an image, for the full-screen viewer (DocView).
-import resumePage1 from '../assets/resume/pages/resume-1.webp';
-import cvPage1 from '../assets/resume/pages/cv-1.webp';
-import cvPage2 from '../assets/resume/pages/cv-2.webp';
+import resumePage1 from '../assets/resume/pages/resume-1.jpg';
+import cvPage1 from '../assets/resume/pages/cv-1.jpg';
+import cvPage2 from '../assets/resume/pages/cv-2.jpg';
 
 export const EDUCATION = [
     {

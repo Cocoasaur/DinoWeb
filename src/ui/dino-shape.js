@@ -1,4 +1,4 @@
-// The origami dino from src/assets/brand/dino-icon.webp (457 × 523), traced
+// The origami dino from src/assets/brand/dino-icon.png (457 × 523), traced
 // facet by facet from its colour regions. `head` facets turn with the eyes.
 // Each facet has a name, so the home plate can hang a section on it, and a
 // `pin`: a point well inside it where a callout's leader line starts.

@@ -241,7 +241,7 @@ function paintRim(canvas, width, height, d) {
  * a free-roam camera moves (src/board); `cameraRef` receives its controls and
  * `onNearest(index, cluster)` hears which cluster is in the middle.
  */
-export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', cameraRef, onNearest }) {
+export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', layout = mode, cameraRef, onNearest }) {
   const root = useRef(null)
   const glass = useRef(null)
   const warp = useRef(null)
@@ -520,7 +520,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   }, [mode])
 
   return (
-    <div ref={root} className="lens" data-screen={screen} data-mode={mode}>
+    <div ref={root} className="lens" data-screen={screen} data-mode={mode} data-layout={layout}>
       {/* Everything behind the glass. */}
       <div ref={view} className="lens__view">
         {/* The open screen's flat colour: only where the GL surface can't draw. */}

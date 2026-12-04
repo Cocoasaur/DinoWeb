@@ -8,8 +8,8 @@
   <meta property="og:title" content="DinoWeb — John Jessienel Arquesola" />
   <meta property="og:description" content="Full-stack developer and computer science student. Selected works, craft, and contact." />
   <meta property="og:type" content="website" />
-  <link rel="icon" type="image/webp" href="/dino-icon.webp" />
-  <link rel="apple-touch-icon" href="/pwa-192x192.webp" />
+  <link rel="icon" type="image/png" href="/dino-icon.png" />
+  <link rel="apple-touch-icon" href="/pwa-192x192.png" />
   <meta name="theme-color" content="#2340b4" />
   <title>DinoWeb</title>
   <style>
@@ -371,8 +371,21 @@
         bendText()
       }
 
+      // The screen element goes once it has lifted (its animation played)
+      // AND the app says every section is in (settled): until then it stays,
+      // unseen and letting everything through, so 'gone' means the whole site
+      // is there. (It lifts as soon as home is in: boot.js.)
+      var lifted = false
+      var settled = false
+      function leave() {
+        if (!lifted || !settled || !boot.isConnected) return
+        boot.remove()
+        window.dispatchEvent(new Event('boot:gone'))
+      }
+
       window.__boot = {
         get state() { return state },
+        settled: function () { settled = true; leave() },
         fail: fail,
         progress: function (fraction) {
           reported = Math.max(reported, Math.min(1, fraction))
@@ -393,10 +406,7 @@
             window.removeEventListener('resize', bendText)
             window.__booted = true
             window.dispatchEvent(new Event('boot:done'))
-            setTimeout(function () {
-              boot.remove()
-              window.dispatchEvent(new Event('boot:gone'))
-            }, 700)
+            setTimeout(function () { lifted = true; leave() }, 700)
           }, 260)
         },
       }

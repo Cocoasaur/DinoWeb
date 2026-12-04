@@ -5,11 +5,10 @@
 // exactly as the glass does instead of tilting as a flat card. The elements
 // themselves stay where they are (for layout, pointer and alt text), unseen
 // while the layer is on. Driven by the lens (warp.js): drawn on the frames
-// the board moves, and when a picture changes (it loads, its pixel reveal
-// steps, it is hovered).
+// the board moves, and when a picture changes (it loads, it is hovered).
 
-import { canvasScale, isLite } from './quality'
-import { aspectOf, createGL, rgbOf } from './gl'
+import { canvasScale, isLite, pictureScale } from './quality'
+import { aspectOf, createGL, mark, rgbOf } from './gl'
 import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, outlineFringe } from './glass'
 
 export { aspectOf }
@@ -175,18 +174,45 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
   const textures = new Map() // source key -> { texture, width, height }
   const loading = new Set()
 
+  // Pictures are decoded and scaled in a worker (textureWorker.js): only the
+  // upload to the GPU is left to the main thread. (None where workers can't
+  // make bitmaps: the main thread does it, as before.)
+  let worker = null
+  try {
+    worker = window.Worker && window.createImageBitmap ? new Worker(new URL('./textureWorker.js', import.meta.url), { type: 'module' }) : null
+  } catch { worker = null }
+  let gone = false // destroyed: a bitmap arriving late is dropped
+  const waiting = new Map() // id -> resolve
+  let jobId = 0
+  if (worker) {
+    worker.onmessage = ({ data }) => {
+      waiting.get(data.id)?.(data)
+      waiting.delete(data.id)
+    }
+  }
+  const scaled = (url, width) => new Promise(resolve => {
+    const id = ++jobId
+    waiting.set(id, resolve)
+    worker.postMessage({ id, url, width })
+  })
+  const textureWidth = boxWidth => Math.max(64, Math.round(boxWidth * TEXTURE_SCALE * pictureScale()))
+
   // A texture for an image: decoded once, scaled down to about twice its
   // largest box on screen (a board of certificates would otherwise hold
-  // every one at full size).
-  function imageTexture(img, boxWidth) {
-    const key = img.currentSrc || img.src
-    if (!key || !img.complete || !img.naturalWidth) return null
+  // every one at full size). `img` is the element, loaded; or, made ahead,
+  // only its address (`url`).
+  function imageTexture(img, boxWidth, url = null) {
+    const key = url ?? (img.currentSrc || img.src)
+    if (!key || (!url && (!img.complete || !img.naturalWidth))) return null
     const known = textures.get(key)
     if (known) return known
     if (loading.has(key)) return null
     loading.add(key)
-    const width = Math.min(img.naturalWidth, Math.max(64, Math.round(boxWidth * TEXTURE_SCALE * canvasScale())))
-    const done = source => {
+    const upload = (source, width, height) => {
+      if (gone) {
+        source.close?.()
+        return
+      }
       const texture = gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -194,63 +220,46 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-      textures.set(key, { texture, width: img.naturalWidth, height: img.naturalHeight })
+      textures.set(key, { texture, width, height })
       loading.delete(key)
       source.close?.()
       dirty = true
     }
-    const fallback = () => done(img)
-    if (window.createImageBitmap) {
-      createImageBitmap(img, { resizeWidth: width, resizeQuality: 'high' }).then(done, fallback)
-    } else fallback()
+    // (Without a worker, or if it failed: from the element on this thread;
+    // made ahead, there is none yet, so it waits to be drawn.)
+    const here = () => {
+      if (!img?.naturalWidth) {
+        loading.delete(key)
+        return
+      }
+      const done = source => upload(source, img.naturalWidth, img.naturalHeight)
+      const width = Math.min(img.naturalWidth, textureWidth(boxWidth))
+      if (window.createImageBitmap) createImageBitmap(img, { resizeWidth: width, resizeQuality: 'high' }).then(done, () => done(img))
+      else done(img)
+    }
+    if (worker) scaled(key, textureWidth(boxWidth)).then(({ bitmap, width, height }) => (bitmap ? upload(bitmap, width, height) : here()))
+    else here()
     return null
   }
 
-  // A picture's texture made ahead, from its address (a pixel reveal's
-  // first picture, data-first, or a lazy image's src): its own decoded copy
-  // (already in the cache: preload.js), so the element itself need not have
-  // loaded. Textures are keyed by address, so the element finds it later.
-  const warmed = new Set()
-  function warm(picture) {
-    const { el } = picture
+  // A picture's texture made ahead, as the background loader brings its
+  // picture in (preload.js: picture:loaded), so nothing is decoded and sent
+  // as the camera arrives. By address: a Photo's data-first, or an image's
+  // src (lazy ones included). Textures are keyed by address, so the element
+  // finds it later. (Only with a worker: on this thread it would cost the
+  // frames it means to spare.)
+  const addressOf = el => {
     const img = el.tagName === 'IMG' ? el : el.querySelector?.('img')
-    const src = img?.currentSrc || img?.src || el.dataset?.first
-    if (!src || warmed.has(src)) return
-    warmed.add(src)
-    const copy = new Image()
-    copy.src = new URL(src, document.baseURI).href
-    copy.decode().then(() => imageTexture(copy, picture.w), () => {})
+    const src = img?.getAttribute('src') || el.dataset?.first
+    return src ? new URL(src, document.baseURI).href : null
   }
-
-  // The pixel reveal's own little canvas (PixelMedia), re-sent while it steps.
-  // (One texture per canvas: two pictures revealing at once, as the works'
-  // front card and the one peeking in, each keep their own. A single shared
-  // one held only the last picture sent, so both drew it.)
-  const pixelTextures = new Map() // canvas -> { texture, width, height, version }
-  function canvasTexture(source) {
-    let known = pixelTextures.get(source)
-    // (Sent again only when the reveal has painted a new step: lensVersion,
-    // PixelMedia. Sending it every frame while it stepped stalled the page.)
-    if (known && known.version === source.lensVersion) return known
-    if (!known) {
-      // (Forget canvases that have left the page.)
-      for (const [canvas, old] of pixelTextures) {
-        if (canvas.isConnected) continue
-        gl.deleteTexture(old.texture)
-        pixelTextures.delete(canvas)
-      }
-      known = { texture: gl.createTexture() }
-      pixelTextures.set(source, known)
-    }
-    gl.bindTexture(gl.TEXTURE_2D, known.texture)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-    Object.assign(known, { width: source.width, height: source.height, version: source.lensVersion })
-    return known
+  const warm = event => {
+    if (!worker) return
+    const url = new URL(event.detail.url, document.baseURI).href
+    const picture = pictures.find(one => addressOf(one.el) === url)
+    if (picture?.w) imageTexture(null, picture.w, url)
   }
+  window.addEventListener('picture:loaded', warm)
 
   // A canvas drawn by the page (the home's DINOWEB word), sent again only
   // when it has been redrawn (it bumps its lensVersion).
@@ -313,17 +322,11 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
 
   const FILL = { fill: true, width: 1, height: 1 }
 
-  // What to show for a picture now: the pixel reveal's canvas, the image, or nothing yet.
+  // What to show for a picture now: the image, or nothing yet.
   function source(picture) {
     const { el } = picture
     if (el.classList.contains('pm')) {
-      const state = el.dataset.state
-      if (state === 'pixel') {
-        dirty = true // stepping: send it again next frame
-        const small = el.querySelector('canvas')
-        return small?.width ? canvasTexture(small) : null
-      }
-      if (state !== 'sharp') return FILL
+      if (el.dataset.state !== 'sharp') return FILL
       return imageTexture(el.querySelector('img'), picture.w) ?? FILL
     }
     if (el.tagName === 'CANVAS') return pageCanvasTexture(el)
@@ -339,12 +342,8 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     const dt = Math.min(0.1, (now - (lastTick || now)) / 1000)
     lastTick = now
     dirty = false
-    // While the loading screen is up, every picture's texture is made (each
-    // once), on screen or not and before its pixel reveal, so none is
-    // decoded and sent mid-scroll later.
-    if (window.__boot && !window.__booted) for (const picture of pictures) warm(picture)
     if (covered) {
-      shared.canvas.dataset.drawn = 0
+      mark(shared.canvas, 'drawn', 0)
       return
     }
     // The colour fringe (glass.js: the lens's band, every tier). Pictures
@@ -392,7 +391,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
         return Math.abs(target[i] - next) > 0.002 ? next : target[i]
       })
       let opacity = 1
-      if (!texture.fill && !picture.el.classList.contains('pm')) {
+      if (!texture.fill) {
         picture.since ||= now
         opacity = Math.min(1, (now - picture.since) / 1000 / FADE_IN)
         if (opacity < 1) dirty = true
@@ -456,9 +455,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       }
       gl.colorMask(true, true, true, true)
     }
-    shared.canvas.dataset.drawn = jobs.length
+    mark(shared.canvas, 'drawn', jobs.length)
     // (How many were drawn with the fringe, for checks from outside.)
-    shared.canvas.dataset.fringed = into ? fringed.length : 0
+    mark(shared.canvas, 'fringed', into ? fringed.length : 0)
   }
 
   // One picture, plain (the picture program in use).
@@ -534,6 +533,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     measure,
     draw,
     destroy() {
+      gone = true
+      worker?.terminate()
+      window.removeEventListener('picture:loaded', warm)
       root.removeEventListener('pointerover', poke)
       root.removeEventListener('pointerout', poke)
       root.removeEventListener('focusin', poke)
@@ -541,7 +543,6 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
       states.disconnect()
       root.removeAttribute('data-pictures')
       for (const { texture } of textures.values()) gl.deleteTexture(texture)
-      for (const { texture } of pixelTextures.values()) gl.deleteTexture(texture)
       for (const texture of pageTextures) gl.deleteTexture(texture)
       if (layer) {
         gl.deleteTexture(layer.texture)

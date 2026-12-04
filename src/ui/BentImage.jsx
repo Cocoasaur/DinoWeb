@@ -4,6 +4,7 @@ import { aspectOf } from '../lens/pictures'
 import { EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, edgeBytes } from '../lens/glass'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { isLite } from '../lens/quality'
+import { useFull } from '../content/full'
 
 // How far past its own box the canvas reaches on each side (a share of the
 // box): the glass magnifies its middle and bows its edges, carrying a picture
@@ -225,7 +226,10 @@ function sharedRenderer() {
  *
  * `ratio`: a fallback until the picture loads.
  */
-export function BentImage({ src, alt, ratio: fallback = 1.6, className = '', style, ref, ...rest }) {
+export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6, className = '', style, ref, ...rest }) {
+  // (A full-screen view's picture: sharpened to its full copy once that is in.)
+  const sharp = useFull(full ? given : null)
+  const src = full ? sharp : given
   const [measured, setMeasured] = useState(() => ({ src, ratio: known(src) }))
   const ratio = (measured.src === src ? measured.ratio : known(src)) ?? fallback
   const reducedMotion = useReducedMotion()

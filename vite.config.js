@@ -49,7 +49,7 @@ export default defineConfig({
       // knows how to prompt.
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['dino-icon.webp', 'favicon.svg'],
+      includeAssets: ['dino-icon.png', 'favicon.svg'],
       manifest: {
         name: 'DinoWeb — John Jessienel Arquesola',
         short_name: 'DinoWeb',
@@ -60,8 +60,8 @@ export default defineConfig({
         start_url: '/DinoWeb/',
         scope: '/DinoWeb/',
         icons: [
-          { src: '/DinoWeb/pwa-192x192.webp', sizes: '192x192', type: 'image/webp' },
-          { src: '/DinoWeb/pwa-512x512.webp', sizes: '512x512', type: 'image/webp' },
+          { src: '/DinoWeb/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/DinoWeb/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
         ],
       },
       workbox: {
@@ -100,6 +100,9 @@ export default defineConfig({
   ],
   build: {
     target: 'es2020',
+    // (Icons as files, not text inside the code: inlined, the skill icons
+    // were a quarter of the code the first screen waits for.)
+    assetsInlineLimit: file => (file.endsWith('.svg') ? false : undefined),
     rollupOptions: {
       output: {
         manualChunks(id) {

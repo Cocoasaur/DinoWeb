@@ -1,8 +1,8 @@
 import { gsap } from '../motion/gsap'
 import { createPictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
-import { createGL, rgbOf } from './gl'
-import { canvasScale, frameWindows, isLite, isSoftware, readSessionNumber, writeSessionNumber } from './quality'
+import { createGL, mark, rgbOf } from './gl'
+import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
 import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
@@ -925,18 +925,30 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   // The glass's GL layer: the surface, then the pictures. `amount`: how
-  // strongly the surface bends (0 under reduced motion: flat).
+  // strongly the surface bends (0 under reduced motion: flat). The canvas is
+  // as sharp as the pictures need (quality.js pictureScale); the surface,
+  // a screenful of shading, is drawn at its own cheaper scale (canvasScale,
+  // and the GPU's step) and stretched under them: its fields are flat
+  // colour and soft marks, the pictures are where sharpness shows.
   function paint(g, origins, covered, amount = 1) {
     const cost = STEPS[step]
     const scale = Math.min(canvasScale(), cost.scale)
-    shared.frame(g.width, g.height, scale)
-    shared.canvas.dataset.step = step
+    // (At every step: the steps cut the surface's resolution, never the
+    // pictures'. Giving way at the last step, a phone that had dragged a
+    // while showed every picture in blocks, at a third of a CSS px. A
+    // software renderer, with no GPU to spare, still gives way there.)
+    const last = step >= STEPS.length - 1
+    const sharp = pictures?.on && !(last && isSoftware()) ? Math.max(scale, pictureScale()) : scale
+    shared.frame(g.width, g.height, sharp)
+    mark(shared.canvas, 'step', step)
+    mark(shared.canvas, 'scale', scale)
+    mark(shared.canvas, 'sharp', sharp)
     const board = page && origins.get(page)
     const fields = covered ? [] : fieldsNow(origins)
     // (The fields as last drawn, flat, for checks from outside.)
     shared.canvas.lensFields = fields
-    shared.canvas.dataset.screen = tone
-    surface?.draw(g, {
+    mark(shared.canvas, 'screen', tone)
+    const drawSurface = () => surface?.draw(g, {
       fields,
       origin: covered || !board ? { x: 0, y: 0, scale: 1 } : board,
       dpr: scale,
@@ -944,6 +956,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       band,
       taps: isLite() ? LITE_SURFACE_FRINGE_TAPS : SURFACE_FRINGE_TAPS,
     })
+    if (!surface || sharp === scale || !shared.lower(g.width, g.height, scale, drawSurface)) drawSurface()
     pictures?.draw(g, origins, { covered, band })
   }
 
@@ -1266,8 +1279,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
     const onPage = root.dataset.mode === 'page'
-    // (At rest every block is exact.)
-    const calmNow = onPage && calm && !settled
+    // (At rest every block is exact. Calm on the scrolling page, and on the
+    // board by finger: a phone or tablet moving it.)
+    const calmNow = (onPage || touchOnly()) && calm && !settled
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
     shifts.clear()

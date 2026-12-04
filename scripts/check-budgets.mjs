@@ -10,7 +10,8 @@ const kB = 1000
 const BUDGET = {
   initialGzip: 350 * kB,        // JS + CSS referenced by index.html, gzipped
   precache: 1200 * kB,          // everything the service worker installs up front
-  image: 300 * kB,              // any single image
+  image: 360 * kB,              // any single image (a picture's medium copy: cards, tiles)
+  fullImage: 1000 * kB,         // a picture's full copy (X.full.jpg), loaded only by a full-screen view
   heroLoopWebm: 1200 * kB,
   heroLoopMp4: 1800 * kB,
   chapterLoop: 600 * kB,        // any other video
@@ -44,7 +45,8 @@ check(`service worker precache (${precached.length} files)`, precached.reduce((s
 
 for (const file of files) {
   if (/\.(?:avif|webp|png|jpe?g)$/.test(file.name)) {
-    if (file.size > BUDGET.image) check(`image ${file.name}`, file.size, BUDGET.image)
+    const limit = /\.full[-.]/.test(file.name) ? BUDGET.fullImage : BUDGET.image
+    if (file.size > limit) check(`image ${file.name}`, file.size, limit)
   }
 }
 

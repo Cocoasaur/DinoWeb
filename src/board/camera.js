@@ -15,6 +15,12 @@ const OVERVIEW_MAX = 0.55
 const RUBBER = 0.55
 const FRICTION = 0.3 // seconds for a fling to lose ~63% of its speed
 const DRAG_START = 5 // px before a press becomes a drag
+// …by finger: a tap wobbles more than a click, and must stay a tap.
+const TOUCH_DRAG_START = 10
+// A pinch let go zoomed out past this opens the map of the board (the
+// overview); short of it, the board springs back in to a section. Never an
+// in-between zoom, with columns cut off side by side.
+const PINCH_MAP = 0.8
 const PAN_SPEED = 640 // px/s, arrow keys
 // A long flight used to hop out (to 0.75) on the way: that showed the open
 // board between and beyond the sections. Flights keep their zoom now, and
@@ -46,6 +52,12 @@ const GUIDE_Y = 0.1
 // above the glass's bottom edge (instead of GUIDE_Y past it, which left the
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
+// A section with nothing beside it on that side of the board leads on to
+// another instead: pushed out past that side (by drag, fling, wheel or the
+// arrow keys), the camera flies there. (Certificates' lower part has open
+// board to its right, where it used to spring back: Contact comes next.)
+const LEADS = { certificates: { right: 'contact' } }
+const LEAD_PUSH = 0.2 // share of the screen's width pushed past where it fills the screen
 // At rest the screen shows one section edge to edge, never the open board
 // between sections: the camera settles where the nearest cluster covers the
 // whole screen (the band the glass's rim hides along each side may run past
@@ -138,6 +150,10 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   let floorInset = 0 // how much of the screen's bottom the glass hides (px)
   let home = { x: 0, y: 0, z: 1 }
   let drag = null // a press, and once it moves, a drag
+  // Fingers on the board (pointerId → where), and while two are down a
+  // pinch: { d, mid, cam, z } as it started.
+  const fingers = new Map()
+  let pinch = null
   let free = null // where a drag or wheel gesture would put the camera without the edge
   let flight = null
   let overview = null // the pose to return to
@@ -241,6 +257,41 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     return best
   }
+  // The cluster whose cover is nearest (x, y) at zoom z.
+  function coverCluster(x, y, z) {
+    let best = null
+    let bestDistance = Infinity
+    for (const [el, b] of boxes) {
+      const c = coverOf(b, z)
+      const distance = (clamp(x, c.minX, c.maxX) - x) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = el
+      }
+    }
+    return best
+  }
+  // How far (screen px) `pose` is to the right of where a section that leads
+  // on (LEADS) fills the screen: 0 for any other.
+  function pushedRight(pose) {
+    const el = coverCluster(pose.x, pose.y, pose.z)
+    if (!LEADS[el?.dataset.clusterKey]?.right) return 0
+    return Math.max(0, (pose.x - coverOf(boxes.get(el), pose.z).maxX) * pose.z)
+  }
+  // Pushed `push` screen px to the right of a section that leads on (past
+  // LEAD_PUSH): flies on to the section it leads to. True when it did.
+  function lead(x, y, push) {
+    if (overview || far || focused || flight || push < LEAD_PUSH * W) return false
+    const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey]?.right
+    const target = to && clusters.find(el => el.dataset.clusterKey === to)
+    if (!target) return false
+    free = null
+    vel.x = vel.y = 0
+    keys.clear()
+    flyToElement(target, { busy: true })
+    return true
+  }
+
   // The nearest place the middle of the screen may rest at zoom z: where a
   // section fills the screen (SNAP); else anywhere it may roam. (Zoomed out
   // far, no section can fill it: the board is a map to pick from then.)
@@ -359,7 +410,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (keys.size && !flight) {
       const dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
       const dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)
-      Object.assign(cam, roaming({ ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }))
+      const wanted = { ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }
+      // (Held against a side that leads on: on it goes.)
+      if (!(dx > 0 && lead(cam.x, cam.y, pushedRight(wanted)))) Object.assign(cam, roaming(wanted))
     }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
@@ -407,7 +460,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     look.y = Math.abs(lookY - look.y) < LOOK_REST ? lookY : look.y + (lookY - look.y) * ease
 
     // Breathe out while dragging or coasting; back in, smoothly, after.
-    if (drag?.moving || vel.x || vel.y) {
+    if (drag?.moving || pinch || vel.x || vel.y) {
       pressBack = null
       press += (1 - press) * (1 - Math.exp(-dt / PRESS_IN))
     } else if (press > 0) {
@@ -421,7 +474,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
     }
 
-    if (!drag?.moving && !free && !flight && !keys.size) {
+    if (!drag?.moving && !pinch && !free && !flight && !keys.size) {
       // A fling coasts and slows.
       if (vel.x || vel.y) {
         cam.x += vel.x * dt
@@ -436,6 +489,11 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
       // Past the edge it springs back: while a fling coasts, to where it may
       // roam; once it has stopped, onto a section (SNAP).
+      // (A fling to the right against a side that leads on carries on there.)
+      if (vel.x > 0 && lead(cam.x, cam.y, pushedRight(cam))) {
+        write()
+        return
+      }
       const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
       for (const axis of ['x', 'y']) {
@@ -599,9 +657,13 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
    * board's usual zoom, and the board holds still until release().
    */
   function focusOn(el, { duration = 0.75 } = {}) {
+    // (A link can name the words to zoom in on, `data-zoom-on`: the document
+    // links' names, not their whole row with its page count. pageZoom.js
+    // does the same.)
+    const spot = el.querySelector?.('[data-zoom-on]') ?? el
     let x = 0
     let y = 0
-    let node = el
+    let node = spot
     while (node && node !== world) {
       x += node.offsetLeft
       y += node.offsetTop
@@ -610,7 +672,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (node !== world) return
     focused ??= { ...cam }
     setOverview(false, { fly: false })
-    const box = { x, y, w: el.offsetWidth, h: el.offsetHeight }
+    const box = { x, y, w: spot.offsetWidth, h: spot.offsetHeight }
     // (Within what the glass shows: its magnified middle hides a band along each side.)
     const inset = glassInsets(W, H)
     const z = clamp(Math.min(((W - inset.left - inset.right) * 0.92) / box.w, ((H - inset.top - inset.bottom) * 0.92) / box.h), MIN_ZOOM, FOCUS_ZOOM)
@@ -687,8 +749,73 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // ---- pointer drag ----
   const down = event => {
-    if (event.button !== 0 || event.pointerType === 'touch' || blocked(event.target) || focused) return
-    drag = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moving: false }
+    if (event.button !== 0 || blocked(event.target) || focused) return
+    if (event.pointerType === 'touch') {
+      fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      // A second finger: the drag becomes a pinch.
+      if (fingers.size === 2) {
+        startPinch()
+        return
+      }
+      if (fingers.size > 2) return
+    }
+    drag = { id: event.pointerId, touch: event.pointerType === 'touch', x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, moving: false }
+  }
+
+  // ---- two fingers: pinch to zoom (and pan with their middle) ----
+  const pair = () => {
+    const [a, b] = [...fingers.values()]
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
+  }
+  function startPinch() {
+    stop()
+    if (drag?.moving) {
+      // (The drag so far stays where it got to.)
+      free = null
+      samples.length = 0
+    }
+    drag = null
+    vel.x = vel.y = 0
+    cam.x += look.x / cam.z
+    cam.y += look.y / cam.z
+    look.x = look.y = 0
+    const { d, mid } = pair()
+    pinch = { d, mid, cam: { ...cam } }
+    root.setAttribute('data-dragging', '')
+  }
+  function movePinch() {
+    const { d, mid } = pair()
+    pinch.last = mid
+    const from = pinch.cam
+    const z = clamp(from.z * (d / pinch.d), overview ? Math.min(MIN_ZOOM, from.z) : MIN_ZOOM, MAX_ZOOM)
+    // The board point that was under the fingers' middle stays under it.
+    const wx = from.x + (pinch.mid.x - W / 2) / from.z
+    const wy = from.y + (pinch.mid.y - H / 2) / from.z
+    Object.assign(cam, rubbered({ x: wx - (mid.x - W / 2) / z, y: wy - (mid.y - H / 2) / z, z }))
+    if (overview && z > OVERVIEW_MAX + 0.05) {
+      overview = null
+      root.removeAttribute('data-overview')
+      onOverview?.(false)
+    }
+  }
+  function endPinch() {
+    const at = pinch.last ?? pinch.mid
+    pinch = null
+    root.removeAttribute('data-dragging')
+    // (The click a lifting finger may send is not a click.)
+    window.addEventListener('click', swallow, { capture: true, once: true })
+    window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 60)
+    if (overview) return
+    if (cam.z < PINCH_MAP) {
+      setOverview(true)
+      // (Back from the map: where the pinch began, at full size.)
+      overview = { ...cam, z: 1 }
+      return
+    }
+    // Back in to full size about the fingers' middle, onto a section.
+    const wx = cam.x + (at.x - W / 2) / cam.z
+    const wy = cam.y + (at.y - H / 2) / cam.z
+    flyTo({ x: wx - (at.x - W / 2), y: wy - (at.y - H / 2), z: 1 }, { duration: 0.45, ease: 'power3.out', hop: false })
   }
   const move = event => {
     // (Pointer jitter under LOOK_JITTER px doesn't move the lean. Over something to
@@ -699,9 +826,14 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const holding = target && target === heldOver
     heldOver = target
     if (!holding && event.pointerType !== 'touch' && (!pointer || Math.abs(event.clientX - pointer.x) + Math.abs(event.clientY - pointer.y) >= LOOK_JITTER)) pointer = { x: event.clientX, y: event.clientY }
-    if (!drag) return
+    if (fingers.has(event.pointerId)) fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (pinch) {
+      if (fingers.size === 2) movePinch()
+      return
+    }
+    if (!drag || event.pointerId !== drag.id) return
     if (!drag.moving) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_START) return
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < (drag.touch ? TOUCH_DRAG_START : DRAG_START)) return
       drag.moving = true
       stop()
       // Keep where the board is drawn: fold the lean into the camera, so the
@@ -714,11 +846,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       if (press < 0.01) pressAt = { x: drag.x, y: drag.y }
       free = { ...cam }
       samples.length = 0
-      root.setAttribute('data-dragging', '')
       // (Only when there is one: clearing an empty selection still costs a
-      // full selection update.)
+      // full selection update. Read before the root changes, which would
+      // make it settle the page's styles there and then.)
       const selection = window.getSelection()
       if (selection && !selection.isCollapsed) selection.removeAllRanges()
+      root.setAttribute('data-dragging', '')
     }
     free.x -= (event.clientX - drag.lastX) / cam.z
     free.y -= (event.clientY - drag.lastY) / cam.z
@@ -729,18 +862,28 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     samples.push({ t: now, x: cam.x, y: cam.y })
     while (samples.length && now - samples[0].t > 90) samples.shift()
   }
+  // A drag never starts a selection (text stays selectable otherwise).
+  const noSelect = event => { if (drag?.moving || pinch) event.preventDefault() }
   // The pointer left the window: the lean settles back.
   const away = event => { if (!event.relatedTarget) pointer = null }
   const swallow = event => {
     event.preventDefault()
     event.stopPropagation()
   }
-  const up = () => {
-    if (!drag) return
+  const up = event => {
+    fingers.delete(event.pointerId)
+    if (pinch) {
+      // (Down to one finger: the pinch ends, and that finger moves nothing
+      // until it lifts too.)
+      if (fingers.size < 2) endPinch()
+      return
+    }
+    if (!drag || event.pointerId !== drag.id) return
     const moved = drag.moving
     drag = null
     if (!moved) return
     root.removeAttribute('data-dragging')
+    const pushed = free ? pushedRight({ ...free, z: cam.z }) : 0
     free = null
     // The click that ends a drag is not a click.
     window.addEventListener('click', swallow, { capture: true, once: true })
@@ -752,6 +895,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       vel.x = (last.x - first.x) / span
       vel.y = (last.y - first.y) / span
     }
+    // Dragged out past a side that leads on: on to that section.
+    if (lead(cam.x, cam.y, pushed)) return
     if (!vel.x && !vel.y) settleSoon(120)
   }
 
@@ -770,6 +915,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       free.x += (event.deltaX * unit) / cam.z
       free.y += (event.deltaY * unit) / cam.z
       Object.assign(cam, rubbered(free))
+      if (event.deltaX > 0 && lead(cam.x, cam.y, pushedRight({ ...free, z: cam.z }))) return
     }
     settleSoon(180)
   }
@@ -870,6 +1016,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   gsap.ticker.add(tick, false, true)
   window.addEventListener('pointerdown', down)
   window.addEventListener('pointermove', move, { passive: true })
+  document.addEventListener('selectstart', noSelect)
   document.addEventListener('pointerout', away)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
@@ -901,6 +1048,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       sizes.disconnect()
       window.removeEventListener('pointerdown', down)
       window.removeEventListener('pointermove', move)
+      document.removeEventListener('selectstart', noSelect)
       document.removeEventListener('pointerout', away)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
@@ -913,7 +1061,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       document.removeEventListener('click', link)
       world.removeEventListener('click', pick, true)
       world.removeEventListener('focusin', focus)
-      for (const name of ['data-board', 'data-dragging', 'data-overview', 'data-far', 'data-flying', 'data-moving']) root.removeAttribute(name)
+      fingers.clear()
+    pinch = null
+    for (const name of ['data-board', 'data-dragging', 'data-overview', 'data-far', 'data-flying', 'data-moving']) root.removeAttribute(name)
       world.style.transform = ''
       world.lensScale = 1
       delete world.lensOrigin

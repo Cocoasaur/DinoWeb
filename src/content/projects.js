@@ -6,10 +6,12 @@
 // read from each repository's own commit history (no teammate is named, and
 // private repositories stay unlinked); `team` gives the team's size and, where
 // a repository exists, my share of its commits as [mine, all].
-const shots = import.meta.glob('../assets/projects_screenshots/*/*.webp', { eager: true, query: '?url', import: 'default' });
+// (The medium copies: each also has a .full.jpg, for the full-screen view:
+// content/full.js.)
+const shots = import.meta.glob(['../assets/projects_screenshots/*/*.jpg', '!**/*.full.jpg'], { eager: true, query: '?url', import: 'default' });
 
 function gallery(folder, files) {
-    return files.map(file => shots[`../assets/projects_screenshots/${folder}/${file}.webp`]);
+    return files.map(file => shots[`../assets/projects_screenshots/${folder}/${file}.jpg`]);
 }
 
 export const PROJECTS = [

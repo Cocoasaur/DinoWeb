@@ -4,10 +4,9 @@ import { markAppReady } from './boot'
 import './ui/cursors'
 import { useReveals } from './hooks/useReveals'
 import { useReducedMotion } from './hooks/useReducedMotion'
-import { useMode } from './board/useMode'
+import { useMode, useLayout } from './board/useMode'
 import { startHoverEffects } from './motion/text'
 import Hero from './sections/Hero'
-import Works from './sections/Works'
 // The full-screen views load on demand (their code is fetched in the
 // background once the loading screen lifts: src/preload.js).
 // The full-screen views' code loads in the background once the site is up
@@ -20,11 +19,16 @@ const ProjectView = lazy(() => loadProject().then(m => ({ default: m.ProjectView
 const CertView = lazy(() => loadCert().then(m => ({ default: m.CertView })))
 const DocView = lazy(() => loadDoc().then(m => ({ default: m.DocView })))
 import { ScreenStatic } from './ui/ScreenStatic'
-import Craft from './sections/Craft'
-import About from './sections/About'
-import Certificates from './sections/Certificates'
-import Experience from './sections/Experience'
-import Contact from './sections/Contact'
+// The sections after home: their code (sections/later.js) is fetched as the
+// loading screen lifts, and they mount one by one behind it.
+const loadLater = () => import('./sections/later')
+const later = name => lazy(() => loadLater().then(m => ({ default: m[name] })))
+const Works = later('Works')
+const Experience = later('Experience')
+const About = later('About')
+const Certificates = later('Certificates')
+const Craft = later('Craft')
+const Contact = later('Contact')
 import './sections/sections.css'
 
 /**
@@ -40,10 +44,24 @@ import './sections/sections.css'
 const ZOOM = 0.9
 const CUT_LEAD = 0.16
 
+// Phones and tablets: the map of the board, a tap away (a pinch opens it
+// too). It reads "back" while the map is open (board.css).
+function MapButton({ camera }) {
+  return (
+    <div className="hud hud--map">
+      <button type="button" className="hud__map label" onClick={() => camera.current?.toggleOverview()} aria-label="Map of the whole board">
+        <span className="hud__open">map</span>
+        <span className="hud__back" aria-hidden="true">back</span>
+      </button>
+    </div>
+  )
+}
+
 export default function App() {
   const content = useRef(null)
   const reducedMotion = useReducedMotion()
   const mode = useMode()
+  const layout = useLayout()
   const camera = useRef(null)
   // What is open full screen: a project's channel, a certificate or a
   // document (the résumé or the CV), or nothing.
@@ -140,19 +158,28 @@ export default function App() {
     requestAnimationFrame(() => heading.focus({ preventScroll: mode === 'board' }))
   }, [mode])
 
-  // The sections arrive one per idle moment while the loading screen is up
-  // (home first), so no single task holds the page for long; the loading
-  // screen lifts once all are in (boot.js: markAppReady).
-  // In every mode, so nothing is built after it lifts. (Text goes into bend
-  // pieces only where the lens needs them: warp.js.)
+  // The sections arrive one per idle moment (home first), so no single task
+  // holds the page for long. The loading screen lifts as soon as home is in
+  // (boot.js: markAppReady); the rest arrive behind it while home's
+  // entrances play, long before the camera can get to them. (Holding the
+  // screen for all seven kept a phone waiting seconds for a home screen
+  // that needs none of them.) (Text goes into bend pieces only where the
+  // lens needs them: warp.js.)
   const [mounted, setMounted] = useState(1)
   const total = 7
   useEffect(() => {
     const later = window.requestIdleCallback ?? (callback => window.setTimeout(callback, 16))
     const cancel = window.cancelIdleCallback ?? window.clearTimeout
+    // (All in, the last section drawn (its code may still be on its way):
+    // the loading screen, long since lifted, may leave the page.)
+    const settle = () => {
+      if (document.getElementById('contact')) window.__boot?.settled?.()
+      else id = later(settle, { timeout: 120 })
+    }
     let id = later(() => {
-      if (mounted >= total) markAppReady()
+      markAppReady()
       if (mounted < total) id = later(() => setMounted(count => count + 1), { timeout: 120 })
+      else settle()
     }, { timeout: 120 })
     return () => cancel(id)
   }, [mounted, mode])
@@ -165,20 +192,24 @@ export default function App() {
       <a className="skip" href="#works" onClick={skip}>Skip to works</a>
       <Lens
         mode={mode}
+        layout={layout}
         cameraRef={camera}
         overlay={overlay}
         viewOpen={Boolean(view)}
+        hud={mode === 'board' && layout === 'page' ? <MapButton camera={camera} /> : null}
       >
         <div ref={content} inert={Boolean(channel || cert || doc)}>
           <main>
             <Hero />
-            {mounted > 1 && <Works onOpen={open} />}
-            {mounted > 2 && <Experience onOpenDocument={openDoc} />}
-            {mounted > 3 && <About />}
-            {mounted > 4 && <Certificates onOpen={openCert} />}
-            {mounted > 5 && <Craft />}
+            <Suspense fallback={null}>
+              {mounted > 1 && <Works onOpen={open} />}
+              {mounted > 2 && <Experience onOpenDocument={openDoc} />}
+              {mounted > 3 && <About />}
+              {mounted > 4 && <Certificates onOpen={openCert} />}
+              {mounted > 5 && <Craft />}
+            </Suspense>
           </main>
-          {mounted > 6 && <Contact onOpenDocument={openDoc} />}
+          <Suspense fallback={null}>{mounted > 6 && <Contact onOpenDocument={openDoc} />}</Suspense>
         </div>
       </Lens>
     </>
