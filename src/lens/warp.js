@@ -933,8 +933,12 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   function paint(g, origins, covered, amount = 1) {
     const cost = STEPS[step]
     const scale = Math.min(canvasScale(), cost.scale)
-    // (At the GPU's last step, the pictures give way too.)
-    const sharp = Math.max(scale, pictures?.on && step < STEPS.length - 1 ? pictureScale() : scale)
+    // (At every step: the steps cut the surface's resolution, never the
+    // pictures'. Giving way at the last step, a phone that had dragged a
+    // while showed every picture in blocks, at a third of a CSS px. A
+    // software renderer, with no GPU to spare, still gives way there.)
+    const last = step >= STEPS.length - 1
+    const sharp = pictures?.on && !(last && isSoftware()) ? Math.max(scale, pictureScale()) : scale
     shared.frame(g.width, g.height, sharp)
     shared.canvas.dataset.step = step
     shared.canvas.dataset.scale = scale
