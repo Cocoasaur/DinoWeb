@@ -181,6 +181,12 @@ void main() {
 // through a 1px canvas once, then cached.
 const colours = new Map()
 let probe = null
+/** Sets data-`key` on `el` only when it changes (an attribute set every frame, even to the same value, is still a DOM change). */
+export function mark(el, key, value) {
+  const text = String(value)
+  if (el.dataset[key] !== text) el.dataset[key] = text
+}
+
 export function rgbOf(css) {
   const key = (css || '').trim()
   if (!key) return [1, 1, 1]

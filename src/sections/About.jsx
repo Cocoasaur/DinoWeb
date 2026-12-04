@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { PixelMedia } from '../ui/PixelMedia'
+import { Photo } from '../ui/Photo'
 import { loopType } from '../motion/text'
 import { Chess } from './Chess'
 import { PROFILE } from '../content/profile'
@@ -8,7 +8,6 @@ import { EDUCATION } from '../content/experience'
 import { SKILL_GROUPS, WORKFLOW_TOOLS } from '../content/skills'
 import portrait from '../assets/images/profile/me.jpg'
 
-const PORTRAIT = [portrait]
 const TOOLKIT = [...SKILL_GROUPS, { id: 'workflow', title: 'Workflow', skills: WORKFLOW_TOOLS }]
 const CITY = PROFILE.location.split(',')[0]
 // (Its words, for fitting the longest to a phone's column: sections.css.)
@@ -28,7 +27,7 @@ export default function About() {
 
       <div className="about__who">
         <figure className="about__portrait" data-lens="">
-          <PixelMedia sources={PORTRAIT} alt={`Portrait of ${PROFILE.shortName}`} data-bent="plain" />
+          <Photo src={portrait} alt={`Portrait of ${PROFILE.shortName}`} data-bent="plain" />
           <figcaption className="label">{PROFILE.shortName}</figcaption>
         </figure>
         <div className="about__bio">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLayout } from '../board/useMode'
-import { PixelMedia } from '../ui/PixelMedia'
+import { Photo } from '../ui/Photo'
 import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
 import { CONTACT } from '../content/profile'
@@ -256,7 +256,7 @@ function Work({ project, index, spot, onOpen }) {
   return (
     <figure className="work" style={style} data-slug={project.slug} data-beam-host="">
       <button type="button" className="work__image" onClick={open} aria-label={`Open ${project.title}`} data-cursor="plus" data-lens="">
-        <PixelMedia sources={[project.images[0]]} alt={`${project.title}, first screen`} data-bent="work" />
+        <Photo src={project.images[0]} alt={`${project.title}, first screen`} data-bent="work" />
         <span className="work__sweep" aria-hidden="true" />
       </button>
       <figcaption className="work__caption" style={{ '--longest': longestWord(project.title) }}>

@@ -1,7 +1,7 @@
 import { gsap } from '../motion/gsap'
 import { createPictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
-import { createGL, rgbOf } from './gl'
+import { createGL, mark, rgbOf } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
@@ -940,14 +940,14 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const last = step >= STEPS.length - 1
     const sharp = pictures?.on && !(last && isSoftware()) ? Math.max(scale, pictureScale()) : scale
     shared.frame(g.width, g.height, sharp)
-    shared.canvas.dataset.step = step
-    shared.canvas.dataset.scale = scale
-    shared.canvas.dataset.sharp = sharp
+    mark(shared.canvas, 'step', step)
+    mark(shared.canvas, 'scale', scale)
+    mark(shared.canvas, 'sharp', sharp)
     const board = page && origins.get(page)
     const fields = covered ? [] : fieldsNow(origins)
     // (The fields as last drawn, flat, for checks from outside.)
     shared.canvas.lensFields = fields
-    shared.canvas.dataset.screen = tone
+    mark(shared.canvas, 'screen', tone)
     const drawSurface = () => surface?.draw(g, {
       fields,
       origin: covered || !board ? { x: 0, y: 0, scale: 1 } : board,
