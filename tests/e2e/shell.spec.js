@@ -25,12 +25,67 @@ const SCROLLER = '.lens[data-mode="page"] > .lens__view'
 const scrollPage = (page, top) => page.evaluate(([sel, y]) => (document.querySelector(sel) ?? document.scrollingElement).scrollTo({ top: y, behavior: 'instant' }), [SCROLLER, top])
 const pageTop = page => page.evaluate(sel => (document.querySelector(sel) ?? document.scrollingElement).scrollTop, SCROLLER)
 
+// Phones and tablets get the board too, moved by finger (camera.js), as a
+// finger would: CDP touches. `bring` flies to an element's section by its
+// key (1–7), then drags slowly (no fling) until the element sits in the
+// middle of the glass; `tapOn` then taps it.
+const touchOf = async page => {
+  const cdp = await page.context().newCDPSession(page)
+  return (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+}
+async function touchDrag(page, dx, dy, { steps = 10, from, hold = 120 } = {}) {
+  const touch = await touchOf(page)
+  const { W, H } = await page.evaluate(() => ({ W: innerWidth, H: innerHeight }))
+  const [x0, y0] = from ?? [W / 2 - dx / 2, H / 2 - dy / 2]
+  await touch('touchStart', [[x0, y0]])
+  for (let k = 1; k <= steps; k++) {
+    await touch('touchMove', [[x0 + (dx * k) / steps, y0 + (dy * k) / steps]])
+    await page.waitForTimeout(16)
+  }
+  // (Held still before it lifts: let go moving, the board would coast on.)
+  await page.waitForTimeout(hold)
+  await touch('touchEnd', [])
+}
+async function bring(page, locator, { fly = true } = {}) {
+  const { W, H } = await page.evaluate(() => ({ W: innerWidth, H: innerHeight }))
+  if (fly) {
+    const n = await locator.evaluate(el => [...document.querySelectorAll('[data-cluster-key]')].indexOf(el.closest('[data-cluster-key]')))
+    if (n >= 0) {
+      await page.keyboard.press(String(n + 1))
+      await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+      await page.waitForTimeout(1300)
+    }
+  }
+  let last = null
+  for (let i = 0; i < 12; i++) {
+    const r = await locator.boundingBox()
+    const dx = W / 2 - (r.x + r.width / 2)
+    const dy = H / 2 - (r.y + r.height / 2)
+    if (Math.abs(dx) < W * 0.3 && Math.abs(dy) < H * 0.3) break
+    // (Up against the end of its section, as near the middle as it goes.)
+    if (last && Math.abs(last.x - r.x) + Math.abs(last.y - r.y) < 2) break
+    last = r
+    await touchDrag(page, Math.max(-W * 0.9, Math.min(W * 0.9, dx)), Math.max(-H * 0.6, Math.min(H * 0.6, dy)))
+    await page.waitForTimeout(500)
+  }
+  await page.waitForTimeout(300)
+}
+async function tapOn(page, locator) {
+  await bring(page, locator)
+  const r = await locator.boundingBox()
+  await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2)
+}
+const PHONES = [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]
+const touchContext = (browser, size, more = {}) => browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, ...more })
+
 test.use({ serviceWorkers: 'block' })
 
 // Headless browsers draw in software, which the site treats as a modest
 // device (quality.js: the lite tier). These checks are for the full tier;
 // the lite one has its own test, which says so.
 test.beforeEach(async ({ page }, info) => {
+  // (Moving the board by finger, a drag at a time, takes a while.)
+  if (/^(phones?|tablet)\b/.test(info.title)) info.setTimeout(info.timeout * 3)
   if (info.title.startsWith('lite:')) return
   await page.addInitScript(() => { try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ } })
 })
@@ -50,7 +105,7 @@ test('the page loads with its sections, navigation and no errors', async ({ page
     await expect(page.getByRole('heading', { level: 1 })).toContainText('John Jessienel Arquesola')
     for (const id of SECTIONS) await expect(page.locator(`#${id}`)).toHaveCount(1)
     // Six sections hang on the dino; on the board a seventh callout opens the whole board.
-    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(viewport.width > 767 ? 7 : 6)
+    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(7)
     // Nothing is printed in front of the glass, and no element gets added
     // (neon) outlines: the only shadows are the colour fringe's red and blue
     // pair, pushed opposite ways (glass.js edgeFringe), never a glow around it.
@@ -429,17 +484,35 @@ test('a channel: the notes rail scrolls by click and drag; a screenshot flies ou
   await expect(dialog.locator('.tv__screen')).toBeVisible()
 })
 
-test('phones keep the scrolling page: a project still opens full screen', async ({ page }) => {
-  await page.setViewportSize(sizes[1])
+test('phones get the board, moved by finger, with their narrow layouts: a project opens full screen by a tap', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
+  const page = await context.newPage()
   await page.goto('./')
-  await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'page')
-  await page.locator('#works').scrollIntoViewIfNeeded()
-  await page.getByRole('button', { name: 'Open Quarto' }).click()
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'board')
+  await expect(page.locator('.lens')).toHaveAttribute('data-layout', 'page')
+  await tapOn(page, page.getByRole('button', { name: 'Open Quarto' }))
   const dialog = page.getByRole('dialog', { name: 'Quarto' })
   await expect(dialog.locator('.tv__summary')).toBeVisible()
   await expect(dialog.getByRole('link', { name: /live site/ })).toBeVisible()
-  await dialog.getByRole('button', { name: /close/i }).click()
+  await dialog.getByRole('button', { name: /close/i }).tap()
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 4000 })
+  await context.close()
+})
+
+test('a desktop keeps the wide layouts, and reduced motion keeps the scrolling page', async ({ browser }) => {
+  const desk = await browser.newContext({ viewport: sizes[0] })
+  const page = await desk.newPage()
+  await page.goto('./')
+  await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'board')
+  await expect(page.locator('.lens')).toHaveAttribute('data-layout', 'board')
+  await desk.close()
+  const still = await touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })
+  const phone = await still.newPage()
+  await phone.goto('./')
+  await expect(phone.locator('.lens')).toHaveAttribute('data-mode', 'page')
+  await expect(phone.locator('.lens')).toHaveAttribute('data-layout', 'page')
+  await still.close()
 })
 
 test('every visit starts on the home screen, whatever the address says', async ({ page }) => {
@@ -1363,11 +1436,7 @@ test('phones: text arcs with the bulge word by word near the rim, the tier is li
   expect(arcs, 'lines near the rim arc word by word').toBeGreaterThan(0)
 
   // A view's swiping title arcs too, its words following the curve as it swipes.
-  await scrollPage(page, 0)
-  const cert = page.locator('.certs__open').nth(8)
-  await cert.scrollIntoViewIfNeeded()
-  await page.waitForTimeout(600)
-  await cert.click()
+  await tapOn(page, page.locator('.certs__open').nth(8))
   const name = page.locator('.cert__name')
   await expect(name).toHaveAttribute('data-pieces', '', { timeout: 6000 })
   const leans = () => name.locator('.lens-unit').evaluateAll(units => units.map(unit => unit.style.transform))
@@ -1379,14 +1448,15 @@ test('phones: text arcs with the bulge word by word near the rim, the tier is li
   await context.close()
 })
 
-test('phones: the scrolling page curves its pictures too', async ({ page }) => {
-  await page.setViewportSize(sizes[1])
+test('phones: the board curves its pictures too', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
+  const page = await context.newPage()
   await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
-  await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'page')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await expect(page.locator('.lens')).toHaveAttribute('data-pictures', '')
-  await page.locator('#works').scrollIntoViewIfNeeded()
+  await bring(page, page.locator('#works .work').first())
   await expect.poll(() => page.locator('.lens__pictures').evaluate(el => Number(el.dataset.drawn)), { timeout: 6000 }).toBeGreaterThan(0)
+  await context.close()
 })
 
 test('toolkit: every square bends on its own, so a board follows the curve', async ({ page }) => {
@@ -2503,70 +2573,19 @@ test('on a phone the toolkit folds into a narrower checker, every tool\'s name w
   }
 })
 
-for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
-  test(`${size.name}: scrolling the page slides the works, pinned, both ways; the progress line bends; a card opens`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+for (const size of PHONES) {
+  test(`${size.name}: on the board by finger the works stack, nothing pins, and a card opens by a tap`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const pin = page.locator('.works__pin')
-    await expect(pin).toHaveAttribute('data-lens-frame', '')
-    await expect(pin).toHaveCSS('position', 'sticky')
-    const track = page.locator('.works__track')
-    const shift = () => track.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41 + (parseFloat(getComputedStyle(el).translate) || 0))
-    const span = await page.locator('#works').evaluate((el, src) => ({ top: el.getBoundingClientRect().top + (document.querySelector(src) ?? document.scrollingElement).scrollTop, run: el.offsetHeight - innerHeight }), SCROLLER)
-    expect(span.run, 'the section is its row\'s run taller than the screen').toBeGreaterThan(size.width * 0.5)
-    const at = async p => {
-      await scrollPage(page, span.top + p * span.run)
-      await page.waitForTimeout(400)
-    }
-    // How far a card's centre sits from the pin's (the card itself is never
-    // bent by the lens, only what is inside it).
-    const offCentre = n => page.evaluate(n => {
-      const pin = document.querySelector('.works__pin').getBoundingClientRect()
-      const r = document.querySelectorAll('.works__track .work')[n].getBoundingClientRect()
-      return Math.abs(r.left + r.width / 2 - (pin.left + pin.width / 2))
-    }, n)
-    await at(0)
-    await expect(page.locator('.works__count')).toHaveText('01 / 06')
-    expect(await offCentre(0), 'the first card rests centred').toBeLessThan(size.width * 0.03)
-    const start = await shift()
-    await at(0.5)
-    const middle = await shift()
-    expect(middle, 'scrolling down slides the row left').toBeLessThan(start - size.width * 0.3)
-    expect(Math.abs((await pin.boundingBox()).y), 'pinned while it slides').toBeLessThan(2)
-    // The progress meter: cells that light whole (never part-way), about half of them here.
-    // (Lit is shown: visible, and at full opacity. The scroll-driven cells
-    // step on with visibility, the script fallback with opacity.)
-    const cells = () => page.locator('.works__fill').evaluateAll(fills => fills.map(fill => {
-      const style = getComputedStyle(fill)
-      return style.visibility === 'visible' ? Number(style.opacity) : 0
-    }))
-    const half = await cells()
-    expect(half).toHaveLength(20)
-    expect(half.every(value => value === 0 || value === 1), 'each cell is lit or not').toBe(true)
-    const lit = half.filter(Boolean).length
-    expect(lit).toBeGreaterThanOrEqual(9)
-    expect(lit).toBeLessThanOrEqual(12)
-    await at(1)
-    await expect(page.locator('.works__count')).toHaveText('06 / 06')
-    expect(await offCentre(5), 'the last card ends centred').toBeLessThan(size.width * 0.03)
-    expect((await cells()).every(value => value === 1), 'the meter is full at the end').toBe(true)
-    // The progress line is in pieces that bend on their own: near the rim they lean differently.
-    const leans = await page.locator('.works__seg').evaluateAll(segs => new Set(segs.map(seg => seg.style.transform.split(',')[1] ?? '')).size)
-    expect(leans, 'the progress line curves').toBeGreaterThan(1)
+    // (Nothing scrolls on the board to slide a row: the cards stack.)
+    await expect(page.locator('.works__pin')).toHaveCSS('position', 'static')
+    const tops = await page.locator('.works__track .work').evaluateAll(cards => cards.map(card => Math.round(card.offsetTop)))
+    expect(new Set(tops).size).toBe(tops.length)
+    await expect(page.locator('.works__progress')).toBeHidden()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
-    // Past the run the page carries on to Experience.
-    await at(1.3)
-    await expect(page.locator('#experience')).toBeInViewport()
-    // Back up, the row slides back.
-    await at(0)
-    expect(Math.abs(await shift() - start)).toBeLessThan(2)
-    // Tabbing to a card brings it in front.
-    await page.locator('.work').nth(3).locator('.work__image').focus()
-    await expect.poll(() => offCentre(3), { timeout: 4000 }).toBeLessThan(size.width * 0.03)
-    // The card in front opens its channel.
-    await page.locator('.work').nth(3).locator('.work__image').click()
+    await tapOn(page, page.locator('.work').nth(3).locator('.work__image'))
     await expect(page.getByRole('dialog')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 })
@@ -2585,38 +2604,39 @@ test('phones, reduced motion: the works stack, nothing pins', async ({ browser }
   await context.close()
 })
 
-for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
-  test(`${size.name}: opening a document zooms the page in, the static stays under the rim, closing zooms back out`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+const zoomOf = page => page.locator('.page').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+
+for (const size of PHONES) {
+  test(`${size.name}: opening a document zooms the board in, the static stays under the rim, closing zooms back out`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const link = page.locator('#experience [data-doc-link]').first()
-    await link.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(600)
-    await link.click()
-    const scale = () => page.locator('.page').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
-    await expect.poll(scale, { timeout: 3000 }).toBeGreaterThan(1.2)
-    const layers = await page.evaluate(() => [getComputedStyle(document.querySelector('.screen-static')).zIndex, getComputedStyle(document.querySelector('.lens__rim')).zIndex].map(Number))
-    expect(layers[0], 'the static sits under the rim').toBeLessThan(layers[1])
+    const before = await zoomOf(page)
+    await tapOn(page, page.locator('#experience [data-doc-link]').first())
+    await expect.poll(() => zoomOf(page), { timeout: 3000 }).toBeGreaterThan(before * 1.2)
+    // (The static is in the glass's fixed view, which the rim covers.)
+    const under = await page.evaluate(() => {
+      const view = document.querySelector('.screen-static').closest('.lens__view')
+      return Boolean(view) && getComputedStyle(view).position === 'fixed' && (Number(getComputedStyle(view).zIndex) || 0) < Number(getComputedStyle(document.querySelector('.lens__rim')).zIndex)
+    })
+    expect(under, 'the static sits under the rim').toBe(true)
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 })
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 })
-    await expect.poll(() => page.locator('.page').evaluate(el => el.style.transform), { timeout: 4000 }).toBe('')
+    await expect.poll(() => zoomOf(page), { timeout: 4000 }).toBeLessThan(before * 1.05)
     await context.close()
   })
 
-  test(`${size.name}: the contact links sit inside the screen, every section breathes, and no text splits mid-scroll`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+  test(`${size.name}: the contact links sit inside the screen, every section breathes, and no text splits mid-drag`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    // (Text is split into its bend pieces ahead, at idle: none is split while scrolling.)
+    // (Text is split into its bend pieces ahead, at idle: none is split while moving.)
     await expect.poll(() => page.locator('[data-lens="words"]:not([data-split])').count(), { timeout: 8000 }).toBe(0)
     const units = await page.locator('.lens-unit').count()
-    const H = await page.evaluate(src => { const el = (document.querySelector(src) ?? document.scrollingElement); return el.scrollHeight - el.clientHeight }, SCROLLER)
-    for (let y = 0; y <= H; y += 300) await scrollPage(page, y)
-    await scrollPage(page, H + 1000)
+    await bring(page, page.locator('.contact__foot'), { fly: false })
     await page.waitForTimeout(600)
     expect(await page.locator('.lens-unit').count()).toBe(units)
     for (const box of await page.locator('.contact__foot a').evaluateAll(links => links.map(a => { const r = a.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }))) {
@@ -2635,17 +2655,14 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
   })
 }
 
-for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
+for (const size of PHONES) {
   test(`${size.name}: a certificate keeps its bar after a rest, and zooms by key, button, Esc and pinch`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const cert = page.locator('.certs__open').nth(2)
-    await cert.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(500)
-    await cert.click()
+    await tapOn(page, page.locator('.certs__open').nth(2))
     await expect(page.getByRole('dialog')).toBeVisible()
     // Resting: the bar and its curved box stay.
     await page.waitForTimeout(3000)
@@ -2683,10 +2700,7 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     const cdp = await context.newCDPSession(page)
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const link = page.locator('#experience [data-doc-link]').first()
-    await link.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(500)
-    await link.click()
+    await tapOn(page, page.locator('#experience [data-doc-link]').first())
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 6000 })
     const pageBox = page.locator('.doc__page').first()
     const width = () => pageBox.evaluate(el => el.getBoundingClientRect().width)
@@ -2708,7 +2722,7 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
   })
 }
 
-for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
+for (const size of PHONES) {
   test(`${size.name}: opening the résumé zooms in on its name; the page sits centred above the bar, and zoomed keeps a margin to the glass`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
     const page = await context.newPage()
@@ -2719,14 +2733,21 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     const link = page.locator('#experience [data-doc-link="resume"]')
-    await link.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(600)
     // Where the name lands as the screen zooms in (just before the static cut).
     const name = link.locator('[data-zoom-on]')
-    await link.click()
+    await bring(page, link)
+    const flat = (await name.boundingBox()).width
+    await tapOn(page, link)
     await page.waitForTimeout(800)
     const box = await name.boundingBox()
-    expect(Math.abs(box.x + box.width / 2 - size.width / 2), 'the zoom centres the name, not the row').toBeLessThan(size.width * 0.05)
+    // (Zoomed on the name, not the whole row: it fills much of the glass, and
+    // stays inside it. Centred as far as its section reaches: the board
+    // never shows the open board past a section's edge, so a name near the
+    // section's left edge lands left of the middle on a wide screen.)
+    const inset = await page.evaluate(() => ['left', 'right'].map(side => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--glass-${side}`)) || 0))
+    expect(box.width, 'the zoom closes in on the name').toBeGreaterThan(flat * 2)
+    expect(box.x, 'the name inside the glass').toBeGreaterThanOrEqual(inset[0])
+    expect(box.x + box.width, 'the name inside the glass').toBeLessThanOrEqual(size.width - inset[1])
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 6000 })
     await page.waitForTimeout(600)
     const place = () => page.evaluate(() => {
@@ -2763,10 +2784,7 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const card = page.locator('#works .work').first()
-    await card.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(600)
-    await card.locator('button, a').first().click()
+    await tapOn(page, page.locator('#works .work').first().locator('button, a').first())
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 8000 })
     await page.waitForTimeout(1500)
     const order = await page.evaluate(() => {
@@ -2782,95 +2800,111 @@ for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, he
   })
 }
 
-for (const size of [{ width: 390, height: 844, name: 'phone' }, { width: 820, height: 1180, name: 'tablet' }]) {
-  // (Calm is the page's default: 'default' pins nothing.)
+for (const size of PHONES) {
+  // (Calm is the default by finger: 'default' pins nothing.)
   for (const calm of ['default', 'on', 'off']) {
-    test(`${size.name}: calm ${calm}: ${calm !== 'off' ? 'blocks bend whole while the page scrolls, and their words arc again at rest' : 'words arc while the page scrolls'}`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+    test(`${size.name}: calm ${calm}: ${calm !== 'off' ? 'blocks bend whole while a finger drags the board, and their words arc again at rest' : 'words arc while a finger drags the board'}`, async ({ browser }) => {
+      const context = await touchContext(browser, size)
       const page = await context.newPage()
       if (calm !== 'default') await page.addInitScript(pin => sessionStorage.setItem('lens-calm-pin', pin), calm)
       await page.goto('./')
       await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-      await page.locator('#experience').scrollIntoViewIfNeeded()
+      await bring(page, page.locator('#experience .exp__row').nth(1))
       await page.waitForTimeout(800)
-      // Scroll a frame at a time, counting the blocks bent piece by piece.
-      // (Not after a frame long enough to count as rest, SETTLE_MS: that can
-      // happen to a loaded test machine, and rest is exact on purpose.)
-      const during = await page.evaluate(sel => new Promise(done => {
-        const scroller = document.querySelector(sel) ?? document.scrollingElement
+      // Drag a frame at a time (a touch pointer, as camera.js reads one),
+      // counting the blocks bent piece by piece. (Not after a frame long
+      // enough to count as rest, SETTLE_MS: that can happen to a loaded test
+      // machine, and rest is exact on purpose.)
+      const during = await page.evaluate(() => new Promise(done => {
+        const at = { x: innerWidth / 2, y: innerHeight * 0.7 }
+        const send = type => window.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, clientX: at.x, clientY: at.y, bubbles: true }))
+        send('pointerdown')
         const counts = [0]
         let n = 0
         let last = performance.now()
         const tick = () => {
-          scroller.scrollBy({ top: 24, behavior: 'instant' })
+          at.y -= 14
+          send('pointermove')
           const now = performance.now()
           if (n++ > 3 && now - last < 100) counts.push(document.querySelectorAll('[data-pieces]').length)
           last = now
           if (n < 30) requestAnimationFrame(tick)
-          else done(counts)
+          else {
+            send('pointerup')
+            done(counts)
+          }
         }
         requestAnimationFrame(tick)
-      }), SCROLLER)
-      await page.waitForTimeout(600)
-      const rest = await page.locator('[data-pieces]').count()
-      expect(rest, 'at rest, blocks near the rim bend word by word').toBeGreaterThan(0)
-      if (calm !== 'off') expect(Math.max(...during), 'calm: none while scrolling').toBe(0)
-      else expect(Math.max(...during), 'not calm: words arc while scrolling').toBeGreaterThan(0)
+      }))
+      // (Let go moving, it coasts on a while first.)
+      await expect(page.locator('html')).not.toHaveAttribute('data-moving', '', { timeout: 5000 })
+      await expect.poll(() => page.locator('[data-pieces]').count(), { message: 'at rest, blocks near the rim bend word by word', timeout: 3000 }).toBeGreaterThan(0)
+      if (calm !== 'off') expect(Math.max(...during), 'calm: none while dragging').toBe(0)
+      else expect(Math.max(...during), 'not calm: words arc while dragging').toBeGreaterThan(0)
       await context.close()
     })
   }
 }
 
-test('phones: the page scrolls inside the glass, so the browser\'s bars never slide away under it', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test('phones: a finger drags the board and nothing scrolls, so the browser\'s bars never slide away; pinch zooms out, a tap flies back in', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('html')).toHaveAttribute('data-page', '')
-  // The document itself never scrolls (a scrolling document is what makes a
-  // phone's browser slide its bars away)…
-  const doc = await page.evaluate(() => ({ overflow: getComputedStyle(document.documentElement).overflow, room: document.documentElement.scrollHeight - innerHeight }))
-  expect(doc.overflow).toBe('hidden')
-  expect(doc.room).toBeLessThanOrEqual(1)
-  // …the glass's view does, by touch.
-  const cdp = await context.newCDPSession(page)
-  let y = 700
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y }] })
-  for (let k = 0; k < 12; k++) {
-    y -= 40
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y }] })
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => pageTop(page)).toBeGreaterThan(100)
-  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(page.locator('html')).toHaveAttribute('data-board', '')
+  // Nothing scrolls (a scrolling document, or even a scroller inside it,
+  // is what makes a phone's browser slide its bars away), and the browser
+  // leaves a finger on the board to the board.
+  const doc = await page.evaluate(() => ({ overflow: getComputedStyle(document.documentElement).overflow, room: document.documentElement.scrollHeight - innerHeight, touch: getComputedStyle(document.querySelector('.lens__view')).touchAction }))
+  expect(doc).toEqual({ overflow: 'hidden', room: 0, touch: 'none' })
+  const transform = () => page.locator('.page').evaluate(el => el.style.transform)
+  const home = await transform()
+  await touchDrag(page, 0, -500)
+  await expect.poll(transform).not.toBe(home)
+  const still = await page.evaluate(() => [innerHeight, window.scrollY, document.querySelector('.lens__view').scrollTop])
+  expect(still).toEqual([844, 0, 0])
   // The glass's layers still reach the screen's bottom edge.
   for (const layer of ['.lens__pictures', '.lens__rim-view', '.lens__fields']) {
     const bottom = await page.locator(layer).evaluate(el => el.getBoundingClientRect().bottom)
     expect(bottom, `${layer} reaches the bottom`).toBeGreaterThanOrEqual(843)
   }
-  // Anchors still take the page there.
-  await page.locator('.plate a[href="#contact"]').first().click()
-  await expect(page.locator('#contact')).toBeInViewport()
+  // A fling coasts on after the finger lifts, then rests on a section.
+  await touchDrag(page, 0, -300, { steps: 6, hold: 0 })
+  const lifted = await transform()
+  await page.waitForTimeout(150)
+  expect(await transform(), 'it coasts on').not.toBe(lifted)
+  await expect(page.locator('html')).not.toHaveAttribute('data-moving', '', { timeout: 5000 })
+  // Two fingers pinch together: the board zooms out to the map of it.
+  const touch = await touchOf(page)
+  const pair = d => [[195 - d / 2, 420], [195 + d / 2, 420]]
+  await touch('touchStart', pair(260))
+  for (let k = 1; k <= 12; k++) {
+    await touch('touchMove', pair(260 - k * 17))
+    await page.waitForTimeout(16)
+  }
+  await touch('touchEnd', [])
+  await expect(page.locator('html')).toHaveAttribute('data-far', '')
+  // A tap on a section flies into it.
+  await page.waitForTimeout(600)
+  const contact = await page.locator('#contact').boundingBox()
+  await page.touchscreen.tap(contact.x + contact.width / 2, contact.y + contact.height / 2)
+  await expect(page.locator('html')).not.toHaveAttribute('data-far', '', { timeout: 4000 })
+  await expect(page.locator('.contact__mail')).toBeInViewport()
+  // Anchors still fly the board there.
+  await bring(page, page.locator('.plate a[href="#works"]').first())
+  await page.locator('.plate a[href="#works"]').first().tap()
+  await expect(page.locator('#works-title')).toBeInViewport({ timeout: 4000 })
   await context.close()
 })
 
-test('phones: what a fast scroll carries into view shows whole, never mid-entrance', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test('phones: what a drag brings into view shows whole, never mid-entrance', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  // A fling: big steps, a frame apart, down to the toolkit.
-  await page.evaluate(sel => new Promise(done => {
-    const scroller = document.querySelector(sel)
-    const target = document.querySelector('.chess').getBoundingClientRect().top + scroller.scrollTop - 100
-    const tick = () => {
-      const next = Math.min(target, scroller.scrollTop + 120)
-      scroller.scrollTo({ top: next, behavior: 'instant' })
-      if (next < target) requestAnimationFrame(tick)
-      else done()
-    }
-    requestAnimationFrame(tick)
-  }), SCROLLER)
+  // By finger only (a flight plays the entrances of where it lands), over to
+  // the toolkit.
+  await bring(page, page.locator('.chess__row').nth(2), { fly: false })
   await page.waitForTimeout(120)
   // (Every toolkit row in view is whole: no mask, no slide.)
   const rows = await page.locator('.chess__row').evaluateAll(els => els.filter(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight }).map(el => ({ shown: el.hasAttribute('data-shown'), clip: el.style.clipPath, ry: el.style.getPropertyValue('--ry') })))
@@ -2879,19 +2913,15 @@ test('phones: what a fast scroll carries into view shows whole, never mid-entran
   await context.close()
 })
 
-test('phones: the screen behind the page takes the colour of the section in the middle of the glass, sections mounted late included', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test('phones: the screen behind the board takes the colour of the section in the middle of the glass', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const lens = page.locator('.lens')
   await expect(lens).toHaveAttribute('data-screen', 'grey')
   for (const [id, tone] of [['#experience', 'green'], ['#craft', 'rose'], ['#contact', 'paper'], ['#top', 'grey']]) {
-    await page.evaluate(([sel, src]) => {
-      const el = document.querySelector(sel)
-      const scroller = (document.querySelector(src) ?? document.scrollingElement)
-      scroller.scrollTo({ top: el.getBoundingClientRect().top + scroller.scrollTop + 40, behavior: 'instant' })
-    }, [id, SCROLLER])
+    await bring(page, page.locator(id === '#top' ? '.plate__specimen' : `${id} .label`).first())
     await expect(lens, `${id} sets the screen`).toHaveAttribute('data-screen', tone)
   }
   await context.close()
