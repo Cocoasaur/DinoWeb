@@ -2,7 +2,7 @@ import { gsap } from '../motion/gsap'
 import { createPictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
 import { createGL, rgbOf } from './gl'
-import { canvasScale, frameWindows, isLite, isSoftware, readSessionNumber, writeSessionNumber } from './quality'
+import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
 import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
@@ -925,18 +925,26 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   // The glass's GL layer: the surface, then the pictures. `amount`: how
-  // strongly the surface bends (0 under reduced motion: flat).
+  // strongly the surface bends (0 under reduced motion: flat). The canvas is
+  // as sharp as the pictures need (quality.js pictureScale); the surface,
+  // a screenful of shading, is drawn at its own cheaper scale (canvasScale,
+  // and the GPU's step) and stretched under them: its fields are flat
+  // colour and soft marks, the pictures are where sharpness shows.
   function paint(g, origins, covered, amount = 1) {
     const cost = STEPS[step]
     const scale = Math.min(canvasScale(), cost.scale)
-    shared.frame(g.width, g.height, scale)
+    // (At the GPU's last step, the pictures give way too.)
+    const sharp = Math.max(scale, pictures?.on && step < STEPS.length - 1 ? pictureScale() : scale)
+    shared.frame(g.width, g.height, sharp)
     shared.canvas.dataset.step = step
+    shared.canvas.dataset.scale = scale
+    shared.canvas.dataset.sharp = sharp
     const board = page && origins.get(page)
     const fields = covered ? [] : fieldsNow(origins)
     // (The fields as last drawn, flat, for checks from outside.)
     shared.canvas.lensFields = fields
     shared.canvas.dataset.screen = tone
-    surface?.draw(g, {
+    const drawSurface = () => surface?.draw(g, {
       fields,
       origin: covered || !board ? { x: 0, y: 0, scale: 1 } : board,
       dpr: scale,
@@ -944,6 +952,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       band,
       taps: isLite() ? LITE_SURFACE_FRINGE_TAPS : SURFACE_FRINGE_TAPS,
     })
+    if (!surface || sharp === scale || !shared.lower(g.width, g.height, scale, drawSurface)) drawSurface()
     pictures?.draw(g, origins, { covered, band })
   }
 

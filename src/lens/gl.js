@@ -92,11 +92,65 @@ export function createGL(canvas) {
     gl.uniform3f(u.uBandShape, b.power, b.most, EDGE_FRINGE_ALPHA)
   }
 
+  // A layer drawn at a lower scale than the canvas and stretched over it
+  // (the surface, under sharper pictures: warp.js paint).
+  let low = null
+  const BLIT = `
+precision mediump float;
+varying vec2 vScreen;
+uniform vec2 uView;
+uniform sampler2D uLayer;
+void main() {
+  gl_FragColor = texture2D(uLayer, vec2(vScreen.x / uView.x, 1.0 - vScreen.y / uView.y));
+}`
+  let blit = null
+
   return {
     gl,
     canvas,
     program,
     band,
+    /**
+     * Runs `draw` into a layer `scale` times a `width` × `height` (CSS px)
+     * screen, then stretches it over the canvas (sized by frame()). False,
+     * having drawn nothing, if the layer can't be made: draw straight on.
+     */
+    lower(width, height, scale, draw) {
+      const w = Math.max(1, Math.round(width * scale))
+      const h = Math.max(1, Math.round(height * scale))
+      if (!low || low.w !== w || low.h !== h) {
+        low ??= { texture: gl.createTexture(), fb: gl.createFramebuffer() }
+        low.w = w
+        low.h = h
+        gl.bindTexture(gl.TEXTURE_2D, low.texture)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, low.fb)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, low.texture, 0)
+        low.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      }
+      blit ??= program(BLIT, ['uQuad', 'uView', 'uLayer'])
+      if (!low.ok || !blit) return false
+      gl.bindFramebuffer(gl.FRAMEBUFFER, low.fb)
+      gl.viewport(0, 0, w, h)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      draw()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.viewport(0, 0, canvas.width, canvas.height)
+      blit.use()
+      gl.uniform4f(blit.u.uQuad, 0, 0, width, height)
+      gl.uniform2f(blit.u.uView, width, height)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, low.texture)
+      gl.uniform1i(blit.u.uLayer, 0)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      return true
+    },
     /** Sizes the canvas for a `width` × `height` (CSS px) screen at `scale` and clears it. */
     frame(width, height, scale) {
       const w = Math.max(1, Math.round(width * scale))
@@ -112,6 +166,10 @@ export function createGL(canvas) {
     destroy() {
       for (const p of programs) gl.deleteProgram(p)
       if (edge) gl.deleteTexture(edge)
+      if (low) {
+        gl.deleteTexture(low.texture)
+        gl.deleteFramebuffer(low.fb)
+      }
       gl.deleteBuffer(buffer)
       // (Never loseContext(): React keeps this canvas, and a second mount
       // (StrictMode in development, a remount) would get a dead context.)

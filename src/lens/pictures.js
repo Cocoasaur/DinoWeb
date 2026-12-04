@@ -8,7 +8,7 @@
 // the board moves, and when a picture changes (it loads, its pixel reveal
 // steps, it is hovered).
 
-import { canvasScale, isLite } from './quality'
+import { canvasScale, isLite, pictureScale } from './quality'
 import { aspectOf, createGL, rgbOf } from './gl'
 import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, outlineFringe } from './glass'
 
@@ -185,7 +185,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }) {
     if (known) return known
     if (loading.has(key)) return null
     loading.add(key)
-    const width = Math.min(img.naturalWidth, Math.max(64, Math.round(boxWidth * TEXTURE_SCALE * canvasScale())))
+    const width = Math.min(img.naturalWidth, Math.max(64, Math.round(boxWidth * TEXTURE_SCALE * pictureScale())))
     const done = source => {
       const texture = gl.createTexture()
       gl.bindTexture(gl.TEXTURE_2D, texture)
