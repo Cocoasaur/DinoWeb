@@ -35,27 +35,3 @@ html[data-moving] [data-mode='board'] .page { will-change: transform; }
 html:is([data-overview], [data-far]) [data-cluster-key] { cursor: pointer; }
 html:is([data-overview], [data-far]) [data-cluster-key] > * { pointer-events: none; }
 
-/* Phones and tablets: the map button (App.jsx MapButton), bottom middle,
-   just inside the glass. Over the rim, and away while a view is open. */
-.hud--map {
-  position: fixed;
-  left: 50%;
-  top: calc(var(--view-h, 100svh) - var(--glass-bottom, 0px) - 52px);
-  z-index: 37;
-  translate: -50% 0;
-}
-.hud__map {
-  min-width: 64px;
-  min-height: 36px;
-  padding: 0 16px;
-  border: 1px solid rgb(246 245 241 / 0.35);
-  border-radius: 999px;
-  background: rgb(10 10 10 / 0.72);
-  color: #f6f5f1;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-}
-.hud__back, html[data-overview] .hud__open { display: none; }
-html[data-overview] .hud__back { display: inline; }
-html[data-view] .hud--map { visibility: hidden; }
