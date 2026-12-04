@@ -106,10 +106,11 @@ test('the page loads with its sections, navigation and no errors', async ({ page
     for (const id of SECTIONS) await expect(page.locator(`#${id}`)).toHaveCount(1)
     // Six sections hang on the dino; on the board a seventh callout opens the whole board.
     await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(7)
-    // Nothing is printed in front of the glass, and no element gets added
+    // Nothing is printed in front of the glass (but the finger's map button,
+    // on a phone or tablet), and no element gets added
     // (neon) outlines: the only shadows are the colour fringe's red and blue
     // pair, pushed opposite ways (glass.js edgeFringe), never a glow around it.
-    await expect(page.locator('.hud')).toHaveCount(0)
+    await expect(page.locator('.hud:not(.hud--map)')).toHaveCount(0)
     const outlines = await page.locator('[data-lens], .lens-unit').evaluateAll(blocks => blocks.flatMap(block => {
       const shadows = [...block.style.filter.matchAll(/drop-shadow\(rgba\((\d+), (\d+), (\d+), [\d.]+\) (-?[\d.e-]+)px (-?[\d.e-]+)px/g)]
       if (!shadows.length) return []
@@ -2779,21 +2780,76 @@ for (const size of PHONES) {
     await context.close()
   })
 
-  test(`${size.name}: a project shows its screenshots under the tech stack, clear of the close`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true })
+  test(`${size.name}: a project fits one screen, never scrolling: it opens on its description, its links and the other projects always in view; its screenshot centred on the other tab`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     await tapOn(page, page.locator('#works .work').first().locator('button, a').first())
-    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 8000 })
-    await page.waitForTimeout(1500)
-    const order = await page.evaluate(() => {
-      const r = s => document.querySelector(s).getBoundingClientRect()
-      return { stack: r('#tv-stack').top, media: r('.tv__media').top, mine: document.querySelector('#tv-mine') ? r('#tv-mine').top : Infinity, title: r('.tv__title').top, close: r('.tv__off').bottom }
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible({ timeout: 8000 })
+    await page.waitForTimeout(1800)
+    const glass = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      const side = name => parseFloat(style.getPropertyValue(`--glass-${name}`)) || 0
+      return { left: side('left'), right: innerWidth - side('right'), top: side('top'), bottom: innerHeight - side('bottom') }
     })
-    expect(order.media, 'the screenshots come after the tech stack').toBeGreaterThan(order.stack)
-    expect(order.media, 'and before the contribution').toBeLessThan(order.mine)
-    expect(order.title, 'the view opens on the title, clear of the close').toBeGreaterThan(order.close)
+    const still = () => page.locator('.tv__picture').evaluate(el => el.scrollHeight <= el.clientHeight + 1)
+    expect(await still(), 'the view never scrolls').toBe(true)
+    // It opens on the description (the first tab), all of it, without scrolling.
+    const tabs = page.getByRole('tab')
+    await expect(tabs).toHaveText(['Description', 'Screenshots'])
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.tv__summary')).toBeVisible()
+    await expect(page.locator('.tv__media')).toBeHidden()
+    await expect.poll(() => page.locator('.tv__info').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+    // Its links and the other projects show, inside the glass, on both tabs.
+    const shown = async () => {
+      for (const sel of ['.tv__top .tv__links a', '.tv__tuner']) {
+        for (const r of await page.locator(sel).evaluateAll(els => els.map(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, visible: getComputedStyle(el).visibility === 'visible' } }))) {
+          expect(r.visible, `${sel} shows`).toBe(true)
+          expect(r.bottom, `${sel} inside the glass`).toBeLessThanOrEqual(glass.bottom)
+        }
+      }
+    }
+    await expect(page.locator('.tv__top .tv__links a').first()).toBeVisible()
+    await shown()
+    await page.getByRole('tab', { name: 'Screenshots' }).tap()
+    await expect(page.locator('.tv__media')).toBeVisible()
+    await page.waitForTimeout(500)
+    await shown()
+    const shot = await page.locator('.tv__shot').boundingBox()
+    expect(shot.x, 'the screenshot inside the glass').toBeGreaterThanOrEqual(glass.left)
+    expect(shot.x + shot.width).toBeLessThanOrEqual(glass.right)
+    expect(Math.abs(shot.x + shot.width / 2 - (glass.left + glass.right) / 2), 'centred across').toBeLessThan(size.width * 0.03)
+    // The title, clear of the close.
+    const order = await page.evaluate(() => ({ title: document.querySelector('.tv__title').getBoundingClientRect().top, close: document.querySelector('.tv__off').getBoundingClientRect().bottom }))
+    expect(order.title).toBeGreaterThan(order.close)
+    // A swipe across the screenshot changes it.
+    const touch = await touchOf(page)
+    const y = shot.y + shot.height / 2
+    await touch('touchStart', [[shot.x + shot.width * 0.8, y]])
+    for (let k = 1; k <= 6; k++) {
+      await touch('touchMove', [[shot.x + shot.width * (0.8 - k * 0.1), y]])
+      await page.waitForTimeout(16)
+    }
+    await touch('touchEnd', [])
+    await expect(page.locator('.tv__media .tv__count')).toHaveText('02 / 08', { timeout: 3000 })
+    await expect(dialog.locator('.tv__lightbox')).toHaveCount(0)
+    expect(await still()).toBe(true)
+    // Enlarged: centred in the glass both ways, nothing to scroll.
+    await page.waitForTimeout(500)
+    const box = await page.locator('.tv__screen').boundingBox()
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(dialog.locator('.tv__lightbox')).toBeVisible()
+    await page.waitForTimeout(1200)
+    const big = await page.locator('.tv__bigshot').boundingBox()
+    expect(Math.abs(big.x + big.width / 2 - (glass.left + glass.right) / 2), 'enlarged, centred across').toBeLessThan(size.width * 0.03)
+    expect(Math.abs(big.y + big.height / 2 - (glass.top + glass.bottom) / 2), 'and down').toBeLessThan(size.height * 0.08)
+    expect(big.y + big.height).toBeLessThanOrEqual(glass.bottom)
+    expect(await still()).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog.locator('.tv__lightbox')).toHaveCount(0, { timeout: 4000 })
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 8000 })
     await context.close()
@@ -2925,6 +2981,103 @@ test('phones: the screen behind the board takes the colour of the section in the
     await expect(lens, `${id} sets the screen`).toHaveAttribute('data-screen', tone)
   }
   await context.close()
+})
+
+test('phones: nothing of the page shows past the glass, whatever the browser\'s bars do', async ({ browser }) => {
+  const context = await touchContext(browser, { width: 390, height: 788 })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  for (const height of [788, 844, 788]) {
+    await page.setViewportSize({ width: 390, height })
+    await page.waitForTimeout(400)
+    const view = await page.evaluate(() => ({ bottom: document.querySelector('.lens__view').getBoundingClientRect().bottom, glass: parseFloat(document.documentElement.style.getPropertyValue('--view-h')), H: innerHeight, overflow: getComputedStyle(document.querySelector('.lens__view')).overflow }))
+    expect(view.overflow).toBe('hidden')
+    expect(Math.abs(view.bottom - view.glass), `the page's layer ends with the glass at ${height}px`).toBeLessThanOrEqual(1)
+    expect(view.glass).toBe(view.H)
+  }
+  await context.close()
+})
+
+test('phones: pictures stay as sharp as the screen at the GPU\'s lowest step', async ({ browser }) => {
+  test.skip(process.env.PLAYWRIGHT_REQUIRE_HARDWARE_GPU !== '1', 'drawn at the screen\'s density only with a GPU')
+  const context = await touchContext(browser, PHONES[0], { deviceScaleFactor: 2.6 })
+  const page = await context.newPage()
+  await page.addInitScript(() => sessionStorage.setItem('lens-surface-step-2', '4'))
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await bring(page, page.locator('#works .work').first())
+  const canvas = page.locator('.lens__pictures')
+  await expect(canvas).toHaveAttribute('data-step', '4')
+  const sharp = await canvas.evaluate(el => ({ density: el.width / el.getBoundingClientRect().width, sharp: Number(el.dataset.sharp), scale: Number(el.dataset.scale) }))
+  expect(sharp.scale, 'the surface is at its cheapest').toBeLessThan(0.5)
+  expect(sharp.sharp).toBe(2)
+  expect(sharp.density).toBeGreaterThan(1.9)
+  await context.close()
+})
+
+test('phones: a pinch ends on a section or on the map, never in between; the map button opens the map', async ({ browser }) => {
+  const context = await touchContext(browser, PHONES[0])
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const html = page.locator('html')
+  const zoom = () => page.locator('.page').evaluate(el => new DOMMatrix(el.style.transform).a)
+  const touch = await touchOf(page)
+  const pinch = async (from, to) => {
+    const pair = d => [[195 - d / 2, 420], [195 + d / 2, 420]]
+    await touch('touchStart', pair(from))
+    for (let k = 1; k <= 10; k++) {
+      await touch('touchMove', pair(from + ((to - from) * k) / 10))
+      await page.waitForTimeout(16)
+    }
+    await touch('touchEnd', [])
+  }
+  // A little: back in to full size.
+  await pinch(260, 220)
+  await expect.poll(zoom, { timeout: 3000 }).toBeGreaterThan(0.99)
+  await expect(html).not.toHaveAttribute('data-overview', '')
+  // A lot: the map.
+  await pinch(300, 90)
+  await expect(html).toHaveAttribute('data-overview', '')
+  await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+  // The map button reads "back" over the map, and goes back.
+  const button = page.getByRole('button', { name: 'Map of the whole board' })
+  await expect(button).toBeVisible()
+  await expect(button.locator('.hud__back')).toBeVisible()
+  await expect(button.locator('.hud__open')).toBeHidden()
+  await button.tap()
+  await expect(html).not.toHaveAttribute('data-overview', '')
+  await expect.poll(zoom, { timeout: 4000 }).toBeGreaterThan(0.99)
+  await expect(button.locator('.hud__open')).toBeVisible()
+  await button.tap()
+  await expect(html).toHaveAttribute('data-overview', '')
+  await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+  // A tap on a section there flies into it.
+  const exp = await page.locator('#experience').boundingBox()
+  await page.touchscreen.tap(exp.x + exp.width / 2, exp.y + exp.height / 2)
+  await expect(html).not.toHaveAttribute('data-overview', '', { timeout: 4000 })
+  await expect(page.locator('#experience .label').first()).toBeInViewport({ timeout: 4000 })
+  // Away while a view is open.
+  await tapOn(page, page.locator('#experience [data-doc-link]').first())
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 6000 })
+  await expect(button).toBeHidden()
+  await context.close()
+})
+
+test('the map button is for the finger\'s board only: not on a desktop, nor on the plain page', async ({ browser }) => {
+  const desk = await browser.newContext({ viewport: sizes[0] })
+  const page = await desk.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await expect(page.locator('.hud--map')).toHaveCount(0)
+  await desk.close()
+  const still = await touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })
+  const phone = await still.newPage()
+  await phone.goto('./')
+  await expect(phone.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await expect(phone.locator('.hud--map')).toHaveCount(0)
+  await still.close()
 })
 
 test('phones: when the address bar slides away the glass grows with the screen; the rim is painted once per height and the insets keep still', async ({ browser }) => {
