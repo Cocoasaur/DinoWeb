@@ -492,7 +492,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }) {
     }
     intro.current?.kill()
     el.removeAttribute('data-on')
-    gsap.to(el.querySelectorAll('.tv__notes, .tv__nav, .tv__thumbs, .tv__off'), { autoAlpha: 0, duration: 0.2, ease: 'steps(3)' })
+    // (Everything but the flying picture, phones' title, tabs and other
+    // projects included: left up, they hung over the board as it flew home.)
+    gsap.to(el.querySelectorAll('.tv__notes, .tv__nav, .tv__thumbs, .tv__off, .tv__top, .tv__tabs, .tv__foot, .tv__more'), { autoAlpha: 0, duration: 0.2, ease: 'steps(3)' })
     const view = inView(picture.current, AMOUNT)
     lift(card)
     const state = { t: 0 }
