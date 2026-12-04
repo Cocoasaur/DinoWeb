@@ -2850,6 +2850,31 @@ test('phones: the page scrolls inside the glass, so the browser\'s bars never sl
   await context.close()
 })
 
+test('phones: what a fast scroll carries into view shows whole, never mid-entrance', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  // A fling: big steps, a frame apart, down to the toolkit.
+  await page.evaluate(sel => new Promise(done => {
+    const scroller = document.querySelector(sel)
+    const target = document.querySelector('.chess').getBoundingClientRect().top + scroller.scrollTop - 100
+    const tick = () => {
+      const next = Math.min(target, scroller.scrollTop + 120)
+      scroller.scrollTo({ top: next, behavior: 'instant' })
+      if (next < target) requestAnimationFrame(tick)
+      else done()
+    }
+    requestAnimationFrame(tick)
+  }), SCROLLER)
+  await page.waitForTimeout(120)
+  // (Every toolkit row in view is whole: no mask, no slide.)
+  const rows = await page.locator('.chess__row').evaluateAll(els => els.filter(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight }).map(el => ({ shown: el.hasAttribute('data-shown'), clip: el.style.clipPath, ry: el.style.getPropertyValue('--ry') })))
+  expect(rows.length).toBeGreaterThan(0)
+  for (const row of rows) expect(row).toEqual({ shown: true, clip: '', ry: '' })
+  await context.close()
+})
+
 test('phones: the screen behind the page takes the colour of the section in the middle of the glass, sections mounted late included', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()

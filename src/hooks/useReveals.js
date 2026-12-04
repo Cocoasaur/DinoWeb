@@ -3,6 +3,7 @@ import { gsap } from '../motion/gsap'
 import { splitChars, typeText, hideText } from '../motion/text'
 import { splitUnits } from '../lens/units'
 import { whenBooted } from '../boot'
+import { pageScroller, onPageScroll } from '../lens/scroller'
 
 // How far (a share of the block's width) a sliding entrance's mask reaches
 // past the block's sides. The glass bends text near its rim outwards, past
@@ -66,8 +67,18 @@ const MAX_ANIMATED = 16
 // long (ms) after either, it still counts as moved by hand.)
 const HAND_COAST_MS = 700
 let handAt = -Infinity
+// The same on the scrolling page (phones): what a fling or a fast swipe
+// carries into view simply shows, and an entrance still playing as one
+// starts jumps to its end. (A row of the toolkit caught mid-sweep, its tiles
+// cut off halfway down, read as the page failing to load.) Fast is past
+// FLING_SPEED px a millisecond (a reading pace is well under 1), and stays
+// fast for FLING_HOLD_MS after it slows.
+const FLING_SPEED = 1.5
+const FLING_HOLD_MS = 250
+let flingUntil = -Infinity
 function passing(el, destination) {
   const html = document.documentElement
+  if (!html.hasAttribute('data-board')) return performance.now() < flingUntil
   if (html.hasAttribute('data-far') || html.hasAttribute('data-overview')) return true
   if (html.hasAttribute('data-flying')) return !destination?.contains(el)
   return html.hasAttribute('data-dragging') || performance.now() - handAt < HAND_COAST_MS
@@ -92,6 +103,31 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
     }
     let queue = []
     let frame = 0
+    // Entrances under way, to finish at once if a fling starts. (Not the
+    // typing, which shows its text in turn rather than sliding it.)
+    let live = new Set()
+    const playing = (tween, kind) => {
+      if (!tween || kind === 'scramble' || typeof tween.progress !== 'function') return
+      for (const done of live) if (done.progress() >= 1) live.delete(done)
+      live.add(tween)
+    }
+    // How fast the page scrolls (phones): fast, and what arrives shows.
+    let lastY = pageScroller().scrollTop
+    let lastAt = performance.now()
+    const stopScroll = onPageScroll(() => {
+      if (document.documentElement.hasAttribute('data-board')) return
+      const y = pageScroller().scrollTop
+      const at = performance.now()
+      const speed = Math.abs(y - lastY) / Math.max(1, at - lastAt)
+      lastY = y
+      lastAt = at
+      if (speed < FLING_SPEED) return
+      if (at >= flingUntil) {
+        for (const tween of live) tween.progress(1)
+        live = new Set()
+      }
+      flingUntil = at + FLING_HOLD_MS
+    })
     let destination = null // the section a flight is landing on
     let landing = false // this batch is a flight's destination: built quickly
     const flush = () => {
@@ -112,11 +148,11 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
         const index = animated++
         const delay = index * step + (quick ? Math.min(0.3, Number(el.dataset.delay || 0)) : Number(el.dataset.delay || 0))
         if (INSIDE[el.dataset.r]) {
-          INSIDE[el.dataset.r](el, delay)
+          playing(INSIDE[el.dataset.r](el, delay), el.dataset.r)
           return
         }
         const { from, to, duration, ease } = REVEALS[el.dataset.r] ?? REVEALS.fade
-        gsap.fromTo(el, from, { ...to, duration, ease, delay, onComplete: () => { for (const name of CLEAR) el.style.removeProperty(name) } })
+        playing(gsap.fromTo(el, from, { ...to, duration, ease, delay, onComplete: () => { for (const name of CLEAR) el.style.removeProperty(name) } }))
       })
     }
     const seen = entries => {
@@ -192,6 +228,7 @@ export function useReveals(rootRef, { disabled = false, deps = [] } = {}) {
     }
     root.addEventListener('focusin', focused)
     return () => {
+      stopScroll()
       root.removeEventListener('focusin', focused)
       window.removeEventListener('board:flight', flight)
       modes.disconnect()
