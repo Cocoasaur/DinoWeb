@@ -52,6 +52,12 @@ const GUIDE_Y = 0.1
 // above the glass's bottom edge (instead of GUIDE_Y past it, which left the
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
+// A section with nothing beside it on that side of the board leads on to
+// another instead: pushed out past that side (by drag, fling, wheel or the
+// arrow keys), the camera flies there. (Certificates' lower part has open
+// board to its right, where it used to spring back: Contact comes next.)
+const LEADS = { certificates: { right: 'contact' } }
+const LEAD_PUSH = 0.2 // share of the screen's width pushed past where it fills the screen
 // At rest the screen shows one section edge to edge, never the open board
 // between sections: the camera settles where the nearest cluster covers the
 // whole screen (the band the glass's rim hides along each side may run past
@@ -251,6 +257,41 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     return best
   }
+  // The cluster whose cover is nearest (x, y) at zoom z.
+  function coverCluster(x, y, z) {
+    let best = null
+    let bestDistance = Infinity
+    for (const [el, b] of boxes) {
+      const c = coverOf(b, z)
+      const distance = (clamp(x, c.minX, c.maxX) - x) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = el
+      }
+    }
+    return best
+  }
+  // How far (screen px) `pose` is to the right of where a section that leads
+  // on (LEADS) fills the screen: 0 for any other.
+  function pushedRight(pose) {
+    const el = coverCluster(pose.x, pose.y, pose.z)
+    if (!LEADS[el?.dataset.clusterKey]?.right) return 0
+    return Math.max(0, (pose.x - coverOf(boxes.get(el), pose.z).maxX) * pose.z)
+  }
+  // Pushed `push` screen px to the right of a section that leads on (past
+  // LEAD_PUSH): flies on to the section it leads to. True when it did.
+  function lead(x, y, push) {
+    if (overview || far || focused || flight || push < LEAD_PUSH * W) return false
+    const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey]?.right
+    const target = to && clusters.find(el => el.dataset.clusterKey === to)
+    if (!target) return false
+    free = null
+    vel.x = vel.y = 0
+    keys.clear()
+    flyToElement(target, { busy: true })
+    return true
+  }
+
   // The nearest place the middle of the screen may rest at zoom z: where a
   // section fills the screen (SNAP); else anywhere it may roam. (Zoomed out
   // far, no section can fill it: the board is a map to pick from then.)
@@ -369,7 +410,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (keys.size && !flight) {
       const dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
       const dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)
-      Object.assign(cam, roaming({ ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }))
+      const wanted = { ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }
+      // (Held against a side that leads on: on it goes.)
+      if (!(dx > 0 && lead(cam.x, cam.y, pushedRight(wanted)))) Object.assign(cam, roaming(wanted))
     }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
@@ -446,6 +489,11 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
       // Past the edge it springs back: while a fling coasts, to where it may
       // roam; once it has stopped, onto a section (SNAP).
+      // (A fling to the right against a side that leads on carries on there.)
+      if (vel.x > 0 && lead(cam.x, cam.y, pushedRight(cam))) {
+        write()
+        return
+      }
       const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
       for (const axis of ['x', 'y']) {
@@ -832,6 +880,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     drag = null
     if (!moved) return
     root.removeAttribute('data-dragging')
+    const pushed = free ? pushedRight({ ...free, z: cam.z }) : 0
     free = null
     // The click that ends a drag is not a click.
     window.addEventListener('click', swallow, { capture: true, once: true })
@@ -843,6 +892,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       vel.x = (last.x - first.x) / span
       vel.y = (last.y - first.y) / span
     }
+    // Dragged out past a side that leads on: on to that section.
+    if (lead(cam.x, cam.y, pushed)) return
     if (!vel.x && !vel.y) settleSoon(120)
   }
 
@@ -861,6 +912,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       free.x += (event.deltaX * unit) / cam.z
       free.y += (event.deltaY * unit) / cam.z
       Object.assign(cam, rubbered(free))
+      if (event.deltaX > 0 && lead(cam.x, cam.y, pushedRight({ ...free, z: cam.z }))) return
     }
     settleSoon(180)
   }
