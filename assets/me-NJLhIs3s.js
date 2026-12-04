@@ -1,0 +1,1 @@
+var e=`/DinoWeb/assets/me-DkCwmfZF.jpg`;export{e as t};
