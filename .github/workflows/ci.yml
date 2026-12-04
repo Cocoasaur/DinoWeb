@@ -37,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       # Only what ships to visitors (runtime dependencies), and only serious
       # advisories, so a dev tool's low-risk notice doesn't block a merge.
       - name: Audit runtime dependencies
