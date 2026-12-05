@@ -733,13 +733,22 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 /* A staggered grid: every card and caption has its own room. */
 .certs__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3vw var(--gutter); margin-top: 3vw; }
 [data-layout='board'] .certs__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4vw 3vw; margin-top: 4vw; }
-[data-layout='board'] .certs__card:nth-child(even) { margin-top: 5vw; }
+[data-layout='board'] :is(.certs__card, .certs__shade):nth-child(even) { margin-top: 5vw; }
 
-.certs__card { margin: 0; }
+:is(.certs__card, .certs__shade) { margin: 0; }
 .certs__card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0.3vw; filter: grayscale(0.4) brightness(0.85); transition: filter 0.4s; }
 .certs__card:hover img { filter: none; }
-.certs__card figcaption { display: grid; gap: 0.3em; margin-top: 1vw; line-height: 1.45; }
+:is(.certs__card, .certs__shade) figcaption { display: grid; gap: 0.3em; margin-top: 1vw; line-height: 1.45; }
 .certs__issuer { color: var(--muted); font-size: var(--t-s); }
+/* A page at a time (Certificates.tsx): the pager under the grid, the
+   static that flares as a page turns over it, and the other pages' unseen
+   copies in the same grid cell, holding the deck at its tallest page. */
+.certs__deck { position: relative; display: grid; }
+.certs__cards { grid-area: 1 / 1; align-self: start; }
+.certs__cards--shade { visibility: hidden; pointer-events: none; }
+.certs__snow { position: absolute; inset: -1vw; z-index: 1; width: calc(100% + 2vw); height: calc(100% + 2vw); opacity: 0; mix-blend-mode: multiply; image-rendering: pixelated; pointer-events: none; }
+.certs__pager { margin-top: 3vw; }
+.certs__ghost { aspect-ratio: 4 / 3; }
 .certs__rest { margin-top: 4vw; padding-top: max(1.5vw, var(--rule-gap)); border-top: 1px solid var(--line); }
 
 /* ---------- Contact ---------- */
@@ -1026,7 +1035,7 @@ html { overflow-x: clip; }
 @media (pointer: coarse) {
   /* (Room for the close's finger-sized target over the project.) */
   .tv__picture { --tv-off: calc(2.4svh + 44px + 2svh); }
-  :is(.tv__off, .cert__hud button, .doc__close, .doc__hud a, .contact__foot a) {
+  :is(.tv__off, .cert__hud button, .certs__pager button, .doc__close, .doc__hud a, .contact__foot a) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -1034,7 +1043,7 @@ html { overflow-x: clip; }
        would collapse.) */
     column-gap: 0.25em;
   }
-  .cert__hud .tv__step { justify-content: center; min-width: 44px; }
+  :is(.cert__hud, .certs__pager) .tv__step { justify-content: center; min-width: 44px; }
   /* The footer's links on a narrow screen: a size the longest one fits its
      column at (curriculum vitae, with the phone's own font), and if a
      wider font still doesn't, it wraps in its column rather than leave the

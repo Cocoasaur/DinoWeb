@@ -1053,8 +1053,8 @@ test('a certificate flies off its card into full screen as the camera zooms in, 
   await page.mouse.move(720, 450)
   await page.keyboard.press('5')
   await page.waitForTimeout(2600)
-  // The new certificates are on the board, every picture loaded.
-  await expect(page.locator('.certs__card')).toHaveCount(13)
+  // The new certificates are on the board (the first page of them), every picture loaded.
+  await expect(page.locator('.certs__card')).toHaveCount(8)
   for (const title of ['Getting Started with Cisco Packet Tracer', 'Introduction to Cybersecurity', 'Introduction to Modern AI', 'Python Essentials 1', 'Introduction to Cloud Computing']) {
     await expect(page.locator('.certs__card', { hasText: title }).first()).toHaveCount(1)
   }
@@ -1097,6 +1097,133 @@ test('a certificate flies off its card into full screen as the camera zooms in, 
   await expect(page.locator('.certs__open').nth(2)).toBeFocused()
   await page.mouse.move(720, 450)
   await expect.poll(async () => Math.abs((await pose(page)).x - before.x) + Math.abs((await pose(page)).y - before.y), { timeout: 8000 }).toBeLessThan(1)
+})
+
+// The certificates come a page at a time, as many as two rows of the grid
+// hold: the pages turn by the pager (or ← → on it) with a flare of static,
+// the section never changes height, and every certificate is on one page.
+const certTitles = page => page.locator('.certs__card figcaption > span:nth-child(2)').allTextContents()
+test('desktop: the certificates turn a page of eight at a time; the view stepping through them turns the pages too', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
+  await page.mouse.move(720, 450)
+  await page.keyboard.press('5')
+  await page.waitForTimeout(2600)
+  const section = page.locator('#certificates')
+  const pager = section.locator('.certs__pager')
+  const count = pager.locator('.tv__count')
+  await expect(count).toHaveText('01 / 02')
+  const height = await section.evaluate(el => el.offsetHeight)
+  const seen = await certTitles(page)
+  expect(seen).toHaveLength(8)
+  // (Wheeled down to the pager, under the cards.)
+  for (let i = 0; i < 20; i++) {
+    const box = await pager.boundingBox()
+    if (box.y + box.height < 900 * 0.8) break
+    await page.mouse.wheel(0, 200)
+    await page.waitForTimeout(80)
+  }
+  await page.waitForTimeout(1200)
+  await pager.getByRole('button', { name: 'Next page of certificates' }).click()
+  await expect(count).toHaveText('02 / 02')
+  await expect(section.locator('.certs__card')).toHaveCount(5)
+  seen.push(...await certTitles(page))
+  // Every certificate, once (two share a title: told apart by date).
+  expect(seen).toHaveLength(13)
+  const dated = await page.evaluate(() => document.querySelectorAll('.certs__card[data-cert]').length)
+  expect(dated).toBe(5)
+  // The new page's cards make their entrance and their pictures load.
+  await expect.poll(() => page.locator('.certs__card[data-cert] [data-r], .certs__card[data-cert][data-r]').evaluateAll(list => list.every(el => el.hasAttribute('data-shown'))), { timeout: 4000 }).toBe(true)
+  await expect.poll(() => page.locator('.certs__card img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), { timeout: 8000 }).toBe(true)
+  // The section kept its height; the camera never moved.
+  expect(await section.evaluate(el => el.offsetHeight)).toBe(height)
+  // Round it goes: next from the last page is the first.
+  await pager.getByRole('button', { name: 'Next page of certificates' }).click()
+  await expect(count).toHaveText('01 / 02')
+  // ← on the pager turns back (to the last page), and leaves the camera be.
+  // (Focused, it is brought into view first.)
+  await pager.getByRole('button', { name: 'Previous page of certificates' }).focus()
+  await page.waitForTimeout(1500)
+  const before = await pose(page)
+  await page.keyboard.press('ArrowLeft')
+  await expect(count).toHaveText('02 / 02')
+  await page.waitForTimeout(600)
+  const after = await pose(page)
+  expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeLessThan(1)
+  // Open the first certificate on this page, step back to the last one of the
+  // first page in the view: closed, the board shows that page, and the
+  // picture flies home onto its card.
+  const card = page.locator('[data-cert="8"] .certs__open')
+  for (let i = 0; i < 20; i++) {
+    const box = await card.boundingBox()
+    if (box.y > 900 * 0.15) break
+    await page.mouse.wheel(0, -200)
+    await page.waitForTimeout(80)
+  }
+  await page.waitForTimeout(1200)
+  await card.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('dialog').locator('.cert__hud')).toContainText('08 / 13')
+  await expect(count).toHaveText('01 / 02')
+  await expect(page.getByRole('dialog')).not.toHaveAttribute('data-sliding', '', { timeout: 3000 })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-cert="7"] img')).toHaveAttribute('data-lifted', '')
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 4000 })
+  await expect(page.locator('[data-lifted]')).toHaveCount(0)
+})
+
+for (const size of PHONES) {
+  test(`${size.name}: the certificates come ${size.name === 'phone' ? 'four' : 'six'} to a page, turned by a tap`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await toFootOfCerts(page)
+    const per = size.name === 'phone' ? 4 : 6
+    const pages = Math.ceil(13 / per)
+    const section = page.locator('#certificates')
+    const count = section.locator('.certs__pager .tv__count')
+    await expect(section.locator('.certs__card')).toHaveCount(per)
+    await expect(count).toHaveText(`01 / 0${pages}`)
+    const height = await section.evaluate(el => el.offsetHeight)
+    const seen = await certTitles(page)
+    for (let at = 2; at <= pages; at++) {
+      await tapOn(page, section.getByRole('button', { name: 'Next page of certificates' }))
+      await expect(count).toHaveText(`0${at} / 0${pages}`)
+      seen.push(...await certTitles(page))
+      expect(await section.evaluate(el => el.offsetHeight)).toBe(height)
+    }
+    expect(seen).toHaveLength(13)
+    await context.close()
+  })
+}
+
+// No text is selected by a drag or a double click; the email can still be.
+test('desktop: a drag or a double click across the words selects nothing; the email stays selectable', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
+  await page.mouse.move(720, 450)
+  await page.keyboard.press('5')
+  await page.waitForTimeout(2600)
+  const title = await page.locator('#certs-title').boundingBox()
+  await page.mouse.dblclick(title.x + title.width / 2, title.y + title.height / 2)
+  expect(await page.evaluate(() => getSelection().toString())).toBe('')
+  const caption = await page.locator('.certs__card figcaption').first().boundingBox()
+  await page.mouse.move(caption.x + 4, caption.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(caption.x + caption.width, caption.y + caption.height, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection().toString())).toBe('')
+  expect(await page.evaluate(() => [getComputedStyle(document.body).userSelect, getComputedStyle(document.querySelector('.contact__mail')).userSelect])).toEqual(['none', 'text'])
+  // (Selected in code: a click on it would open the mail app.)
+  expect(await page.evaluate(() => {
+    getSelection().selectAllChildren(document.querySelector('.contact__mail'))
+    return getSelection().toString()
+  })).toContain('@')
 })
 
 test('experience: the new roles, and the résumé and CV open full screen', async ({ page }) => {
@@ -1475,7 +1602,10 @@ test('phones: text arcs with the bulge word by word near the rim, the tier is li
   expect(arcs, 'lines near the rim arc word by word').toBeGreaterThan(0)
 
   // A view's swiping title arcs too, its words following the curve as it swipes.
-  await tapOn(page, page.locator('.certs__open').nth(8))
+  // (The ninth certificate: the first on the third page, four to a page.)
+  for (let at = 0; at < 2; at++) await tapOn(page, page.getByRole('button', { name: 'Next page of certificates' }))
+  await expect(page.locator('.certs__pager .tv__count')).toHaveText('03 / 04')
+  await tapOn(page, page.locator('[data-cert="8"] .certs__open'))
   const name = page.locator('.cert__name')
   await expect(name).toHaveAttribute('data-pieces', '', { timeout: 6000 })
   const leans = () => name.locator('.lens-unit').evaluateAll(units => units.map(unit => unit.style.transform))
@@ -2375,7 +2505,11 @@ test('long names never leave their bar: they swipe instead', async ({ page }) =>
   await page.mouse.move(720, 450)
   await page.keyboard.press('5')
   await page.waitForTimeout(2600)
-  const card = page.locator('.certs__open').nth(11)
+  // (The twelfth certificate is on the second page.)
+  await page.locator('.certs__pager').getByRole('button', { name: 'Next page of certificates' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.certs__pager .tv__count')).toHaveText('02 / 02')
+  const card = page.locator('[data-cert="11"] .certs__open')
   await card.focus()
   await page.waitForTimeout(1200)
   await card.click()
@@ -3037,8 +3171,9 @@ test('phones: the screen behind the board takes the colour of the section in the
   await context.close()
 })
 
-// The foot of Certificates has open board to its right: moved right there,
-// the camera carries on to Contact instead of springing back.
+// The foot of Certificates has open board to its right: pulled right there,
+// a "→ Contact" marker fills, and let go of once it is full, the camera
+// carries on to Contact; let go sooner, or flung, it springs back.
 async function toFootOfCerts(page) {
   const lens = page.locator('.lens')
   const n = await page.evaluate(() => [...document.querySelectorAll('[data-cluster-key]')].findIndex(el => el.dataset.clusterKey === 'certificates'))
@@ -3053,18 +3188,20 @@ async function toFoot(page) {
   await page.waitForTimeout(600)
 }
 
-test('desktop: at the foot of Certificates, moving right goes on to Contact (drag and arrow key)', async ({ page }) => {
+test('desktop: at the foot of Certificates, a full pull right goes on to Contact (drag and arrow key); less, a fling or the wheel spring back', async ({ page }) => {
   // (Three trips down a long section, by key.)
   test.setTimeout(90000)
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const lens = page.locator('.lens')
+  const marker = page.locator('.lens__pull')
   const { W, H } = await page.evaluate(() => ({ W: innerWidth, H: innerHeight }))
   for (const how of ['drag', 'key']) {
     await toFootOfCerts(page)
     await toFoot(page)
     await expect(lens).toHaveAttribute('data-screen', 'butter')
+    await expect(marker).toBeHidden()
     if (how === 'drag') {
       await page.mouse.move(W * 0.8, H / 2)
       await page.mouse.down()
@@ -3073,15 +3210,22 @@ test('desktop: at the foot of Certificates, moving right goes on to Contact (dra
         await page.waitForTimeout(16)
       }
       await page.waitForTimeout(120)
+      // (Full, and saying where it goes, before it is let go of: nothing has flown yet.)
+      await expect(marker).toHaveAttribute('data-full', '')
+      await expect(marker).toContainText('Contact')
+      await expect(lens).toHaveAttribute('data-screen', 'butter')
       await page.mouse.up()
     } else {
       await page.keyboard.down('ArrowRight')
       await page.waitForTimeout(1500)
+      await expect(marker).toHaveAttribute('data-full', '')
+      await expect(lens).toHaveAttribute('data-screen', 'butter')
       await page.keyboard.up('ArrowRight')
     }
     await expect(lens, `by ${how}`).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
     await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
     await expect(page.locator('#contact')).toBeInViewport({ ratio: 0.6 })
+    await expect(marker).toBeHidden()
   }
   // A little push only springs back: Certificates stays.
   await toFootOfCerts(page)
@@ -3093,10 +3237,45 @@ test('desktop: at the foot of Certificates, moving right goes on to Contact (dra
   await page.mouse.up()
   await page.waitForTimeout(1200)
   await expect(lens).toHaveAttribute('data-screen', 'butter')
+  // A longer pull, let go of before the marker is full: it showed how far
+  // there was to go, and springs back.
+  await page.mouse.move(W * 0.7, H / 2)
+  await page.mouse.down()
+  for (let k = 1; k <= 8; k++) {
+    await page.mouse.move(W * 0.7 - (W * 0.25 * k) / 8, H / 2)
+    await page.waitForTimeout(16)
+  }
+  await page.waitForTimeout(120)
+  await expect(marker).toBeVisible()
+  await expect(marker).not.toHaveAttribute('data-full', '')
+  await page.mouse.up()
+  await expect(marker).toBeHidden()
+  await page.waitForTimeout(1200)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  // A fling right never carries on, however far it coasts.
+  await page.mouse.move(W * 0.7, H / 2)
+  await page.mouse.down()
+  for (let k = 1; k <= 4; k++) {
+    await page.mouse.move(W * 0.7 - (W * 0.35 * k) / 4, H / 2)
+    await page.waitForTimeout(16)
+  }
+  await page.mouse.up()
+  await page.waitForTimeout(2000)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  await expect(marker).toBeHidden()
+  // Nor do a few wheel nudges.
+  await page.mouse.move(W / 2, H / 2)
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.wheel(120, 0)
+    await page.waitForTimeout(60)
+  }
+  await page.waitForTimeout(1500)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  await expect(marker).toBeHidden()
 })
 
 for (const size of PHONES) {
-  test(`${size.name}: at the foot of Certificates, a finger moving right goes on to Contact`, async ({ browser }) => {
+  test(`${size.name}: at the foot of Certificates, a finger pulling right all the way goes on to Contact; part way springs back`, async ({ browser }) => {
     const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
@@ -3105,6 +3284,12 @@ for (const size of PHONES) {
     await toFoot(page)
     const lens = page.locator('.lens')
     await expect(lens).toHaveAttribute('data-screen', 'butter')
+    // Part way: springs back.
+    await touchDrag(page, -size.width * 0.25, 0)
+    await page.waitForTimeout(1200)
+    await expect(lens).toHaveAttribute('data-screen', 'butter')
+    await expect(page.locator('.lens__pull')).toBeHidden()
+    // All the way: on to Contact.
     await touchDrag(page, -size.width * 0.6, 0)
     await expect(lens).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
     await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })

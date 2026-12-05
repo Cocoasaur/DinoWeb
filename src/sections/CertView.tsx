@@ -146,6 +146,12 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // The board's certificates turn to the page with this one (Certificates),
+  // so the way back lands on its card.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('cert:showing', { detail: { index } }))
+  }, [index])
+
   // The page underneath doesn't scroll while a certificate is up.
   useEffect(() => {
     const html = document.documentElement

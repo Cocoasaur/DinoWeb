@@ -273,6 +273,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   const fields = useRef<SVGSVGElement>(null)
   const pictures = useRef<HTMLCanvasElement>(null)
   const view = useRef<HTMLDivElement>(null)
+  const pull = useRef<HTMLDivElement>(null)
   // On the board the glass never scrolls: it is a fixed window with its
   // overflow clipped, and a browser bringing something into view (a focus,
   // a find-in-page) would otherwise slide everything, overlays included,
@@ -474,6 +475,7 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     const paint = () => setScreen(overview || far ? 'night' : current?.dataset.screen ?? 'grey')
     const camera = createBoardCamera({
       world: page.current as Frame,
+      pullMarker: pull.current,
       onNearest(index, cluster) {
         current = cluster
         paint()
@@ -563,6 +565,12 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       <canvas ref={rim} className="lens__rim" aria-hidden="true" data-window={outline} />
       <img ref={rimView} className="lens__rim-view" alt="" aria-hidden="true" decoding="async" />
       <div ref={glass} className="lens__glass" aria-hidden="true" />
+      {/* Pulled past a section that leads on to another (camera.ts: LEADS):
+          how far the pull has gone, and where letting go will fly to. */}
+      <div ref={pull} className="lens__pull label" aria-hidden="true" hidden>
+        <span className="lens__pull-text">→ <span data-pull-name="" /></span>
+        <span className="lens__pull-hint">let go</span>
+      </div>
       {hud}
     </div>
   )

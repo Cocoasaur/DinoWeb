@@ -84,6 +84,33 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
   height: 100%;
   pointer-events: none;
 }
+/* Pulled past a section that leads on (camera.ts: LEADS): a pill at the
+   glass's right edge, filling with the pull (--pull, 0–1). Full, it turns
+   solid and says to let go. Over the rim, under nothing. */
+.lens__pull {
+  --pull: 0;
+  position: fixed;
+  top: 50%;
+  right: calc(var(--glass-right, 0px) + 3vw);
+  z-index: 37;
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+  padding: 0.65em 1.1em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--ink);
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 30%, transparent) calc(var(--pull) * 100%), color-mix(in srgb, var(--surface) 85%, transparent) 0);
+  opacity: calc(0.45 + var(--pull) * 0.55);
+  translate: 0 -50%;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.lens__pull[hidden] { display: none; }
+.lens__pull-hint { display: none; }
+.lens__pull[data-full] { background: var(--accent); color: var(--surface); }
+.lens__pull[data-full] .lens__pull-hint { display: inline; }
+
 /* Shown as a still image once painted (Lens.tsx): the canvas steps aside. */
 .lens__rim[data-imaged] { visibility: hidden; }
 .lens__rim-view:not([src]) { display: none; }
