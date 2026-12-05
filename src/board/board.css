@@ -27,9 +27,10 @@ html[data-moving] [data-mode='board'] .page { will-change: transform; }
      lens.css [data-fields]; elsewhere it keeps its own CSS colour.) */
 }
 
-/* (Text stays selectable, but a drag never starts a selection: camera.ts
-   stops it with selectstart. Not user-select on the root: inherited, it
-   restyled the whole page each time a drag started and ended.) */
+/* (No text is selectable but the email (index.css: user-select, set once
+   on the body, never toggled: toggled on the root as a drag started and
+   ended, it restyled the whole page each time). A drag starting on the
+   email doesn't select it either: camera.ts stops it with selectstart.) */
 
 /* The overview, or zoomed out: clusters are targets. */
 html:is([data-overview], [data-far]) [data-cluster-key] { cursor: pointer; }

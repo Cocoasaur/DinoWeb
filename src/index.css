@@ -118,6 +118,12 @@
   }
 
   ::selection { background: var(--accent); color: var(--surface); }
+  /* Nothing on the screen is selected by a drag or a long press: the board
+     is dragged around, and a phone's long press would select a word instead
+     of nothing. Only what is there to be copied stays selectable (the
+     email). Set once, never toggled, so it never restyles the page. */
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  :is(input, textarea, [contenteditable], .contact__mail) { -webkit-user-select: text; user-select: text; }
 
   /* No highlight boxes anywhere. Keyboard focus shows on a control's own
      words instead: the accent colour, underlined (below). */
