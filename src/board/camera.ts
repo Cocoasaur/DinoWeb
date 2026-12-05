@@ -211,6 +211,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   let moving = false
   let pulled = 0 // how far the pull to the next section has filled (0–1)
   let pullShown = -1 // as last written to the marker
+  let pullFrom: HTMLElement | null = null // the section being pulled out of
 
   function layout() {
     W = window.innerWidth
@@ -312,22 +313,25 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     return best
   }
-  // How far (screen px) `pose` is to the right of where a section that leads
-  // on (LEADS) fills the screen: 0 for any other.
-  function pushedRight(pose: Pose): number {
-    const el = coverCluster(pose.x, pose.y, pose.z)
-    const box = el && boxes.get(el)
-    if (!box || !LEADS[el.dataset.clusterKey ?? '']?.right) return 0
-    return Math.max(0, (pose.x - coverOf(box, pose.z).maxX) * pose.z)
+  // How far (screen px) `pose` is to the right of where section `el` fills
+  // the screen.
+  function pushedRight(el: HTMLElement, pose: Pose): number {
+    const box = boxes.get(el)
+    return box ? Math.max(0, (pose.x - coverOf(box, pose.z).maxX) * pose.z) : 0
   }
-  // How far the pull at `pose` has filled, shown on the marker.
+  // How far the pull at `pose` has filled, shown on the marker. It is a pull
+  // out of the section the camera showed as it began, however near another
+  // one the raw pose has come (a section shorter than the screen sits close
+  // beside its neighbour).
   function pullAt(pose: Pose) {
-    const to = LEADS[coverCluster(pose.x, pose.y, pose.z)?.dataset.clusterKey ?? '']?.right
-    const push = to && !(overview || far || focused || flight) ? pushedRight(pose) : 0
+    if (!pulled || !pullFrom) pullFrom = coverCluster(cam.x, cam.y, cam.z)
+    const to = pullFrom ? LEADS[pullFrom.dataset.clusterKey ?? '']?.right : undefined
+    const push = pullFrom && to && !(overview || far || focused || flight) ? pushedRight(pullFrom, pose) : 0
     showPull(clamp(push / (LEAD_PULL * W), 0, 1), to)
   }
   function showPull(progress: number, to?: string) {
     pulled = progress
+    if (!progress) pullFrom = null
     if (!pullMarker) return
     // (Written in steps, and only when it changes: it is one small element.)
     const step = Math.round(progress * 40) / 40
@@ -346,11 +350,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   // A pull has been let go of: with the marker full, flies on to the section
   // it leads to (true when it did); either way the marker goes.
-  function lead(x: number, y: number): boolean {
+  function lead(): boolean {
     const full = pulled >= 1
+    const from = pullFrom
     showPull(0)
-    if (!full || overview || far || focused || flight) return false
-    const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey ?? '']?.right
+    if (!full || !from || overview || far || focused || flight) return false
+    const to = LEADS[from.dataset.clusterKey ?? '']?.right
     const target = to && clusters.find(el => el.dataset.clusterKey === to)
     if (!target) return false
     free = null
@@ -778,7 +783,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   function settle() {
     free = null
     // (A wheel gesture pulling past a side that leads on ends here.)
-    if (pulled) lead(cam.x, cam.y)
+    if (pulled) lead()
   }
 
   function settleSoon(delay: number) {
@@ -970,7 +975,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       vel.y = (last.y - first.y) / span
     }
     // Pulled out past a side that leads on, and let go when full: on to that section.
-    if (lead(cam.x, cam.y)) return
+    if (lead()) return
     if (!vel.x && !vel.y) settleSoon(120)
   }
 
@@ -1015,7 +1020,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   const keyup = (event: KeyboardEvent) => {
     if (!keys.delete(event.key) || keys.size) return
-    if (lead(cam.x, cam.y)) return
+    if (lead()) return
     settleSoon(150)
   }
 
