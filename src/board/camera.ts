@@ -19,6 +19,8 @@ interface CameraOptions {
   onOverview?: (open: boolean) => void
   onLayout?: () => void
   onZoom?: (far: boolean) => void
+  /** The pull-to-continue marker (LEADS): its --pull, data-full and hidden are written here. */
+  pullMarker?: HTMLElement | null
 }
 
 /** The board's camera (createBoardCamera). */
@@ -85,11 +87,14 @@ const GUIDE_Y = 0.1
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
 // A section with nothing beside it on that side of the board leads on to
-// another instead: pushed out past that side (by drag, fling, wheel or the
-// arrow keys), the camera flies there. (Certificates' lower part has open
-// board to its right, where it used to spring back: Contact comes next.)
+// another, if you mean it: pulled out past that side (by drag, wheel or the
+// arrow keys), a marker (the `pullMarker` option: "→ Contact") fills as the
+// pull goes on, and only letting go once it is full flies there; let go
+// sooner, it springs back. A fling never leads, nor does a nudge: flown
+// straight to Contact, a visitor who strayed there was lost.
+// (Certificates' lower part has open board to its right: Contact comes next.)
 const LEADS: Record<string, { right?: string }> = { certificates: { right: 'contact' } }
-const LEAD_PUSH = 0.2 // share of the screen's width pushed past where it fills the screen
+const LEAD_PULL = 0.4 // share of the screen's width pulled past where it fills the screen: the marker is full
 // At rest the screen shows one section edge to edge, never the open board
 // between sections: the camera settles where the nearest cluster covers the
 // whole screen (the band the glass's rim hides along each side may run past
@@ -162,7 +167,7 @@ function rubber(value: number, min: number, max: number, range: number): number 
  * `onNearest(index, cluster)` reports the cluster nearest the middle, and
  * `onLayout()` that the clusters have been (re)placed.
  */
-export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom }: CameraOptions): BoardCamera {
+export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom, pullMarker = null }: CameraOptions): BoardCamera {
   const root = document.documentElement
   const cam: Pose = { x: 0, y: 0, z: 1 }
   const vel = { x: 0, y: 0 }
@@ -204,6 +209,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   const samples: { t: number; x: number; y: number }[] = []
   let movedAt = 0
   let moving = false
+  let pulled = 0 // how far the pull to the next section has filled (0–1)
+  let pullShown = -1 // as last written to the marker
 
   function layout() {
     W = window.innerWidth
@@ -313,10 +320,36 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (!box || !LEADS[el.dataset.clusterKey ?? '']?.right) return 0
     return Math.max(0, (pose.x - coverOf(box, pose.z).maxX) * pose.z)
   }
-  // Pushed `push` screen px to the right of a section that leads on (past
-  // LEAD_PUSH): flies on to the section it leads to. True when it did.
-  function lead(x: number, y: number, push: number): boolean {
-    if (overview || far || focused || flight || push < LEAD_PUSH * W) return false
+  // How far the pull at `pose` has filled, shown on the marker.
+  function pullAt(pose: Pose) {
+    const to = LEADS[coverCluster(pose.x, pose.y, pose.z)?.dataset.clusterKey ?? '']?.right
+    const push = to && !(overview || far || focused || flight) ? pushedRight(pose) : 0
+    showPull(clamp(push / (LEAD_PULL * W), 0, 1), to)
+  }
+  function showPull(progress: number, to?: string) {
+    pulled = progress
+    if (!pullMarker) return
+    // (Written in steps, and only when it changes: it is one small element.)
+    const step = Math.round(progress * 40) / 40
+    if (step === pullShown) return
+    pullShown = step
+    pullMarker.hidden = step <= 0
+    if (step <= 0) {
+      pullMarker.removeAttribute('data-full')
+      return
+    }
+    const name = clusters.find(el => el.dataset.clusterKey === to)?.dataset.clusterName ?? to ?? ''
+    const label = pullMarker.querySelector('[data-pull-name]')
+    if (label && label.textContent !== name) label.textContent = name
+    pullMarker.style.setProperty('--pull', String(step))
+    pullMarker.toggleAttribute('data-full', step >= 1)
+  }
+  // A pull has been let go of: with the marker full, flies on to the section
+  // it leads to (true when it did); either way the marker goes.
+  function lead(x: number, y: number): boolean {
+    const full = pulled >= 1
+    showPull(0)
+    if (!full || overview || far || focused || flight) return false
     const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey ?? '']?.right
     const target = to && clusters.find(el => el.dataset.clusterKey === to)
     if (!target) return false
@@ -447,8 +480,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const dx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)
       const dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)
       const wanted = { ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }
-      // (Held against a side that leads on: on it goes.)
-      if (!(dx > 0 && lead(cam.x, cam.y, pushedRight(wanted)))) Object.assign(cam, roaming(wanted))
+      Object.assign(cam, roaming(wanted))
+      // (Held against a side that leads on, the pull fills: keyup lets go.)
+      if (dx > 0 || pulled) pullAt(cam)
     }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
@@ -524,12 +558,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
         }
       }
       // Past the edge it springs back: while a fling coasts, to where it may
-      // roam; once it has stopped, onto a section (SNAP).
-      // (A fling to the right against a side that leads on carries on there.)
-      if (vel.x > 0 && lead(cam.x, cam.y, pushedRight(cam))) {
-        write()
-        return
-      }
+      // roam; once it has stopped, onto a section (SNAP). (A fling never
+      // leads on: only a pull let go of when full does.)
       const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
       for (const axis of ['x', 'y'] as const) {
@@ -560,6 +590,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   function flyTo(pose: { x: number; y: number; z?: number }, { duration = 1.1, ease = 'power3.inOut', instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true }: FlyOptions = {}) {
     stop()
     free = null
+    showPull(0)
     const to = inside({ ...pose, z: clamp(pose.z ?? cam.z, MIN_ZOOM / 2, maxZoom) })
     if (instant) {
       Object.assign(cam, to)
@@ -746,6 +777,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // past the outer edge does it spring back, in tick().
   function settle() {
     free = null
+    // (A wheel gesture pulling past a side that leads on ends here.)
+    if (pulled) lead(cam.x, cam.y)
   }
 
   function settleSoon(delay: number) {
@@ -813,6 +846,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     drag = null
     vel.x = vel.y = 0
+    showPull(0)
     cam.x += look.x / cam.z
     cam.y += look.y / cam.z
     look.x = look.y = 0
@@ -898,6 +932,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     drag.lastX = event.clientX
     drag.lastY = event.clientY
     Object.assign(cam, rubbered(loose))
+    pullAt({ ...loose, z: cam.z })
     const now = performance.now()
     samples.push({ t: now, x: cam.x, y: cam.y })
     while (samples.length && now - samples[0].t > 90) samples.shift()
@@ -923,7 +958,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     drag = null
     if (!moved) return
     root.removeAttribute('data-dragging')
-    const pushed = free ? pushedRight({ ...free, z: cam.z }) : 0
     free = null
     // The click that ends a drag is not a click.
     window.addEventListener('click', swallow, { capture: true, once: true })
@@ -935,8 +969,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       vel.x = (last.x - first.x) / span
       vel.y = (last.y - first.y) / span
     }
-    // Dragged out past a side that leads on: on to that section.
-    if (lead(cam.x, cam.y, pushed)) return
+    // Pulled out past a side that leads on, and let go when full: on to that section.
+    if (lead(cam.x, cam.y)) return
     if (!vel.x && !vel.y) settleSoon(120)
   }
 
@@ -955,7 +989,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       loose.x += (event.deltaX * unit) / cam.z
       loose.y += (event.deltaY * unit) / cam.z
       Object.assign(cam, rubbered(loose))
-      if (event.deltaX > 0 && lead(cam.x, cam.y, pushedRight({ ...loose, z: cam.z }))) return
+      // (The pull fills while the gesture goes on; settle() lets go.)
+      pullAt({ ...loose, z: cam.z })
     }
     settleSoon(180)
   }
@@ -979,7 +1014,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     else if (/^[1-9]$/.test(event.key) && clusters[Number(event.key) - 1]) flyToElement(clusters[Number(event.key) - 1], { busy: true })
   }
   const keyup = (event: KeyboardEvent) => {
-    if (keys.delete(event.key) && !keys.size) settleSoon(150)
+    if (!keys.delete(event.key) || keys.size) return
+    if (lead(cam.x, cam.y)) return
+    settleSoon(150)
   }
 
   // ---- links and focus fly the camera ----
@@ -1102,6 +1139,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       world.removeEventListener('click', pick, true)
       world.removeEventListener('focusin', focus)
       fingers.clear()
+      showPull(0)
     pinch = null
     for (const name of ['data-board', 'data-dragging', 'data-overview', 'data-far', 'data-flying', 'data-moving']) root.removeAttribute(name)
       world.style.transform = ''

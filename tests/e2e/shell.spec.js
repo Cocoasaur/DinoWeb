@@ -3037,8 +3037,9 @@ test('phones: the screen behind the board takes the colour of the section in the
   await context.close()
 })
 
-// The foot of Certificates has open board to its right: moved right there,
-// the camera carries on to Contact instead of springing back.
+// The foot of Certificates has open board to its right: pulled right there,
+// a "→ Contact" marker fills, and let go of once it is full, the camera
+// carries on to Contact; let go sooner, or flung, it springs back.
 async function toFootOfCerts(page) {
   const lens = page.locator('.lens')
   const n = await page.evaluate(() => [...document.querySelectorAll('[data-cluster-key]')].findIndex(el => el.dataset.clusterKey === 'certificates'))
@@ -3053,18 +3054,20 @@ async function toFoot(page) {
   await page.waitForTimeout(600)
 }
 
-test('desktop: at the foot of Certificates, moving right goes on to Contact (drag and arrow key)', async ({ page }) => {
+test('desktop: at the foot of Certificates, a full pull right goes on to Contact (drag and arrow key); less, a fling or the wheel spring back', async ({ page }) => {
   // (Three trips down a long section, by key.)
   test.setTimeout(90000)
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const lens = page.locator('.lens')
+  const marker = page.locator('.lens__pull')
   const { W, H } = await page.evaluate(() => ({ W: innerWidth, H: innerHeight }))
   for (const how of ['drag', 'key']) {
     await toFootOfCerts(page)
     await toFoot(page)
     await expect(lens).toHaveAttribute('data-screen', 'butter')
+    await expect(marker).toBeHidden()
     if (how === 'drag') {
       await page.mouse.move(W * 0.8, H / 2)
       await page.mouse.down()
@@ -3073,15 +3076,22 @@ test('desktop: at the foot of Certificates, moving right goes on to Contact (dra
         await page.waitForTimeout(16)
       }
       await page.waitForTimeout(120)
+      // (Full, and saying where it goes, before it is let go of: nothing has flown yet.)
+      await expect(marker).toHaveAttribute('data-full', '')
+      await expect(marker).toContainText('Contact')
+      await expect(lens).toHaveAttribute('data-screen', 'butter')
       await page.mouse.up()
     } else {
       await page.keyboard.down('ArrowRight')
       await page.waitForTimeout(1500)
+      await expect(marker).toHaveAttribute('data-full', '')
+      await expect(lens).toHaveAttribute('data-screen', 'butter')
       await page.keyboard.up('ArrowRight')
     }
     await expect(lens, `by ${how}`).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
     await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
     await expect(page.locator('#contact')).toBeInViewport({ ratio: 0.6 })
+    await expect(marker).toBeHidden()
   }
   // A little push only springs back: Certificates stays.
   await toFootOfCerts(page)
@@ -3093,10 +3103,45 @@ test('desktop: at the foot of Certificates, moving right goes on to Contact (dra
   await page.mouse.up()
   await page.waitForTimeout(1200)
   await expect(lens).toHaveAttribute('data-screen', 'butter')
+  // A longer pull, let go of before the marker is full: it showed how far
+  // there was to go, and springs back.
+  await page.mouse.move(W * 0.7, H / 2)
+  await page.mouse.down()
+  for (let k = 1; k <= 8; k++) {
+    await page.mouse.move(W * 0.7 - (W * 0.25 * k) / 8, H / 2)
+    await page.waitForTimeout(16)
+  }
+  await page.waitForTimeout(120)
+  await expect(marker).toBeVisible()
+  await expect(marker).not.toHaveAttribute('data-full', '')
+  await page.mouse.up()
+  await expect(marker).toBeHidden()
+  await page.waitForTimeout(1200)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  // A fling right never carries on, however far it coasts.
+  await page.mouse.move(W * 0.7, H / 2)
+  await page.mouse.down()
+  for (let k = 1; k <= 4; k++) {
+    await page.mouse.move(W * 0.7 - (W * 0.35 * k) / 4, H / 2)
+    await page.waitForTimeout(16)
+  }
+  await page.mouse.up()
+  await page.waitForTimeout(2000)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  await expect(marker).toBeHidden()
+  // Nor do a few wheel nudges.
+  await page.mouse.move(W / 2, H / 2)
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.wheel(120, 0)
+    await page.waitForTimeout(60)
+  }
+  await page.waitForTimeout(1500)
+  await expect(lens).toHaveAttribute('data-screen', 'butter')
+  await expect(marker).toBeHidden()
 })
 
 for (const size of PHONES) {
-  test(`${size.name}: at the foot of Certificates, a finger moving right goes on to Contact`, async ({ browser }) => {
+  test(`${size.name}: at the foot of Certificates, a finger pulling right all the way goes on to Contact; part way springs back`, async ({ browser }) => {
     const context = await touchContext(browser, size)
     const page = await context.newPage()
     await page.goto('./')
@@ -3105,6 +3150,12 @@ for (const size of PHONES) {
     await toFoot(page)
     const lens = page.locator('.lens')
     await expect(lens).toHaveAttribute('data-screen', 'butter')
+    // Part way: springs back.
+    await touchDrag(page, -size.width * 0.25, 0)
+    await page.waitForTimeout(1200)
+    await expect(lens).toHaveAttribute('data-screen', 'butter')
+    await expect(page.locator('.lens__pull')).toBeHidden()
+    // All the way: on to Contact.
     await touchDrag(page, -size.width * 0.6, 0)
     await expect(lens).toHaveAttribute('data-screen', 'paper', { timeout: 6000 })
     await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
