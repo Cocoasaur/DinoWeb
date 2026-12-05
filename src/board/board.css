@@ -1,9 +1,9 @@
 /* Board mode: the page becomes one plane (the world) that the camera moves
-   (camera.js). Each section is a cluster placed on it by layout.js, on a
+   (camera.ts). Each section is a cluster placed on it by layout.ts, on a
    borderless field of its own colour that the lens draws curved with the
    glass, with open screen between the fields. */
 html[data-board], html[data-board] body { overflow: hidden; overscroll-behavior: none; }
-/* By finger the camera moves the board (camera.js): the browser neither
+/* By finger the camera moves the board (camera.ts): the browser neither
    pans nor zooms the page, nor pulls it to refresh. (Inside a view, a box
    that scrolls is a scroll container of its own and scrolls as usual.) */
 html[data-board], html[data-board] body, [data-mode='board'] .lens__view { touch-action: none; }
@@ -16,7 +16,7 @@ html[data-board], html[data-board] body, [data-mode='board'] .lens__view { touch
   height: 0;
   transform-origin: 0 0;
 }
-/* Its own GPU layer only while it moves (camera.js: data-moving): at rest it
+/* Its own GPU layer only while it moves (camera.ts: data-moving): at rest it
    is drawn again at the zoom it stopped at, sharp close up and cheap far out. */
 html[data-moving] [data-mode='board'] .page { will-change: transform; }
 
@@ -27,7 +27,7 @@ html[data-moving] [data-mode='board'] .page { will-change: transform; }
      lens.css [data-fields]; elsewhere it keeps its own CSS colour.) */
 }
 
-/* (Text stays selectable, but a drag never starts a selection: camera.js
+/* (Text stays selectable, but a drag never starts a selection: camera.ts
    stops it with selectstart. Not user-select on the root: inherited, it
    restyled the whole page each time a drag started and ended.) */
 

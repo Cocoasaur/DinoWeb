@@ -20,9 +20,9 @@
 
 .lens__fields { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 
-/* The glass's GL layer (warp.js): the open screen, the sections' fields and
-   their textures (surface.js), and over them the board's pictures
-   (pictures.js), all curved with the glass. Over the flat screen colour,
+/* The glass's GL layer (warp.ts): the open screen, the sections' fields and
+   their textures (surface.ts), and over them the board's pictures
+   (pictures.ts), all curved with the glass. Over the flat screen colour,
    under the curved hairlines and the page. */
 .lens__pictures { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lens:not([data-pictures]):not([data-surface]) .lens__pictures { display: none; }
@@ -67,13 +67,13 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
 
 .lens__glass { visibility: hidden; }
 
-/* The rim, after ntch's glass (outline built in Lens.jsx): black round a
+/* The rim, after ntch's glass (outline built in Lens.tsx): black round a
    window whose sides bow out like a curved CRT, thinnest at the middle of
    each side, thicker at the top and bottom than at the sides, deep in the
    corners. Along its edge the colour splits, red out into the black, blue
    in over the page. The black border is crisp where it comes closest to the
    middle and blurs progressively towards the corners. Drawn and blurred
-   once per screen size on this canvas (paintRim in Lens.jsx), so scrolling
+   once per screen size on this canvas (paintRim in Lens.tsx), so scrolling
    never redraws it. */
 .lens__rim, .lens__rim-view {
   position: fixed;
@@ -84,7 +84,7 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
   height: 100%;
   pointer-events: none;
 }
-/* Shown as a still image once painted (Lens.jsx): the canvas steps aside. */
+/* Shown as a still image once painted (Lens.tsx): the canvas steps aside. */
 .lens__rim[data-imaged] { visibility: hidden; }
 .lens__rim-view:not([src]) { display: none; }
 
@@ -93,14 +93,14 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
    and promising it kept a filter-ready layer on every block.) */
 [data-lens][data-lensing] { will-change: transform; }
 
-/* warp.js writes each block's mapping about its centre. */
+/* warp.ts writes each block's mapping about its centre. */
 [data-lens] { transform-origin: 50% 50%; }
 
 @media (prefers-reduced-motion: reduce) {
   .lens__screen { transition: none; }
 }
 
-/* Text bent piece by piece (warp.js, units.js): each word, or each letter of
+/* Text bent piece by piece (warp.ts, units.ts): each word, or each letter of
    display type, is its own bend unit. (Not a GPU layer each: hundreds of
    them near the rim cost more to composite than to draw.) */
 .lens-unit { display: inline-block; transform-origin: 50% 50%; }
@@ -116,7 +116,7 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
 [data-caret] { visibility: visible !important; color: transparent !important; background: var(--accent); }
 
 
-/* The glass is as tall as what is on screen (--view-h, Lens.jsx), not the
+/* The glass is as tall as what is on screen (--view-h, Lens.tsx), not the
    layout's height: Chrome on phones sizes fixed layers to the screen with its
    address bar showing, so when the bar slid away mid-scroll a band along the
    bottom showed the page flat, outside the glass. */

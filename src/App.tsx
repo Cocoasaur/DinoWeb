@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Lens } from './lens/Lens'
+import { Lens, type LensCamera } from './lens/Lens'
 import { markAppReady } from './boot'
 import './ui/cursors'
 import { useReveals } from './hooks/useReveals'
@@ -10,7 +10,7 @@ import Hero from './sections/Hero'
 // The full-screen views load on demand (their code is fetched in the
 // background once the loading screen lifts: src/preload.js).
 // The full-screen views' code loads in the background once the site is up
-// (main.jsx), and again at the click that opens one, so it is in by the time
+// (main.tsx), and again at the click that opens one, so it is in by the time
 // the zoom into the screen has played.
 const loadProject = () => import('./sections/ProjectView')
 const loadCert = () => import('./sections/CertView')
@@ -46,15 +46,6 @@ import './sections/sections.css'
 const ZOOM = 0.9
 const CUT_LEAD = 0.16
 
-/** The board's camera (board/camera.js), as far as App drives it. */
-interface Camera {
-  /** Zoom in on `el` and hold the board still until release(). */
-  focusOn(el: Element, options?: { duration?: number }): void
-  release(options?: { duration?: number }): void
-  /** Focus back to `el` once the camera has come back to it. */
-  handBack?(el: Element | null): void
-}
-
 type Opened = { index: number; from: HTMLImageElement | null }
 
 export default function App() {
@@ -62,7 +53,7 @@ export default function App() {
   const reducedMotion = useReducedMotion()
   const mode = useMode()
   const layout = useLayout()
-  const camera = useRef<Camera | null>(null)
+  const camera = useRef<LensCamera | null>(null)
   // What is open full screen: a project's channel, a certificate or a
   // document (the résumé or the CV), or nothing.
   const [channel, setChannel] = useState<Opened | null>(null)
@@ -77,7 +68,7 @@ export default function App() {
 
   // Opening: the CRT's picture zooms in on what was clicked, and as it lands
   // the screen cuts through static to the view. (On phones and tablets the
-  // page zooms instead of the board's camera: pageZoom.js.)
+  // page zooms instead of the board's camera: pageZoom.ts.)
   const enter = useCallback((el: Element | null | undefined, show: () => void) => {
     if (busy.current) return
     opener.current = el ?? document.activeElement
@@ -149,7 +140,7 @@ export default function App() {
   const overlay = <><Suspense fallback={null}>{view}</Suspense><ScreenStatic ref={screen} /></>
 
   // The skip link: past the home plate's menu straight to the works. The
-  // board's camera flies there on the link itself (camera.js); focus follows
+  // board's camera flies there on the link itself (camera.ts); focus follows
   // to the section's heading, so the next Tab is the first project.
   const skip = useCallback(() => {
     const heading = document.getElementById('works-title')
@@ -160,11 +151,11 @@ export default function App() {
 
   // The sections arrive one per idle moment (home first), so no single task
   // holds the page for long. The loading screen lifts as soon as home is in
-  // (boot.js: markAppReady); the rest arrive behind it while home's
+  // (boot.ts: markAppReady); the rest arrive behind it while home's
   // entrances play, long before the camera can get to them. (Holding the
   // screen for all seven kept a phone waiting seconds for a home screen
   // that needs none of them.) (Text goes into bend pieces only where the
-  // lens needs them: warp.js.)
+  // lens needs them: warp.ts.)
   const [mounted, setMounted] = useState(1)
   const total = 7
   useEffect(() => {

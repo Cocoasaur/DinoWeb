@@ -5,7 +5,7 @@ import { typeChars } from './text'
 // How close (a share of the screen's height) a line may come to the scroll
 // box's edge before it types itself out: far enough that it is gone before
 // the box would slice it.
-// (The lens hides a view's hairlines in the same band: warp.js SCROLL_EDGE.)
+// (The lens hides a view's hairlines in the same band: warp.ts SCROLL_EDGE.)
 const EDGE = 0.03
 // Seconds per character: typing a line in, and typing it out. Both scale
 // with the line's length, so every line runs at the same pace.

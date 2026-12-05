@@ -1633,15 +1633,16 @@ for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone
   test(`the loading screen waits only for the code, styles and fonts; the pictures and views follow behind it (${name})`, async ({ page }) => {
     test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
-    // What had been fetched the moment the screen started to lift.
-    await page.addInitScript(() => {
-      window.addEventListener('boot:done', () => { window.__atBoot = performance.getEntriesByType('resource').map(entry => entry.name) }, { once: true })
-    })
+    // No picture holds it up (home shows none; the tab's icon aside): every
+    // picture is held back until the screen has gone, and it goes anyway.
+    // (Not "none was asked for": on a phone the sections are all in by then,
+    // and the browser may start on lazy pictures within its reach.)
+    const held = []
+    await page.route(/\/assets\/.*\.(jpg|png|webp|avif)(\?|$)/, route => { held.push(route) })
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    const atBoot = await page.evaluate(() => window.__atBoot)
-    // No picture held it up (home shows none; the tab's icon aside).
-    expect(atBoot.filter(url => /\/assets\/.*\.(jpg|png|webp|avif)(\?|$)/.test(url))).toEqual([])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    for (const route of held) await route.continue().catch(() => {})
     // Behind it, in the background: every view's code, and every picture.
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\/(ProjectView|CertView|DocView)-[^/]*\.js$/.test(url)).length), { timeout: 15000 }).toBe(3)
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\.jpg(\?|$)/.test(entry.name)).length), { timeout: 30000 }).toBeGreaterThan(40)
@@ -2882,6 +2883,10 @@ for (const size of PHONES) {
       await touch('touchMove', [[shot.x + shot.width * (0.8 - k * 0.1), y]])
       await page.waitForTimeout(16)
     }
+    // (Held still a moment before lifting: lifted mid-move, the browser
+    // starts a fling, and the next touch only stops it, with no click, as
+    // on a phone: the tap below would then open nothing.)
+    await page.waitForTimeout(150)
     await touch('touchEnd', [])
     await expect(page.locator('.tv__media .tv__count')).toHaveText('02 / 08', { timeout: 3000 })
     await expect(dialog.locator('.tv__lightbox')).toHaveCount(0)

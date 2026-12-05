@@ -209,8 +209,8 @@ function screenColour(tone: string): number[] {
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 
 /**
- * The surface on the shared GL context `shared` (gl.js), for the barrel
- * `glass` ({ k, fit }). Driven by the lens (warp.js): `draw` each frame the
+ * The surface on the shared GL context `shared` (gl.ts), for the barrel
+ * `glass` ({ k, fit }). Driven by the lens (warp.ts): `draw` each frame the
  * board moves or while the screen is changing colour (`dirty`).
  */
 /** A section's colour field: its flat box on screen, colour and mark. */

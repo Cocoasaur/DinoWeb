@@ -17,8 +17,8 @@ export const FIT = 1 / (1 + 0.7 * CURVATURE)
 // from the middle, as ntch's glass does: red sits inward, blue outward, a
 // soft smear rather than copies. Strongest at the edge, nothing a short way
 // in, the middle untouched. One model (edgeFringe) for everything: the DOM's
-// text, icons and hairlines (warp.js) and the GL pictures (pictures.js,
-// BentImage.jsx), so they match where they meet.
+// text, icons and hairlines (warp.ts) and the GL pictures (pictures.ts,
+// BentImage.tsx), so they match where they meet.
 // Off for now (2026-11-30): the type reads cleaner and the glass runs lighter
 // without it. Everything below stays, so turning it on again is this line.
 export const EDGE_FRINGE = false
@@ -103,7 +103,7 @@ export function bend(g, x, y, amount = 1) {
   return [g.cx + (x - g.cx) * k, g.cy + (y - g.cy) * k]
 }
 
-/** The black rim's thickness at the middle of each side (px), as Lens.jsx paints it. */
+/** The black rim's thickness at the middle of each side (px), as Lens.tsx paints it. */
 export function rimThickness(width) {
   const phone = width < 768
   return { x: phone ? 5 : width * 0.007, y: phone ? 9 : width * 0.0125 }
@@ -117,7 +117,7 @@ export const RIM_BULGE = 0.4
 /**
  * The glass window inside the rim (the bowed CRT outline) as points, for a
  * `width` × `height` screen: scaled back so the middle of each side sits at
- * the rim's thickness from the edge. Lens.jsx paints the rim along it; the
+ * the rim's thickness from the edge. Lens.tsx paints the rim along it; the
  * colour fringe's band is measured in from it.
  */
 export function rimOutline(width, height) {
@@ -219,6 +219,9 @@ function edgeRadius(table, ax, ay) {
  * and the offset at the edge. `scale` weakens it (the lite tier, the
  * scrolling page), `depth` sets the band's share of the short side, `safe`
  * moves the edge in by the screen's safe-area insets. Null when it is off.
+ *
+ * @param {{ left: number, top: number, width: number, height: number }} rect
+ * @param {{ scale?: number, depth?: number, safe?: { top: number, right: number, bottom: number, left: number } | null }} [options]
  */
 export function edgeBand({ left, top, width, height }, { scale = 1, depth = EDGE_FRINGE_DEPTH, safe = null } = {}) {
   if (!EDGE_FRINGE || scale <= 0 || !width || !height) return null
@@ -258,7 +261,7 @@ export function edgeFringe(band, x, y) {
   return { dx: (vx / r) * off, dy: (vy / r) * off, amount, past: inward < 0 }
 }
 
-// ---- The band in the GL layers (pictures.js, surface.js, BentImage.jsx) ----
+// ---- The band in the GL layers (pictures.ts, surface.ts, BentImage.tsx) ----
 
 // Samples each side of a colour's centre in the picture layers, at most
 // (fewer where the offset is short): FRINGE_TAPS on the full tier,
@@ -340,7 +343,7 @@ export function glassInsets(width, height) {
   }
 }
 
-/** The barrel for a shader: aspect, K and FIT (see pictures.js). */
+/** The barrel for a shader: aspect, K and FIT (see pictures.ts). */
 export function glassUniforms(g) {
   return { aspect: [g.ax, g.ay], k: K, fit: FIT }
 }

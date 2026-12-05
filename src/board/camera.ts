@@ -1,6 +1,38 @@
 import { gsap } from '../motion/gsap'
-import { placeClusters } from './layout'
-import { glassInsets } from '../lens/warp'
+import { placeClusters, type Box, type Bounds } from './layout'
+import { glassInsets, type Frame } from '../lens/warp'
+
+type Point = { x: number; y: number }
+/** The camera: the board point at the middle of the screen, and the zoom. */
+export type Pose = { x: number; y: number; z: number }
+/** Where the middle of the screen may rest. */
+type Cover = { minX: number; maxX: number; minY: number; maxY: number }
+/** A cluster's content's extent, board px. */
+type Content = { x0: number; x1: number; y0: number; y1: number }
+type Insets = { top: number; right: number; bottom: number; left: number }
+export interface FlyOptions { duration?: number; ease?: string; instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean }
+
+interface CameraOptions {
+  /** The board's world: it holds the clusters, and the camera moves it. */
+  world: Frame
+  onNearest?: (index: number, cluster: HTMLElement) => void
+  onOverview?: (open: boolean) => void
+  onLayout?: () => void
+  onZoom?: (far: boolean) => void
+}
+
+/** The board's camera (createBoardCamera). */
+export interface BoardCamera {
+  flyTo(pose: { x: number; y: number; z?: number }, options?: FlyOptions): void
+  flyToElement(el: Element, options?: FlyOptions): void
+  focus(box: Box, options?: { duration?: number }): void
+  focusOn(el: Element, options?: { duration?: number }): void
+  release(options?: { duration?: number }): void
+  handBack(el: Element | null): void
+  goHome(): void
+  readonly pose: Pose
+  destroy(): void
+}
 
 // After ntch.design's board camera (WORLD and PAN in its bundle): zoom up to
 // 1, an elastic edge (rubberCamera, 0.55), arrow keys at 640 px/s, the view
@@ -56,7 +88,7 @@ const CONTACT_BOTTOM_PAD = 0.04
 // another instead: pushed out past that side (by drag, fling, wheel or the
 // arrow keys), the camera flies there. (Certificates' lower part has open
 // board to its right, where it used to spring back: Contact comes next.)
-const LEADS = { certificates: { right: 'contact' } }
+const LEADS: Record<string, { right?: string }> = { certificates: { right: 'contact' } }
 const LEAD_PUSH = 0.2 // share of the screen's width pushed past where it fills the screen
 // At rest the screen shows one section edge to edge, never the open board
 // between sections: the camera settles where the nearest cluster covers the
@@ -107,12 +139,12 @@ const LOOK_JITTER = 6
 const PRESS_IN = 0.16 // seconds
 const PRESS_OUT = 0.28 // seconds
 
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
-const lerp = (a, b, t) => a + (b - a) * t
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 
 // ntch's rubber band: past [min, max] a value only creeps, up to `range`.
-function rubber(value, min, max, range) {
-  const give = d => range * (1 - 1 / ((d * RUBBER) / range + 1))
+function rubber(value: number, min: number, max: number, range: number): number {
+  const give = (d: number) => range * (1 - 1 / ((d * RUBBER) / range + 1))
   return value < min ? min - give(min - value) : value > max ? max + give(value - max) : value
 }
 
@@ -130,52 +162,53 @@ function rubber(value, min, max, range) {
  * `onNearest(index, cluster)` reports the cluster nearest the middle, and
  * `onLayout()` that the clusters have been (re)placed.
  */
-export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom }) {
+export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom }: CameraOptions): BoardCamera {
   const root = document.documentElement
-  const cam = { x: 0, y: 0, z: 1 }
+  const cam: Pose = { x: 0, y: 0, z: 1 }
   const vel = { x: 0, y: 0 }
   const look = { x: 0, y: 0 } // the lean towards the pointer, screen px
-  let pointer = null
-  let eye = null // the pointer, smoothed
+  let pointer: Point | null = null
+  let eye: Point | null = null // the pointer, smoothed
   let far = false // zoomed out past FAR_IN
   let press = 0 // 0–1: how far the view has breathed out for a drag
-  let pressBack = null // { from, t } while it breathes back in
+  let pressBack: { from: number; t: number } | null = null // { from, t } while it breathes back in
   let pressAt = { x: 0, y: 0 } // the screen point the drag grabbed
   let W = 0
   let H = 0
-  let clusters = []
-  let boxes = new Map()
-  let bounds = null
-  let floors = new Set() // the clusters at the end of their column (CONTACT_BOTTOM_PAD)
+  let clusters: HTMLElement[] = []
+  let boxes = new Map<HTMLElement, Box>()
+  // (Placed by layout(), before anything reads them.)
+  let bounds: Bounds = { left: 0, top: 0, right: 0, bottom: 0 }
+  let floors = new Set<Box>() // the clusters at the end of their column (CONTACT_BOTTOM_PAD)
   let floorInset = 0 // how much of the screen's bottom the glass hides (px)
-  let home = { x: 0, y: 0, z: 1 }
-  let drag = null // a press, and once it moves, a drag
+  let home: Pose = { x: 0, y: 0, z: 1 }
+  let drag: { id: number; touch: boolean; x: number; y: number; lastX: number; lastY: number; moving: boolean } | null = null // a press, and once it moves, a drag
   // Fingers on the board (pointerId → where), and while two are down a
   // pinch: { d, mid, cam, z } as it started.
-  const fingers = new Map()
-  let pinch = null
-  let free = null // where a drag or wheel gesture would put the camera without the edge
-  let flight = null
-  let overview = null // the pose to return to
-  let focused = null // while a panel is open: the pose to return to
-  const contents = new Map() // each cluster's content box for the lean ({ box, at })
-  let framed = null // the content of the section a flight landed on ({ x0, x1 }, board px), until the board is moved by hand
-  let insets = null // what the glass hides along each side (glassInsets)
+  const fingers = new Map<number, Point>()
+  let pinch: { d: number; mid: Point; cam: Pose; last?: Point } | null = null
+  let free: Pose | null = null // where a drag or wheel gesture would put the camera without the edge
+  let flight: gsap.core.Tween | null = null
+  let overview: Pose | null = null // the pose to return to
+  let focused: Pose | null = null // while a panel is open: the pose to return to
+  const contents = new Map<HTMLElement, { box: Content | null; at: number }>() // each cluster's content box for the lean ({ box, at })
+  let framed: Content | null = null // the content of the section a flight landed on ({ x0, x1 }, board px), until the board is moved by hand
+  let insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 } // what the glass hides along each side (glassInsets)
   let settleTimer = 0
   let layoutTimer = 0
   let nearest = -1
   let written = ''
-  const keys = new Set()
+  const keys = new Set<string>()
   let releasedAt = -Infinity
-  let heldOver = null
-  const samples = []
+  let heldOver: Element | null = null
+  const samples: { t: number; x: number; y: number }[] = []
   let movedAt = 0
   let moving = false
 
   function layout() {
     W = window.innerWidth
     H = window.innerHeight
-    clusters = [...world.querySelectorAll('[data-cluster-key]')]
+    clusters = [...world.querySelectorAll<HTMLElement>('[data-cluster-key]')]
     ;({ boxes, bounds } = placeClusters(clusters, W, H))
     contents.clear()
     // The clusters with nothing under them (none overlapping them across).
@@ -185,14 +218,15 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     insets = glassInsets(W, H)
     floorInset = insets.bottom
     floors = new Set(all.filter(b => !all.some(o => o !== b && o.y >= b.y + b.h && o.x < b.x + b.w && o.x + o.w > b.x)))
-    const hero = boxes.get(clusters.find(el => el.dataset.clusterKey === 'intro')) ?? boxes.values().next().value
-    home = { x: hero.x + W / 2, y: hero.y + H / 2, z: 1 }
+    const intro = clusters.find(el => el.dataset.clusterKey === 'intro')
+    const hero = (intro && boxes.get(intro)) ?? boxes.values().next().value
+    if (hero) home = { x: hero.x + W / 2, y: hero.y + H / 2, z: 1 }
     written = ''
     onLayout?.()
   }
 
   // Where the middle of the screen may rest at zoom z.
-  function limits(z) {
+  function limits(z: number): Cover {
     const halfW = W / (2 * z)
     const halfH = H / (2 * z)
     let minX = bounds.left + halfW - SLACK * W
@@ -206,11 +240,11 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // Where the middle of the screen may be while the board moves by hand at
   // zoom z: on or near a cluster (GUIDE_X, GUIDE_Y), inside the outer bounds.
-  function roam(x, y, z) {
+  function roam(x: number, y: number, z: number): Point {
     const box = limits(z)
     const gx = (GUIDE_X * W) / z
     const gy = (GUIDE_Y * H) / z
-    let best = null
+    let best: Point | null = null
     let bestDistance = Infinity
     for (const b of boxes.values()) {
       const nx = clamp(x, b.x - gx, b.x + b.w + gx)
@@ -232,7 +266,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // Where the middle of the screen may rest over cluster `b` at zoom z: the
   // range in which `b` covers the whole screen (less the rim's hidden band).
-  function coverOf(b, z) {
+  function coverOf(b: Box, z: number): Cover {
     const halfW = W / (2 * z)
     const halfH = H / (2 * z)
     let minX = b.x + halfW - insets.left / z
@@ -244,8 +278,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return { minX, maxX, minY, maxY }
   }
   // The cluster whose cover is nearest (x, y) at zoom z, and that cover.
-  function nearestCover(x, y, z) {
-    let best = null
+  function nearestCover(x: number, y: number, z: number): Cover | null {
+    let best: Cover | null = null
     let bestDistance = Infinity
     for (const b of boxes.values()) {
       const c = coverOf(b, z)
@@ -258,8 +292,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return best
   }
   // The cluster whose cover is nearest (x, y) at zoom z.
-  function coverCluster(x, y, z) {
-    let best = null
+  function coverCluster(x: number, y: number, z: number): HTMLElement | null {
+    let best: HTMLElement | null = null
     let bestDistance = Infinity
     for (const [el, b] of boxes) {
       const c = coverOf(b, z)
@@ -273,16 +307,17 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   // How far (screen px) `pose` is to the right of where a section that leads
   // on (LEADS) fills the screen: 0 for any other.
-  function pushedRight(pose) {
+  function pushedRight(pose: Pose): number {
     const el = coverCluster(pose.x, pose.y, pose.z)
-    if (!LEADS[el?.dataset.clusterKey]?.right) return 0
-    return Math.max(0, (pose.x - coverOf(boxes.get(el), pose.z).maxX) * pose.z)
+    const box = el && boxes.get(el)
+    if (!box || !LEADS[el.dataset.clusterKey ?? '']?.right) return 0
+    return Math.max(0, (pose.x - coverOf(box, pose.z).maxX) * pose.z)
   }
   // Pushed `push` screen px to the right of a section that leads on (past
   // LEAD_PUSH): flies on to the section it leads to. True when it did.
-  function lead(x, y, push) {
+  function lead(x: number, y: number, push: number): boolean {
     if (overview || far || focused || flight || push < LEAD_PUSH * W) return false
-    const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey]?.right
+    const to = LEADS[coverCluster(x, y, cam.z)?.dataset.clusterKey ?? '']?.right
     const target = to && clusters.find(el => el.dataset.clusterKey === to)
     if (!target) return false
     free = null
@@ -295,23 +330,23 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // The nearest place the middle of the screen may rest at zoom z: where a
   // section fills the screen (SNAP); else anywhere it may roam. (Zoomed out
   // far, no section can fill it: the board is a map to pick from then.)
-  function allowed(x, y, z) {
-    if (!SNAP || !boxes.size || z < FAR_IN) return roam(x, y, z)
-    const c = nearestCover(x, y, z)
+  function allowed(x: number, y: number, z: number): Point {
+    const c = SNAP && boxes.size && z >= FAR_IN ? nearestCover(x, y, z) : null
+    if (!c) return roam(x, y, z)
     return { x: clamp(x, c.minX, c.maxX), y: clamp(y, c.minY, c.maxY) }
   }
 
-  const inside = pose => ({ ...pose, ...allowed(pose.x, pose.y, pose.z) })
-  const roaming = pose => ({ ...pose, ...roam(pose.x, pose.y, pose.z) })
+  const inside = (pose: Pose): Pose => ({ ...pose, ...allowed(pose.x, pose.y, pose.z) })
+  const roaming = (pose: Pose): Pose => ({ ...pose, ...roam(pose.x, pose.y, pose.z) })
 
   // A flight's path, bent towards where the camera may rest: the straight
   // line from `from` to `to`, sampled, each sample drawn to its nearest
   // allowed place (fully mid-way, not at all at the ends), then smoothed so
   // the bend never jumps where the nearest cluster changes. Offsets from the
   // straight line, by t.
-  function pathBend(from, to) {
+  function pathBend(from: Pose, to: Pose): number[][] {
     const N = PATH_SAMPLES
-    const raw = []
+    const raw: number[][] = []
     for (let i = 0; i <= N; i++) {
       const t = i / N
       const x = lerp(from.x, to.x, t)
@@ -337,7 +372,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     })
     return out
   }
-  function bendAt(bend, t) {
+  function bendAt(bend: number[][], t: number): [number, number] {
     const at = Math.min(bend.length - 1, Math.max(0, t * (bend.length - 1)))
     const i = Math.floor(at)
     const f = at - i
@@ -348,7 +383,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // Past where it may rest, each axis only creeps (ntch's rubber band), from
   // the nearest place it may.
-  function rubbered(pose) {
+  function rubbered(pose: Pose): Pose {
     const to = roam(pose.x, pose.y, pose.z)
     return {
       x: rubber(pose.x, to.x, to.x, (RUBBER_REACH * W) / pose.z),
@@ -391,6 +426,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     let bestDistance = Infinity
     clusters.forEach((el, index) => {
       const box = boxes.get(el)
+      if (!box) return
       const dx = Math.max(box.x - cam.x, 0, cam.x - box.x - box.w)
       const dy = Math.max(box.y - cam.y, 0, cam.y - box.y - box.h)
       const distance = Math.hypot(dx, dy)
@@ -450,8 +486,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
     }
     // At rest near a section, the lean never shows the open board around it.
-    if (SNAP && !overview && !far && boxes.size) {
-      const c = nearestCover(cam.x, cam.y, cam.z)
+    const c = SNAP && !overview && !far && boxes.size ? nearestCover(cam.x, cam.y, cam.z) : null
+    if (c) {
       lookX = clamp(lookX, Math.min(0, (c.minX - cam.x) * cam.z), Math.max(0, (c.maxX - cam.x) * cam.z))
       lookY = clamp(lookY, Math.min(0, (c.minY - cam.y) * cam.z), Math.max(0, (c.maxY - cam.y) * cam.z))
     }
@@ -496,7 +532,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
       const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
-      for (const axis of ['x', 'y']) {
+      for (const axis of ['x', 'y'] as const) {
         if (Math.abs(target[axis] - cam[axis]) < 0.5) cam[axis] = target[axis]
         else {
           cam[axis] += (target[axis] - cam[axis]) * pull
@@ -521,7 +557,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   /** Flies to `pose` (x, y, z), hopping out on long trips. `busy` shows the hourglass meanwhile. */
-  function flyTo(pose, { duration = 1.1, ease = 'power3.inOut', instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true } = {}) {
+  function flyTo(pose: { x: number; y: number; z?: number }, { duration = 1.1, ease = 'power3.inOut', instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true }: FlyOptions = {}) {
     stop()
     free = null
     const to = inside({ ...pose, z: clamp(pose.z ?? cam.z, MIN_ZOOM / 2, maxZoom) })
@@ -559,8 +595,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // The pose that frames `el` (a cluster, or something inside one): the
   // cluster's column, and as close to `el` as the cluster's height allows.
-  function poseFor(el) {
-    const cluster = el.closest('[data-cluster-key]')
+  function poseFor(el: Element): Pose | null {
+    const cluster = el.closest<HTMLElement>('[data-cluster-key]')
     const box = cluster && boxes.get(cluster)
     if (!box) return null
     const half = H / 2
@@ -583,20 +619,20 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   // The horizontal extent of a cluster's content (its lens blocks), board px.
-  function contentOf(cluster) {
+  function contentOf(cluster: Element): Content | null {
     let x0 = Infinity
     let x1 = -Infinity
     let y0 = Infinity
     let y1 = -Infinity
-    for (const el of cluster.querySelectorAll('[data-lens]')) {
+    for (const el of cluster.querySelectorAll<HTMLElement>('[data-lens]')) {
       if (!el.offsetWidth) continue
       let x = 0
       let y = 0
-      let node = el
+      let node: HTMLElement | null = el
       while (node && node !== world) {
         x += node.offsetLeft
         y += node.offsetTop
-        node = node.offsetParent
+        node = node.offsetParent as HTMLElement | null
       }
       if (node !== world) continue
       x0 = Math.min(x0, x)
@@ -608,8 +644,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   // The content of the cluster under the middle of the screen, for the
   // lean (measured at most every CONTENT_MS: sections mount and grow).
-  function contentHere() {
-    let best = null
+  function contentHere(): Content | null {
+    let best: HTMLElement | null = null
     let bestDistance = Infinity
     for (const [el, b] of boxes) {
       const distance = (clamp(cam.x, b.x, b.x + b.w) - cam.x) ** 2 + (clamp(cam.y, b.y, b.y + b.h) - cam.y) ** 2
@@ -627,12 +663,13 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return box
   }
 
-  function flyToElement(el, options) {
+  function flyToElement(el: Element, options?: FlyOptions) {
     const pose = poseFor(el)
     if (!pose) return
     setOverview(false, { fly: false })
     flyTo(pose, options)
-    framed = contentOf(el.closest('[data-cluster-key]'))
+    const cluster = el.closest('[data-cluster-key]')
+    framed = cluster && contentOf(cluster)
     // (Where it lands, so that section's entrances can play on the way:
     // useReveals.)
     window.dispatchEvent(new CustomEvent('board:flight', { detail: { target: el.closest('[data-cluster-key]'), duration: options?.duration ?? 1.1 } }))
@@ -643,7 +680,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
    * board still (no drag, wheel or lean) until release(). For opening a
    * project in place.
    */
-  function focusBox(box, { duration = 1 } = {}) {
+  function focusBox(box: Box, { duration = 1 }: { duration?: number } = {}) {
     focused ??= { ...cam }
     setOverview(false, { fly: false })
     const inset = glassInsets(W, H)
@@ -656,18 +693,18 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
    * picture zooms in on `el` until it nearly fills the glass, past the
    * board's usual zoom, and the board holds still until release().
    */
-  function focusOn(el, { duration = 0.75 } = {}) {
+  function focusOn(el: Element, { duration = 0.75 }: { duration?: number } = {}) {
     // (A link can name the words to zoom in on, `data-zoom-on`: the document
-    // links' names, not their whole row with its page count. pageZoom.js
+    // links' names, not their whole row with its page count. pageZoom.ts
     // does the same.)
-    const spot = el.querySelector?.('[data-zoom-on]') ?? el
+    const spot = (el.querySelector?.('[data-zoom-on]') ?? el) as HTMLElement
     let x = 0
     let y = 0
-    let node = spot
+    let node: HTMLElement | null = spot
     while (node && node !== world) {
       x += node.offsetLeft
       y += node.offsetTop
-      node = node.offsetParent
+      node = node.offsetParent as HTMLElement | null
     }
     if (node !== world) return
     focused ??= { ...cam }
@@ -680,7 +717,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   /** Lets the board go again and flies back to where it was before focus(). */
-  function release({ duration = 0.9 } = {}) {
+  function release({ duration = 0.9 }: { duration?: number } = {}) {
     const back = focused
     focused = null
     releasedAt = performance.now()
@@ -696,10 +733,10 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
    * to the time since release(): a slow machine hands focus back later.)
    */
   let handing = false
-  function handBack(el) {
+  function handBack(el: Element | null) {
     handing = true
     try {
-      el?.focus?.({ preventScroll: true })
+      ;(el as HTMLElement | null)?.focus?.({ preventScroll: true })
     } finally {
       handing = false
     }
@@ -711,12 +748,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     free = null
   }
 
-  function settleSoon(delay) {
+  function settleSoon(delay: number) {
     window.clearTimeout(settleTimer)
     settleTimer = window.setTimeout(settle, delay)
   }
 
-  function setOverview(open, { fly = true } = {}) {
+  function setOverview(open: boolean, { fly = true }: { fly?: boolean } = {}) {
     if (Boolean(overview) === open) return
     if (open) {
       overview = { ...cam }
@@ -725,13 +762,13 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     } else {
       const back = overview
       overview = null
-      if (fly) flyTo(back, { busy: true })
+      if (fly && back) flyTo(back, { busy: true })
     }
     root.toggleAttribute('data-overview', open)
     onOverview?.(open)
   }
 
-  function zoomAt(clientX, clientY, factor) {
+  function zoomAt(clientX: number, clientY: number, factor: number) {
     const z = clamp(cam.z * factor, overview ? Math.min(MIN_ZOOM, cam.z) : MIN_ZOOM, MAX_ZOOM)
     const wx = cam.x + (clientX - W / 2) / cam.z
     const wy = cam.y + (clientY - H / 2) / cam.z
@@ -745,10 +782,10 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
   }
 
-  const blocked = target => target.closest?.('[role="dialog"], .hud')
+  const blocked = (target: EventTarget | null) => (target as Element | null)?.closest?.('[role="dialog"], .hud')
 
   // ---- pointer drag ----
-  const down = event => {
+  const down = (event: PointerEvent) => {
     if (event.button !== 0 || blocked(event.target) || focused) return
     if (event.pointerType === 'touch') {
       fingers.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -764,7 +801,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   // ---- two fingers: pinch to zoom (and pan with their middle) ----
   const pair = () => {
-    const [a, b] = [...fingers.values()]
+    const [a, b] = [...fingers.values()] as [Point, Point]
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
   }
   function startPinch() {
@@ -784,6 +821,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     root.setAttribute('data-dragging', '')
   }
   function movePinch() {
+    if (!pinch) return
     const { d, mid } = pair()
     pinch.last = mid
     const from = pinch.cam
@@ -799,6 +837,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
   }
   function endPinch() {
+    if (!pinch) return
     const at = pinch.last ?? pinch.mid
     pinch = null
     root.removeAttribute('data-dragging')
@@ -817,12 +856,12 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const wy = cam.y + (at.y - H / 2) / cam.z
     flyTo({ x: wx - (at.x - W / 2), y: wy - (at.y - H / 2), z: 1 }, { duration: 0.45, ease: 'power3.out', hop: false })
   }
-  const move = event => {
+  const move = (event: PointerEvent) => {
     // (Pointer jitter under LOOK_JITTER px doesn't move the lean. Over something to
     // click the lean holds where the pointer arrived on it, so the target
     // can't slide from under the pointer. A hand arrives from just beside it,
     // so the lean has all but caught up already.)
-    const target = drag ? null : event.target.closest?.('a, button, [data-beam-host], [tabindex]:not([tabindex="-1"]), .chess__sq') ?? null
+    const target = drag ? null : (event.target as Element).closest?.('a, button, [data-beam-host], [tabindex]:not([tabindex="-1"]), .chess__sq') ?? null
     const holding = target && target === heldOver
     heldOver = target
     if (!holding && event.pointerType !== 'touch' && (!pointer || Math.abs(event.clientX - pointer.x) + Math.abs(event.clientY - pointer.y) >= LOOK_JITTER)) pointer = { x: event.clientX, y: event.clientY }
@@ -853,24 +892,25 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       if (selection && !selection.isCollapsed) selection.removeAllRanges()
       root.setAttribute('data-dragging', '')
     }
-    free.x -= (event.clientX - drag.lastX) / cam.z
-    free.y -= (event.clientY - drag.lastY) / cam.z
+    const loose = free!
+    loose.x -= (event.clientX - drag.lastX) / cam.z
+    loose.y -= (event.clientY - drag.lastY) / cam.z
     drag.lastX = event.clientX
     drag.lastY = event.clientY
-    Object.assign(cam, rubbered(free))
+    Object.assign(cam, rubbered(loose))
     const now = performance.now()
     samples.push({ t: now, x: cam.x, y: cam.y })
     while (samples.length && now - samples[0].t > 90) samples.shift()
   }
   // A drag never starts a selection (text stays selectable otherwise).
-  const noSelect = event => { if (drag?.moving || pinch) event.preventDefault() }
+  const noSelect = (event: Event) => { if (drag?.moving || pinch) event.preventDefault() }
   // The pointer left the window: the lean settles back.
-  const away = event => { if (!event.relatedTarget) pointer = null }
-  const swallow = event => {
+  const away = (event: PointerEvent) => { if (!event.relatedTarget) pointer = null }
+  const swallow = (event: Event) => {
     event.preventDefault()
     event.stopPropagation()
   }
-  const up = event => {
+  const up = (event: PointerEvent) => {
     fingers.delete(event.pointerId)
     if (pinch) {
       // (Down to one finger: the pinch ends, and that finger moves nothing
@@ -901,7 +941,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   // ---- wheel: pan, or zoom with Ctrl (trackpad pinch arrives as Ctrl+wheel) ----
-  const wheel = event => {
+  const wheel = (event: WheelEvent) => {
     if (blocked(event.target)) return
     event.preventDefault()
     if (focused) return
@@ -911,18 +951,18 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       free = null
       zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * unit * 0.0025))
     } else {
-      free ??= { ...cam }
-      free.x += (event.deltaX * unit) / cam.z
-      free.y += (event.deltaY * unit) / cam.z
-      Object.assign(cam, rubbered(free))
-      if (event.deltaX > 0 && lead(cam.x, cam.y, pushedRight({ ...free, z: cam.z }))) return
+      const loose = (free ??= { ...cam })
+      loose.x += (event.deltaX * unit) / cam.z
+      loose.y += (event.deltaY * unit) / cam.z
+      Object.assign(cam, rubbered(loose))
+      if (event.deltaX > 0 && lead(cam.x, cam.y, pushedRight({ ...loose, z: cam.z }))) return
     }
     settleSoon(180)
   }
 
   // ---- keys ----
-  const typing = target => /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable
-  const keydown = event => {
+  const typing = (target: EventTarget | null) => target instanceof HTMLElement && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)
+  const keydown = (event: KeyboardEvent) => {
     // (A key something on the board has used already: a toolkit board's ← →.)
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || root.hasAttribute('data-view')) return
     if (event.key.startsWith('Arrow')) {
@@ -938,16 +978,16 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     else if (event.key === 'Escape') setOverview(false)
     else if (/^[1-9]$/.test(event.key) && clusters[Number(event.key) - 1]) flyToElement(clusters[Number(event.key) - 1], { busy: true })
   }
-  const keyup = event => {
+  const keyup = (event: KeyboardEvent) => {
     if (keys.delete(event.key) && !keys.size) settleSoon(150)
   }
 
   // ---- links and focus fly the camera ----
-  const link = event => {
+  const link = (event: MouseEvent) => {
     if (event.defaultPrevented) return
-    const anchor = event.target.closest?.('a[href^="#"]')
+    const anchor = (event.target as Element | null)?.closest?.('a[href^="#"]')
     if (!anchor) return
-    const id = decodeURIComponent(anchor.getAttribute('href').slice(1))
+    const id = decodeURIComponent((anchor.getAttribute('href') ?? '').slice(1))
     // #overview: the whole board at once.
     if (id === 'overview') {
       event.preventDefault()
@@ -964,20 +1004,21 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     } else flyToElement(target, { busy: true })
   }
   // In the overview, or zoomed out, a click on a cluster flies into it.
-  const pick = event => {
+  const pick = (event: MouseEvent) => {
     if (!overview && !far) return
-    const cluster = event.target.closest?.('[data-cluster-key]')
+    const cluster = (event.target as Element | null)?.closest?.('[data-cluster-key]')
     if (!cluster) return
     swallow(event)
     flyToElement(cluster, { busy: true })
   }
-  const focus = event => {
+  const focus = (event: FocusEvent) => {
+    const target = event.target as Element
     // (Focus handed back to what opened a view, as it closes: the board is
     // already flying back to where it was.)
-    if (handing || !event.target.matches?.(':focus-visible') || focused || performance.now() - releasedAt < 1500) return
-    const rect = event.target.getBoundingClientRect()
+    if (handing || !target.matches?.(':focus-visible') || focused || performance.now() - releasedAt < 1500) return
+    const rect = target.getBoundingClientRect()
     if (rect.top > H * 0.08 && rect.bottom < H * 0.92 && rect.left > W * 0.05 && rect.right < W * 0.95) return
-    flyToElement(event.target, { duration: 0.6 })
+    flyToElement(target, { duration: 0.6 })
   }
 
   // ---- size ----
@@ -989,7 +1030,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const offset = before && { x: cam.x - before.x, y: cam.y - before.y }
       layout()
       const after = cluster && boxes.get(cluster)
-      if (after && offset) Object.assign(cam, inside({ ...cam, x: after.x + offset.x * (W / before.w), y: after.y + offset.y }))
+      if (before && after && offset) Object.assign(cam, inside({ ...cam, x: after.x + offset.x * (W / before.w), y: after.y + offset.y }))
     }, 120)
   }
   const sizes = new ResizeObserver(relayout)
@@ -1001,7 +1042,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   for (const el of clusters) sizes.observe(el)
   // Sections that arrive later (App mounts them one by one) join the layout.
   const arrivals = new MutationObserver(() => {
-    const now = [...world.querySelectorAll('[data-cluster-key]')]
+    const now = [...world.querySelectorAll<HTMLElement>('[data-cluster-key]')]
     if (now.length === clusters.length && now.every((el, i) => el === clusters[i])) return
     for (const el of now) sizes.observe(el)
     // (Still at home, untouched: home again in the new layout. Moved: kept.)
@@ -1011,7 +1052,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   })
   arrivals.observe(world, { childList: true, subtree: true })
   root.setAttribute('data-board', '')
-  // First in each frame, so the lens (warp.js) bends blocks and traces the
+  // First in each frame, so the lens (warp.ts) bends blocks and traces the
   // section fields from where the camera is now, not a frame behind.
   gsap.ticker.add(tick, false, true)
   window.addEventListener('pointerdown', down)

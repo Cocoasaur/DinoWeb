@@ -1,13 +1,74 @@
 import { gsap } from '../motion/gsap'
-import { createPictures } from './pictures'
-import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS } from './surface'
-import { createGL, mark, rgbOf } from './gl'
+import { createPictures, type Origin, type Pictures } from './pictures'
+import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS, type Field, type Surface } from './surface'
+import { createGL, mark, rgbOf, type Band, type GLContext } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 // The glass itself, ntch's (glass.js).
 import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
 
 export { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms }
+
+/** A box on screen (viewport px). */
+export type Rect = { left: number; top: number; width: number; height: number }
+type Point = { x: number; y: number }
+/** A box in its frame, by layout. */
+type Place = Point & { w: number; h: number }
+/** The glass, in the terms the warp is written in (glass.js lensGeometry). */
+export interface Glass extends Rect { cx: number; cy: number; hw: number; hh: number; ax: number; ay: number; diag2: number }
+/** A frame the lens places blocks in; a zoomed one says how much (the board's world). */
+export type Frame = HTMLElement & { lensScale?: number; lensOrigin?: Origin }
+/** The barrel's local mapping for a box (mapping()). */
+type Mapping = ReturnType<typeof mapping>
+/** The linear part of a mapping and its centre: what the fringe reads. */
+type Affine = { cx: number; cy: number; xx: number; xy: number; yx: number; yy: number }
+/** What the colour fringe needs to know of a block. */
+type Fringeable = { sharp: boolean; fringing: boolean; shapes: boolean; shape: boolean; tone: string }
+/** A block or piece whose fringe is written as --lens-fringe. */
+type Fringed = { el: HTMLElement | SVGElement; fringe: string }
+/** A text block's piece (units.ts), with its flat place in the frame. */
+interface Unit extends Place, Fringed { el: HTMLElement; swipe: Element | null; key: string; written: boolean }
+/** A swiping line's box, bent as one for the whole line (liftOf). */
+type Lift = { a: number; b: number; c: number; d: number; tx: number; ty: number; cx: number; cy: number }
+/** A [data-lens] block. */
+interface Item extends Place, Fringeable, Fringed {
+  el: HTMLElement
+  frame: Frame
+  swipes: boolean
+  amount: number
+  key: string
+  words: boolean
+  units: Unit[] | null
+  filter: string
+  rim: boolean
+  written: boolean
+  pieces: boolean
+  lift?: Lift | null
+}
+/** A section's colour field (the surface draws it). */
+interface Area extends Place { el: HTMLElement; frame: Frame; rgb: number[]; mark: number }
+/** One edge of a curved hairline, and its fringe's copies. */
+interface Edge { y: number; side: string; width: number; path: SVGPathElement; red: SVGPathElement; blue: SVGPathElement; fringe: string; d?: string; fw?: number; w?: number; o?: string }
+interface Rule { el: HTMLElement; frame: Frame; x: number; y: number; w: number; amount: number; live: boolean; clip: HTMLElement | null; gate: Element | null; edges: Edge[] }
+/** A view's curved box ([data-surface]). */
+interface SurfaceBox { el: HTMLElement; frame: Frame; amount: number; path: SVGPathElement; d?: string }
+/** A fringe-only element (data-lens-fringe). */
+interface Extra extends Place, Fringeable { el: HTMLElement | SVGElement; frame: Frame; filter: string }
+type Line = { x1: number; y1: number; x2: number; y2: number; opacity: number; width: number }
+/** Line art fringed line by line (svg[data-lens-lines]). */
+interface LineSet { svg: SVGSVGElement; group: SVGGElement; frame: Frame; x: number; y: number; s: number; vb: DOMRect; lines: Line[]; red: SVGPathElement; blue: SVGPathElement; d: string }
+type Origins = Map<Element, Origin>
+
+/** The lens's warp (createWarp). */
+export interface Warp {
+  invalidate(): void
+  setEnabled(next: boolean): void
+  /** The curved rules and pictures, on or off. */
+  setCurves(next: boolean): void
+  readonly moving: boolean
+  destroy(): void
+}
+type Colours = Record<string, { red: string; blue: string }>
 export const VIGNETTE = 0.6
 // The colour fringe (glass.js: edgeFringe) on everything the glass shows,
 // live: only blocks reaching into the thin band along the glass's edge get
@@ -50,7 +111,7 @@ const SETTLE_MS = 150
 // Blocks are only worked on within the glass plus this share of it around.
 const MARGIN = 0.15
 // The section fields reach this share of the screen width past their boxes.
-// (Drawn per pixel through the barrel by the surface: surface.js.)
+// (Drawn per pixel through the barrel by the surface: surface.ts.)
 const FIELD_BLEED = 0.026
 // A text block bends piece by piece (word by word) where one bend for all
 // of it would stray from the glass's true curve by PIECES_ENTER px or more,
@@ -79,7 +140,7 @@ function calmPin() {
 // What the glass's GL layer costs, in steps: each draws fewer pixels than
 // the one before. Where frames run clearly slow while the board moves, it
 // steps down; where they then run fast for long enough, it steps back up
-// (quality.js: frameWindows, longer after every drop). A software renderer
+// (quality.ts: frameWindows, longer after every drop). A software renderer
 // (no GPU) starts at the last and stays: a screenful of shading per frame
 // is more than it can draw. (The curved surface stays at every step: it is
 // the design. Dropping the surface once left flat, opaque sections over the
@@ -113,14 +174,14 @@ const SVG = 'http://www.w3.org/2000/svg'
 // layer is blurred again every frame it moves (that was most of the cost of
 // panning); the full blur comes back in the exact pass once it rests.
 // 0 since 2026-11-30: content is never blurred (text near the edge read as
-// out of focus at rest). The rim's own edge (Lens.jsx) still softens.
+// out of focus at rest). The rim's own edge (Lens.tsx) still softens.
 const SOFTEN = 0
 const SOFTEN_MOVING = 0
 
 // A box's bent outline (the affine map `m` from mapping(), around its
 // middle), FRINGE_SIDE_SAMPLES points along each side.
-function outlineOf(m, w, h) {
-  const points = []
+function outlineOf(m: Affine, w: number, h: number): number[][] {
+  const points: number[][] = []
   const n = FRINGE_SIDE_SAMPLES
   for (let i = 0; i < n; i++) {
     const t = i / n - 0.5
@@ -132,7 +193,7 @@ function outlineOf(m, w, h) {
 // A block's fringe: the mean of the fringe over a 3 × 3 grid across its bent
 // box, so a block only touching the band takes a little, one sitting in it
 // all of it. { dx, dy } (screen px).
-function blockFringe(band, m, w, h) {
+function blockFringe(band: Band, m: Affine, w: number, h: number): { dx: number; dy: number } {
   let dx = 0
   let dy = 0
   for (const u of [-0.5, 0, 0.5]) {
@@ -152,24 +213,24 @@ function blockFringe(band, m, w, h) {
  * EDGE_FRINGE_MIN_PX (`min`: the threshold, lower once it is showing).
  * In steps (FRINGE_STEP_DEVICE_PX, FRINGE_ALPHA_STEPS).
  */
-function fringeCss(band, dx, dy, scale, tone, drop, blur = true, min = EDGE_FRINGE_MIN_PX) {
+function fringeCss(band: Band | null, dx: number, dy: number, scale: number, tone: string, drop: boolean, blur = true, min: number = EDGE_FRINGE_MIN_PX): string {
   const off = Math.hypot(dx, dy)
   if (!band || off < min) return ''
   const dpr = window.devicePixelRatio || 1
   // (In whole steps of device pixels, in the frame's own px.)
   const step = FRINGE_STEP_DEVICE_PX / dpr
-  const q = v => `${Math.round(v / step) * step / scale}px`
+  const q = (v: number) => `${Math.round(v / step) * step / scale}px`
   // (Rounded to no offset at all it would only tint the letters: none.)
   if (!Math.round(dx / step) && !Math.round(dy / step)) return ''
   const alpha = Math.round(FRINGE_ALPHA_STEPS * EDGE_FRINGE_ALPHA * Math.min(1, off / band.max)) / FRINGE_ALPHA_STEPS
   if (!alpha) return ''
-  const { red, blue } = FRINGE_COLOURS[tone] ?? FRINGE_COLOURS.paper
+  const { red, blue } = (FRINGE_COLOURS as Colours)[tone] ?? FRINGE_COLOURS.paper
   if (drop) {
     const smear = blur ? q(off * EDGE_FRINGE_SMEAR) : '0px'
-    const one = (x, y, rgb) => `drop-shadow(${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha}))`
+    const one = (x: number, y: number, rgb: string) => `drop-shadow(${q(x)} ${q(y)} ${smear} rgba(${rgb},${alpha}))`
     return `${one(-dx, -dy, red)} ${one(dx, dy, blue)}`
   }
-  const pairs = []
+  const pairs: string[] = []
   for (let i = 0; i < TEXT_FRINGE_PAIRS; i++) {
     const k = (i + 1) / TEXT_FRINGE_PAIRS
     const a = Math.round(FRINGE_ALPHA_STEPS * alpha * (1 - i / TEXT_FRINGE_PAIRS)) / FRINGE_ALPHA_STEPS
@@ -181,7 +242,7 @@ function fringeCss(band, dx, dy, scale, tone, drop, blur = true, min = EDGE_FRIN
 
 // Whether a block draws anything but text (an icon, a picture, a chip with a
 // box of its own): those take the fringe as drop-shadows, text as text-shadow.
-function drawsShapes(el) {
+function drawsShapes(el: Element): boolean {
   if (el.matches('svg, img, canvas, video') || el.querySelector('svg, img, canvas, video')) return true
   const style = getComputedStyle(el)
   return style.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(style.borderTopWidth) > 0 || parseFloat(style.borderLeftWidth) > 0
@@ -189,7 +250,7 @@ function drawsShapes(el) {
 
 // The tone of the screen an element sits on: its section's (or view's)
 // surface colour, light ('paper') or dark ('ink').
-function toneOf(el) {
+function toneOf(el: Element): string {
   const host = el.closest('[data-cluster-key], [role="dialog"]') ?? el.closest('[data-screen]')
   if (!host) return 'paper'
   const [r, g, b] = rgbOf(getComputedStyle(host).getPropertyValue('--surface'))
@@ -203,7 +264,7 @@ function toneOf(el) {
  * `rect` is the glass ({ left, top, width, height }); `scale` multiplies the
  * offset (the pictures: PICTURE_FRINGE_SCALE). { band, key }.
  */
-export function bandFor(rect, mode, scale = 1) {
+export function bandFor(rect: Rect, mode: string, scale = 1): { band: Band | null; key: string } {
   const page = mode === 'page'
   const view = page ? window.visualViewport : null
   const at = view ? { left: view.offsetLeft, top: view.offsetTop, width: view.width, height: view.height } : rect
@@ -214,7 +275,7 @@ export function bandFor(rect, mode, scale = 1) {
 }
 
 // The screen's safe-area insets (px), read through a probe element.
-function safeInsets() {
+function safeInsets(): { top: number; right: number; bottom: number; left: number } {
   const probe = document.createElement('div')
   probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
   document.body.appendChild(probe)
@@ -228,21 +289,22 @@ function safeInsets() {
 // transform. Null when the chain doesn't reach the frame. During a measure,
 // `memo` keeps each offsetParent's own offset, so hundreds of words sharing
 // a few ancestors walk the chain once.
-let memo = null
-function offsetIn(el, frame) {
+let memo: Map<Element, Map<Element, Point | null>> | null = null
+function offsetIn(el: Element, frame: Element): Point | null {
   if (!memo) {
     let x = 0
     let y = 0
-    let node = el
+    let node = el as HTMLElement | null
     while (node && node !== frame) {
       x += node.offsetLeft
       y += node.offsetTop
-      node = node.offsetParent
+      node = node.offsetParent as HTMLElement | null
     }
     return node === frame ? { x, y } : null
   }
   if (el === frame) return { x: 0, y: 0 }
-  const parent = el.offsetParent
+  const html = el as HTMLElement
+  const parent = html.offsetParent
   if (!parent) return null
   let known = memo.get(frame)
   if (!known) memo.set(frame, (known = new Map()))
@@ -251,24 +313,25 @@ function offsetIn(el, frame) {
     base = offsetIn(parent, frame)
     known.set(parent, base)
   }
-  return base && { x: base.x + el.offsetLeft, y: base.y + el.offsetTop }
+  return base && { x: base.x + html.offsetLeft, y: base.y + html.offsetTop }
 }
 
-const round = (value, places) => Number(value.toFixed(places))
+const round = (value: number, places: number): number => Number(value.toFixed(places))
 
 // A unit's flat box in its frame. HTML by layout; an SVG (no offsets) from
 // its box against its nearest HTML ancestor's, its own bend set aside.
-function placeOf(unit, frame) {
+function placeOf(unit: HTMLElement | SVGElement, frame: Element): Place | null {
   if (unit instanceof HTMLElement) {
     if (!unit.offsetParent) return null
     const at = offsetIn(unit, frame)
     return at && { ...at, w: unit.offsetWidth, h: unit.offsetHeight }
   }
   if (!unit.getClientRects().length) return null
-  let host = unit.parentElement
-  while (host && !(host instanceof HTMLElement)) host = host.parentElement
+  let parent: Element | null = unit.parentElement
+  while (parent && !(parent instanceof HTMLElement)) parent = parent.parentElement
+  const host = parent as HTMLElement | null
   const at = host && offsetIn(host, frame)
-  if (!at) return null
+  if (!host || !at) return null
   const kept = unit.style.transform
   unit.style.transform = ''
   const box = unit.getBoundingClientRect()
@@ -285,7 +348,7 @@ function placeOf(unit, frame) {
  * off the axes and so shear it) and where its centre goes. `amount` eases
  * the bend; `scale` is its frame's zoom (the shift is in the box's own px).
  */
-function mapping(g, left, top, w, h, amount, scale) {
+function mapping(g: Glass, left: number, top: number, w: number, h: number, amount: number, scale: number) {
   const midX = left + w / 2
   const midY = top + h / 2
   const [cx, cy] = bend(g, midX, midY, amount)
@@ -306,7 +369,7 @@ function mapping(g, left, top, w, h, amount, scale) {
  * whole box `m` (a mapping()): checked at its corners. Under half a pixel,
  * bending its pieces one by one would look exactly the same.
  */
-function stray(g, left, top, w, h, m) {
+function stray(g: Glass, left: number, top: number, w: number, h: number, m: Mapping): number {
   let worst = 0
   for (const [px, py] of [[left, top], [left + w, top], [left, top + h], [left + w, top + h]]) {
     const [tx, ty] = bend(g, px, py, m.amount)
@@ -322,31 +385,32 @@ function stray(g, left, top, w, h, m) {
  * its place in its frame by layout, from the frame's origin and scale, as
  * the warp works it out. Null when it isn't in a frame.
  */
-export function flatRect(el) {
-  const frame = el?.parentElement?.closest('[data-lens-frame]')
-  const at = frame && offsetIn(el, frame)
-  if (!at) return null
+export function flatRect(el: Element | null | undefined): Rect | null {
+  const frame = el?.parentElement?.closest<HTMLElement>('[data-lens-frame]')
+  const at = el && frame && offsetIn(el, frame)
+  if (!el || !frame || !at) return null
+  const html = el as HTMLElement
   const box = frame.getBoundingClientRect()
   const scale = zoomOf(frame)
   const x = box.left + (frame.clientLeft - frame.scrollLeft) * scale
   const y = box.top + (frame.clientTop - frame.scrollTop) * scale
-  return { left: x + at.x * scale, top: y + at.y * scale, width: el.offsetWidth * scale, height: el.offsetHeight * scale }
+  return { left: x + at.x * scale, top: y + at.y * scale, width: html.offsetWidth * scale, height: html.offsetHeight * scale }
 }
 
 // The box a view's line scrolls in (its nearest ancestor that scrolls), if any.
 // How much a frame is zoomed: its own lensScale, or the nearest framing
 // ancestor's that has one (the board's world, or the page zoomed in on
 // something opening), however deep it sits.
-function zoomOf(frame) {
-  for (let node = frame; node; node = node.parentElement?.closest('[data-lens-frame]')) {
+function zoomOf(frame: Element): number {
+  for (let node: Frame | null | undefined = frame as Frame; node; node = node.parentElement?.closest<Frame>('[data-lens-frame]')) {
     if (node.lensScale !== undefined) return node.lensScale
   }
   return 1
 }
 // (Not the glass's view, which the whole page scrolls in on a phone:
 // lens.css. A line there shows wherever the glass does.)
-function scrollBoxOf(el) {
-  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+function scrollBoxOf(el: Element): HTMLElement | null {
+  for (let node: HTMLElement | null = el.parentElement; node && node !== document.body; node = node.parentElement) {
     if (node.classList.contains('lens__view')) return null
     if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node
   }
@@ -357,7 +421,7 @@ function scrollBoxOf(el) {
 // height of the box's edge types itself out), so a hairline leaves with
 // the words beside it.
 const SCROLL_EDGE = 0.03
-function contentBand(box) {
+function contentBand(box: HTMLElement): { top: number; bottom: number } {
   const r = box.getBoundingClientRect()
   const scale = r.height / (box.offsetHeight || 1)
   const edge = window.innerHeight * SCROLL_EDGE * scale
@@ -368,7 +432,7 @@ function contentBand(box) {
 // (no rim blur: moving filtered blocks would cost too much in some browsers).
 // How strongly a frame's blocks bend: its data-lens-amount (the full-screen
 // views use a little less, so their text stays easy to read), else fully.
-function frameAmount(frame) {
+function frameAmount(frame: HTMLElement): number {
   const value = Number(frame.dataset.lensAmount)
   return Number.isFinite(value) && frame.dataset.lensAmount !== undefined ? Math.max(0, Math.min(1, value)) : 1
 }
@@ -396,32 +460,42 @@ function frameAmount(frame) {
  * curve with the glass instead of staying straight. So are the board's long
  * hairlines (elements marked data-rule="top" / "bottom": their CSS border is
  * hidden and drawn here instead, bowing exactly as the glass does), and its
- * pictures (data-bent: pictures.js, on the `pictures` canvas). Both only
+ * pictures (data-bent: pictures.ts, on the `pictures` canvas). Both only
  * while curves are on (setCurves): on the board, at full quality.
  */
-export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
-  let geometry = null
-  let items = []
+interface WarpOptions {
+  root: HTMLElement
+  /** The glass's box. */
+  glass: Element
+  /** The board's fields' SVG (curved hairlines go there), if any. */
+  fields: SVGSVGElement | null
+  /** The glass's GL canvas. */
+  pictures: HTMLCanvasElement | null
+}
+
+export function createWarp({ root, glass, fields, pictures: pictureCanvas }: WarpOptions): Warp {
+  let geometry: Glass | null = null
+  let items: Item[] = []
   let dirty = true
   let enabled = true
-  let frames = []
+  let frames: Frame[] = []
   let lastOrigins = ''
   let movedAt = 0
   let settled = true
-  let softWritten = null // the rim's blur and the fringe's band, as the blocks were last given them
-  let areas = [] // the section fields: { el, frame, x, y, w, h, rgb, mark }
-  let page = null // the page's own frame
-  let nested = new Map() // frames placed from the frame they sit in
-  let band = null // the colour fringe's band (glass.js: edgeBand), or null
+  let softWritten: string | null = null // the rim's blur and the fringe's band, as the blocks were last given them
+  let areas: Area[] = [] // the section fields: { el, frame, x, y, w, h, rgb, mark }
+  let page: Frame | null = null // the page's own frame
+  let nested = new Map<Frame, { host: Frame; x: number; y: number }>() // frames placed from the frame they sit in
+  let band: Band | null = null // the colour fringe's band (glass.js: edgeBand), or null
   let bandKey = '' // what it was made for
   let staticAt = '' // where the blocks were when the still fringe was last written (reduced motion)
   let staticMoved = 0
-  let rules = [] // the curved hairlines: { el, frame, x, y, w, edges: [{ y, width, path }] }
-  let boxes = [] // the views' curved boxes: { el, frame, amount, path }
-  let extras = [] // fringe-only elements (data-lens-fringe): { el, frame, x, y, w, h, tone, filter, fringing }
-  let lineSets = [] // drawn line art fringed line by line (svg[data-lens-lines]): { svg, frame, x, y, s, vb, lines, red, blue, d }
+  let rules: Rule[] = [] // the curved hairlines: { el, frame, x, y, w, edges: [{ y, width, path }] }
+  let boxes: SurfaceBox[] = [] // the views' curved boxes: { el, frame, amount, path }
+  let extras: Extra[] = [] // fringe-only elements (data-lens-fringe): { el, frame, x, y, w, h, tone, filter, fringing }
+  let lineSets: LineSet[] = [] // drawn line art fringed line by line (svg[data-lens-lines]): { svg, frame, x, y, s, vb, lines, red, blue, d }
   let curves = false
-  let dialog = null // a full-screen view, while one is open
+  let dialog: HTMLElement | null = null // a full-screen view, while one is open
   let tone = '' // the open screen's tone, as last given to the surface
   let step = firstStep() // how cheaply the GL layer draws (STEPS)
   const pinnedCalm = calmPin()
@@ -450,9 +524,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   ruleGroup?.setAttribute('fill', 'none')
   // One GL context on the glass's canvas: the surface (the open screen, the
   // section fields and their textures), then the pictures over it.
-  let shared = null
-  let surface = null
-  let pictures = null
+  let shared: GLContext | null = null
+  let surface: Surface | null = null
+  let pictures: Pictures | null = null
   const build = () => {
     shared = createGL(pictureCanvas)
     surface = shared ? createSurface(shared, { k: K, fit: FIT }) : null
@@ -464,7 +538,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   build()
   // The GPU can take a context back (a driver reset, too many contexts):
   // keep the canvas, and build the layers again once it is given back.
-  const lost = event => {
+  const lost = (event: Event) => {
     event.preventDefault()
     shared = surface = pictures = null
     root.toggleAttribute('data-pictures', false)
@@ -490,15 +564,15 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   function measureAll() {
     dirty = false
-    geometry = lensGeometry(glass.getBoundingClientRect())
+    geometry = lensGeometry(glass.getBoundingClientRect()) as Glass
     // What each block was last given, so a re-measure doesn't forget a bend
     // it has written (or a block that has gone away keeps it).
     const before = new Map(items.map(item => [item.el, item]))
     items = []
-    for (const el of root.querySelectorAll('[data-lens]')) {
+    for (const el of root.querySelectorAll<HTMLElement>('[data-lens]')) {
       // Blocks nested in another block ride along with it.
-      if (el.parentElement.closest('[data-lens]')) continue
-      const frame = el.parentElement.closest('[data-lens-frame]')
+      if (el.parentElement?.closest('[data-lens]')) continue
+      const frame = el.parentElement?.closest<Frame>('[data-lens-frame]')
       if (!frame || !el.offsetParent) continue
       const at = offsetIn(el, frame)
       if (!at) continue
@@ -509,7 +583,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       // (Whether it bends in pieces is read back from the block itself: a
       // fresh record that forgot it left a block marked in pieces, with its
       // pieces still bent, after it went back to one bend.)
-      // "words": a text block bent piece by piece (units.js), so its lines
+      // "words": a text block bent piece by piece (units.ts), so its lines
       // arc with the glass; the block itself only carries the rim's filter.
       // (Its pieces are split and measured only once it needs them: near the
       // rim and big on screen. Ones already in use are measured again here.)
@@ -528,16 +602,16 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     measureRules()
     measureExtras()
     pictures?.measure()
-    dialog = root.querySelector('[role="dialog"]')
-    frames = [...new Set([...items.map(item => item.frame), ...areas.map(area => area.frame), ...rules.map(rule => rule.frame), ...extras.map(extra => extra.frame), ...lineSets.map(set => set.frame), ...(pictures?.frames ?? [])])]
+    dialog = root.querySelector<HTMLElement>('[role="dialog"]')
+    frames = [...new Set([...items.map(item => item.frame), ...areas.map(area => area.frame), ...rules.map(rule => rule.frame), ...extras.map(extra => extra.frame), ...lineSets.map(set => set.frame), ...((pictures?.frames ?? []) as Frame[])])]
     // (The page itself: the surface's textures are anchored to it.)
-    page = root.querySelector('.page[data-lens-frame]')
+    page = root.querySelector<Frame>('.page[data-lens-frame]')
     if (page && !frames.includes(page)) frames.push(page)
     // Frames that sit still inside another frame (not scrolling): placed
     // from it, never measured on their own.
     nested = new Map()
     for (const frame of frames) {
-      const host = frame.parentElement?.closest('[data-lens-frame]')
+      const host = frame.parentElement?.closest<Frame>('[data-lens-frame]')
       if (!host || /auto|scroll/.test(getComputedStyle(frame).overflow)) continue
       const at = offsetIn(frame, host)
       if (at) nested.set(frame, { host, x: at.x + frame.clientLeft, y: at.y + frame.clientTop })
@@ -552,10 +626,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // page split some seventy blocks (about 900 pieces) and measured each,
   // in the middle of frames, all the way down on a first scroll. Then the
   // pieces are measured with the next layout read (measure()).
-  const idle = window.requestIdleCallback ? (callback, options) => window.requestIdleCallback(callback, options) : callback => window.setTimeout(() => callback({ timeRemaining: () => 8 }), 60)
-  const cancelIdle = id => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
+  type Idle = (callback: (deadline: IdleDeadline) => void, options?: IdleRequestOptions) => number
+  const idle: Idle = window.requestIdleCallback ? (callback, options) => window.requestIdleCallback(callback, options) : callback => window.setTimeout(() => callback({ timeRemaining: () => 8, didTimeout: false }), 60)
+  const cancelIdle = (id: number) => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
   let ahead = 0
-  function splitAhead(deadline) {
+  function splitAhead(deadline: IdleDeadline) {
     ahead = 0
     if (!enabled) return
     let split = false
@@ -579,8 +654,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const before = new Map(extras.map(extra => [extra.el, extra]))
     extras = []
     // (With the fringe off (EDGE_FRINGE) there is nothing to measure or draw.)
-    for (const el of EDGE_FRINGE ? root.querySelectorAll('[data-lens-fringe]') : []) {
-      const frame = el.parentElement?.closest('[data-lens-frame]')
+    for (const el of EDGE_FRINGE ? root.querySelectorAll<HTMLElement>('[data-lens-fringe]') : []) {
+      const frame = el.parentElement?.closest<Frame>('[data-lens-frame]')
       const place = frame && placeOf(el, frame)
       if (!place) continue
       const last = before.get(el)
@@ -590,11 +665,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     for (const gone of before.values()) if (gone.filter) gone.el.style.filter = ''
     for (const set of lineSets) set.group.remove()
     lineSets = []
-    for (const svg of EDGE_FRINGE ? root.querySelectorAll('svg[data-lens-lines]') : []) {
-      const frame = svg.parentElement?.closest('[data-lens-frame]')
+    for (const svg of EDGE_FRINGE ? root.querySelectorAll<SVGSVGElement>('svg[data-lens-lines]') : []) {
+      const frame = svg.parentElement?.closest<Frame>('[data-lens-frame]')
       const place = frame && placeOf(svg, frame)
       const vb = svg.viewBox?.baseVal
-      if (!place || !vb?.width || !place.w) continue
+      if (!frame || !place || !vb?.width || !place.w) continue
       // (The viewBox fitted into the box: preserveAspectRatio's default, centred.)
       const s = Math.min(place.w / vb.width, place.h / vb.height)
       const lines = [...svg.querySelectorAll('line')].map(line => {
@@ -603,7 +678,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         return { x1: line.x1.baseVal.value, y1: line.y1.baseVal.value, x2: line.x2.baseVal.value, y2: line.y2.baseVal.value, opacity, width: parseFloat(style.strokeWidth) || 1 }
       })
       if (!lines.length) continue
-      const colours = FRINGE_COLOURS[toneOf(svg)]
+      const colours = (FRINGE_COLOURS as Colours)[toneOf(svg)]
       const group = svg.appendChild(document.createElementNS(SVG, 'g'))
       group.setAttribute('class', 'lens__line-fringe')
       group.setAttribute('fill', 'none')
@@ -612,7 +687,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       const [red, blue] = [colours.red, colours.blue].map(rgb => {
         const path = group.appendChild(document.createElementNS(SVG, 'path'))
         path.setAttribute('stroke', `rgba(${rgb},${opacity.toFixed(3)})`)
-        path.setAttribute('stroke-width', lines[0].width)
+        path.setAttribute('stroke-width', String(lines[0].width))
         return path
       })
       lineSets.push({ svg, group, frame, x: place.x + (place.w - vb.width * s) / 2, y: place.y + (place.h - vb.height * s) / 2, s, vb, lines, red, blue, d: '' })
@@ -620,7 +695,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   // The fringe-only elements, where they are now (flat).
-  function drawExtras(origins, cover) {
+  function drawExtras(origins: Origins, cover: Element | null) {
     for (const extra of extras) {
       const origin = origins.get(extra.frame)
       if (!origin) continue
@@ -639,7 +714,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // The line art's copies: each line sampled every RULE_STEP screen px; the
   // stretches in the band get a red copy moved inward and a blue one outward
   // (in the svg's own units, so they ride with it).
-  function drawLines(origins, cover) {
+  function drawLines(origins: Origins, cover: Element | null) {
     for (const set of lineSets) {
       const origin = origins.get(set.frame)
       let red = ''
@@ -680,18 +755,18 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // The section fields: each section's box (reaching a little past it on the
   // board), its surface colour and its texture's mark, for the surface to
-  // draw (surface.js). Without the surface, the sections keep their CSS
+  // draw (surface.ts). Without the surface, the sections keep their CSS
   // backgrounds.
   function measureFields() {
     areas = []
     if (surface) {
       const bleed = root.dataset.mode === 'board' ? window.innerWidth * FIELD_BLEED : 0
-      for (const el of root.querySelectorAll('[data-cluster-key]')) {
-        const frame = el.parentElement.closest('[data-lens-frame]')
+      for (const el of root.querySelectorAll<HTMLElement>('[data-cluster-key]')) {
+        const frame = el.parentElement?.closest<Frame>('[data-lens-frame]')
         const at = frame && offsetIn(el, frame)
-        if (!at) continue
+        if (!frame || !at) continue
         const rgb = rgbOf(getComputedStyle(el).getPropertyValue('--surface'))
-        areas.push({ el, frame, x: at.x - bleed, y: at.y - bleed, w: el.offsetWidth + bleed * 2, h: el.offsetHeight + bleed * 2, rgb, mark: MARKS[el.dataset.screen] ?? 0 })
+        areas.push({ el, frame, x: at.x - bleed, y: at.y - bleed, w: el.offsetWidth + bleed * 2, h: el.offsetHeight + bleed * 2, rgb, mark: MARKS[el.dataset.screen ?? ''] ?? 0 })
         watch(el)
       }
     }
@@ -703,7 +778,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // Where a frame's own curved lines and boxes go: its <svg class="lens__surface">
   // (a full-screen view's, over its backdrop and under its text), else the
   // board's fields.
-  const surfaceOf = frame => (frame.closest('[role="dialog"]') ?? frame).querySelector('svg.lens__surface') ?? ruleGroup
+  const surfaceOf = (frame: Element, group: SVGGElement): Element => (frame.closest('[role="dialog"]') ?? frame).querySelector('svg.lens__surface') ?? group
 
   // The curved hairlines: each marked edge of each [data-rule] element, in
   // its own colour and width (the CSS border, hidden while curves are on).
@@ -715,18 +790,18 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     rules = []
     boxes = []
     if (!curves || !ruleGroup) return
-    for (const el of root.querySelectorAll('[data-rule]')) {
-      const frame = el.parentElement.closest('[data-lens-frame]')
+    for (const el of root.querySelectorAll<HTMLElement>('[data-rule]')) {
+      const frame = el.parentElement?.closest<Frame>('[data-lens-frame]')
       const at = frame && el.offsetParent && offsetIn(el, frame)
-      if (!at) continue
+      if (!frame || !at) continue
       const style = getComputedStyle(el)
       const color = style.getPropertyValue('--line').trim() || 'currentColor'
-      const target = surfaceOf(frame)
-      const edges = el.dataset.rule.split(/\s+/).flatMap(side => {
+      const target = surfaceOf(frame, ruleGroup)
+      const edges = (el.dataset.rule ?? '').split(/\s+/).flatMap((side): Edge[] => {
         const width = parseFloat(side === 'bottom' ? style.borderBottomWidth : style.borderTopWidth) || 0
         if (!width || (side !== 'top' && side !== 'bottom')) return []
         // (Its colour fringe first, under it: only where it crosses the band.)
-        const colours = FRINGE_COLOURS[toneOf(el)]
+        const colours = (FRINGE_COLOURS as Colours)[toneOf(el)]
         const [red, blue] = [colours.red, colours.blue].map(rgb => {
           const copy = target.appendChild(document.createElementNS(SVG, 'path'))
           copy.setAttribute('fill', 'none')
@@ -749,11 +824,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       rules.push({ el, frame, x: at.x, y: at.y, w: el.offsetWidth, amount: frameAmount(frame), live, clip, gate: el.closest('[data-r]') ?? el.querySelector('[data-r]'), edges })
       watch(el)
     }
-    for (const el of root.querySelectorAll('[data-surface]')) {
-      const frame = el.parentElement.closest('[data-lens-frame]')
+    for (const el of root.querySelectorAll<HTMLElement>('[data-surface]')) {
+      const frame = el.parentElement?.closest<Frame>('[data-lens-frame]')
       if (!frame) continue
       const style = getComputedStyle(el)
-      const path = surfaceOf(frame).appendChild(document.createElementNS(SVG, 'path'))
+      const path = surfaceOf(frame, ruleGroup).appendChild(document.createElementNS(SVG, 'path'))
       path.style.fill = style.getPropertyValue('--box').trim() || 'none'
       path.style.stroke = style.getPropertyValue('--line').trim() || 'none'
       path.style.strokeWidth = '1px'
@@ -764,9 +839,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   // A run of points along a straight flat line, through the barrel.
-  const traced = (g, x0, y0, x1, y1, amount, closeTo = null) => {
+  const traced = (g: Glass, x0: number, y0: number, x1: number, y1: number, amount: number, closeTo: boolean | null = null): string[] => {
     const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / RULE_STEP))
-    const points = []
+    const points: string[] = []
     for (let i = 0; i <= steps; i++) {
       if (closeTo && i === steps) break
       const [x, y] = bend(g, x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps, amount)
@@ -775,7 +850,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     return points
   }
 
-  const setFringe = (edge, [red, blue]) => {
+  const setFringe = (edge: Edge, [red, blue]: string[]) => {
     if (red === edge.fringe) return
     edge.fringe = red
     edge.red.setAttribute('d', red)
@@ -785,7 +860,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // A hairline's colour fringe: its traced points, each moved by the fringe
   // there (red inward, blue outward), kept only where it reaches the band
   // (each stretch inside it its own run), or '' where none of it does.
-  function fringed(x0, y, x1, amount, g) {
+  function fringed(x0: number, y: number, x1: number, amount: number, g: Glass): [string, string] {
     const steps = Math.max(2, Math.ceil(Math.abs(x1 - x0) / RULE_STEP))
     let red = ''
     let blue = ''
@@ -805,20 +880,21 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     return [red, blue]
   }
 
-  function drawRules(g, origins, liveOnly = false) {
+  function drawRules(g: Glass, origins: Origins, liveOnly = false) {
     // (Each scroll box's shown band, read once per pass.)
-    const bands = new Map()
-    const bandOf = box => {
-      if (!bands.has(box)) bands.set(box, contentBand(box))
-      return bands.get(box)
+    const bands = new Map<HTMLElement, { top: number; bottom: number }>()
+    const bandOf = (box: HTMLElement) => {
+      let known = bands.get(box)
+      if (!known) bands.set(box, (known = contentBand(box)))
+      return known
     }
     for (const rule of rules) {
       if (liveOnly && !rule.live) continue
       const origin = origins.get(rule.frame)
       let shown = Boolean(origin) && (!rule.gate || rule.gate.hasAttribute('data-shown'))
-      let left
-      let top
-      let w
+      let left = 0
+      let top = 0
+      let w = 0
       let scale = origin?.scale ?? 1
       let opacity = ''
       if (shown && rule.live) {
@@ -829,8 +905,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         left = box.left
         top = box.top
         w = box.width
-        opacity = rule.el.closest('[data-in]') ? getComputedStyle(rule.el.closest('[data-in]')).opacity : ''
-      } else if (shown) {
+        const fading = rule.el.closest('[data-in]')
+        opacity = fading ? getComputedStyle(fading).opacity : ''
+      } else if (shown && origin) {
         left = origin.x + rule.x * scale
         top = origin.y + rule.y * scale
         w = rule.w * scale
@@ -850,15 +927,15 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         const width = round(edge.width * scale, 2)
         if (width !== edge.fw) {
           edge.fw = width
-          edge.red.setAttribute('stroke-width', width)
-          edge.blue.setAttribute('stroke-width', width)
+          edge.red.setAttribute('stroke-width', String(width))
+          edge.blue.setAttribute('stroke-width', String(width))
         }
         if (d !== edge.d || width !== edge.w || opacity !== edge.o) {
           edge.d = d
           edge.w = width
           edge.o = opacity
           edge.path.setAttribute('d', d)
-          edge.path.setAttribute('stroke-width', width)
+          edge.path.setAttribute('stroke-width', String(width))
           edge.path.style.opacity = opacity
         }
       }
@@ -867,7 +944,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // The views' boxes: traced from where each is now (its own drift and
   // step-away included), every frame while a view is open.
-  function drawBoxes(g) {
+  function drawBoxes(g: Glass) {
     for (const box of boxes) {
       const r = box.el.getBoundingClientRect()
       if (!r.width) {
@@ -893,8 +970,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   }
 
   // The fields where they are now (flat screen px), for the surface.
-  function fieldsNow(origins) {
-    const out = []
+  function fieldsNow(origins: Origins): Field[] {
+    const out: Field[] = []
     for (const area of areas) {
       const origin = origins.get(area.frame)
       if (!origin) continue
@@ -905,16 +982,16 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // The open screen's tone, and under a view its backdrop (data-backdrop:
   // the share of the tone's colour left, the rest black).
-  function screenTone(covered) {
-    if (covered) {
-      const backdrop = dialog.querySelector('[data-backdrop]')
+  function screenTone(covered: Element | null): [string, number] {
+    if (covered && dialog) {
+      const backdrop = dialog.querySelector<HTMLElement>('[data-backdrop]')
       return [dialog.dataset.screen || 'night', backdrop ? Number(backdrop.dataset.backdrop) || 1 : 1]
     }
     return [root.dataset.screen || 'grey', 1]
   }
 
   // The open screen's colour, given to the surface when it changes.
-  function upkeepTone(cover) {
+  function upkeepTone(cover: Element | null) {
     if (!surface) return
     const [nextTone, share] = screenTone(cover)
     const key = `${nextTone}:${share}`
@@ -926,11 +1003,12 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // The glass's GL layer: the surface, then the pictures. `amount`: how
   // strongly the surface bends (0 under reduced motion: flat). The canvas is
-  // as sharp as the pictures need (quality.js pictureScale); the surface,
+  // as sharp as the pictures need (quality.ts pictureScale); the surface,
   // a screenful of shading, is drawn at its own cheaper scale (canvasScale,
   // and the GPU's step) and stretched under them: its fields are flat
   // colour and soft marks, the pictures are where sharpness shows.
-  function paint(g, origins, covered, amount = 1) {
+  function paint(g: Glass, origins: Origins, covered: boolean, amount = 1) {
+    if (!shared) return
     const cost = STEPS[step]
     const scale = Math.min(canvasScale(), cost.scale)
     // (At every step: the steps cut the surface's resolution, never the
@@ -946,7 +1024,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const board = page && origins.get(page)
     const fields = covered ? [] : fieldsNow(origins)
     // (The fields as last drawn, flat, for checks from outside.)
-    shared.canvas.lensFields = fields
+    ;(shared.canvas as HTMLCanvasElement & { lensFields?: Field[] }).lensFields = fields
     mark(shared.canvas, 'screen', tone)
     const drawSurface = () => surface?.draw(g, {
       fields,
@@ -962,8 +1040,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // How far a swiping line (Marquee) has moved, in its own px: read once a
   // frame (its swipe is a CSS animation of translate).
-  const shifts = new Map()
-  function shiftOf(swipe) {
+  const shifts = new Map<Element, number>()
+  function shiftOf(swipe: Element | null): number {
     if (!swipe) return 0
     let shift = shifts.get(swipe)
     if (shift === undefined) {
@@ -979,11 +1057,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // box without stretching it left the ends of a magnified line outside
   // it: the first letter was clipped.) In the block's own px, about its
   // centre (cx, cy).
-  const liftOf = (whole, item, scale) => ({ a: whole.xx, b: whole.xy, c: whole.yx, d: whole.yy, tx: (whole.cx - whole.midX) / scale, ty: (whole.cy - whole.midY) / scale, cx: item.x + item.w / 2, cy: item.y + item.h / 2 })
+  const liftOf = (whole: Mapping, item: Place, scale: number): Lift => ({ a: whole.xx, b: whole.xy, c: whole.yx, d: whole.yy, tx: (whole.cx - whole.midX) / scale, ty: (whole.cy - whole.midY) / scale, cx: item.x + item.w / 2, cy: item.y + item.h / 2 })
   // A piece's bend (`own`), as its own transform inside the lifted box: the
   // box's bend undone from it. (`unit`: where the piece sits flat, plus
   // `shift`, how far its swiping line has moved.)
-  function lifted(own, lift, scale, unit, shift = 0) {
+  function lifted(own: Mapping, lift: Lift | null | undefined, scale: number, unit: Place, shift = 0): string {
     if (!lift) return own.matrix
     const { a, b, c, d } = lift
     const det = a * d - b * c || 1
@@ -1004,7 +1082,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // While the glass holds still, swiping lines in pieces still move under
   // it: their pieces follow the curve as they go.
-  function followSwipes(g, origins) {
+  function followSwipes(g: Glass, origins: Origins) {
     for (const item of items) {
       if (!item.swipes || !item.pieces || !item.units) continue
       const origin = origins.get(item.frame)
@@ -1025,11 +1103,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // A text block's pieces, split now if they never were, each with its flat
   // place in the frame (keeping what the old ones had written).
-  function measureUnits(el, frame, old = []) {
-    // (units.js notes the split, so the mutation observer lets it pass.)
+  function measureUnits(el: HTMLElement, frame: Frame, old: Unit[] = []): Unit[] {
+    // (units.ts notes the split, so the mutation observer lets it pass.)
     if (!el.hasAttribute('data-split')) splitUnits(el)
     const known = new Map(old.map(unit => [unit.el, unit]))
-    const units = unitsOf(el).flatMap(unit => {
+    const units = unitsOf(el).flatMap((unit): Unit[] => {
       const place = placeOf(unit, frame)
       if (!place) return []
       const was = known.get(unit)
@@ -1043,7 +1121,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     return units
   }
 
-  function resetUnit(unit) {
+  function resetUnit(unit: Unit) {
     unit.written = false
     unit.key = ''
     unit.el.style.transform = ''
@@ -1051,7 +1129,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     unit.fringe = ''
   }
 
-  function reset(item) {
+  function reset(item: Item) {
     if (item.units) for (const unit of item.units) if (unit.written) resetUnit(unit)
     item.written = false
     item.key = ''
@@ -1072,7 +1150,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // The colour fringe's band for now: weaker on the lite tier and on the
   // scrolling page (measured there from the visible viewport, inside the
   // safe area), none when off. Made again when any of that changes.
-  function upkeepBand() {
+  function upkeepBand(): boolean {
     const page = root.dataset.mode === 'page'
     // (With the fringe off here there is no band to keep: no viewport reads,
     // which would force the last frame's writes through layout, and the
@@ -1085,12 +1163,13 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       for (const item of items) item.key = ''
       return true
     }
+    if (!geometry) return false
     const view = page ? window.visualViewport : null
     const rect = view ? { left: view.offsetLeft, top: view.offsetTop, width: view.width, height: view.height } : geometry
     const key = `${root.dataset.mode}:${isLite()}:${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)}x${Math.round(rect.height)}`
     if (key === bandKey) return false
     bandKey = key
-    band = bandFor(geometry, root.dataset.mode).band
+    band = bandFor(geometry, root.dataset.mode ?? '').band
     // (Everything is written again for the new band.)
     for (const item of items) item.key = ''
     return true
@@ -1098,11 +1177,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // Where each frame's content starts now (and a signature of all of it:
   // when it hasn't changed since the last frame, nothing on the glass has moved).
-  function originsNow() {
-    const origins = new Map()
+  function originsNow(): { origins: Origins; signature: string } {
+    const origins: Origins = new Map()
     let signature = ''
     for (const frame of frames) {
-      // The board's world says where it is (camera.js), so it is never
+      // The board's world says where it is (camera.ts), so it is never
       // measured; any other frame is.
       let origin = frame.lensOrigin
       // A frame inside the world (the home plate): from the world's origin
@@ -1125,7 +1204,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   // A block's (or piece's) fringe written: text as --lens-fringe (index.css
   // composes it into text-shadow), only when it changed.
-  function writeFringe(target, css) {
+  function writeFringe(target: Fringed, css: string) {
     if (css === target.fringe) return
     target.fringe = css
     if (css) target.el.style.setProperty('--lens-fringe', css)
@@ -1135,7 +1214,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // The fringe a block takes now: { text, drops } (CSS, '' for none), or
   // per piece when it is bent in pieces. Out of the band (with hysteresis:
   // FRINGE_LEAVE) it takes none.
-  function fringeFor(item, m, w, h, scale, hidden) {
+  function fringeFor(item: Fringeable, m: Affine, w: number, h: number, scale: number, hidden: boolean | null): { text: string; drops: string } {
     if (!band || hidden || item.sharp) {
       item.fringing = false
       return { text: '', drops: '' }
@@ -1144,7 +1223,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // (Wholly off the glass: past the edge the band reads full, but nothing
     // there can be seen.)
     const g = geometry
-    if (outline.every(([x]) => x < g.left) || outline.every(([x]) => x > g.left + g.width) || outline.every(([, y]) => y < g.top) || outline.every(([, y]) => y > g.top + g.height)) {
+    if (!g || outline.every(([x]) => x < g.left) || outline.every(([x]) => x > g.left + g.width) || outline.every(([, y]) => y < g.top) || outline.every(([, y]) => y > g.top + g.height)) {
       item.fringing = false
       return { text: '', drops: '' }
     }
@@ -1214,10 +1293,10 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // anything: read after them, each frame's reads made the browser restyle
   // everything the tweens had touched, and then again for the bends written
   // here, every frame of every scroll (the biggest scripted cost of scrolling
-  // on a phone). Not while the page is zoomed (pageZoom.js tweens its
+  // on a phone). Not while the page is zoomed (pageZoom.ts tweens its
   // transform in the same frame), nor after a fresh measure; never on the
-  // board, whose world says where it is (camera.js).
-  let early = null
+  // board, whose world says where it is (camera.ts).
+  let early: ({ frames: Frame[] } & ReturnType<typeof originsNow>) | null = null
   function readEarly() {
     early = null
     if (dirty || !enabled || !geometry || root.dataset.mode !== 'page' || page?.lensScale !== undefined) return
@@ -1230,7 +1309,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     const measured = dirty
     if (dirty) measure()
     else if (regeometry && geometry) {
-      geometry = lensGeometry(glass.getBoundingClientRect())
+      geometry = lensGeometry(glass.getBoundingClientRect()) as Glass
       lastOrigins = ''
     }
     regeometry = false
@@ -1241,7 +1320,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     if (!geometry) return
     const g = geometry
     const bandChanged = upkeepBand()
-    let { origins, signature } = !measured && kept?.frames === frames && page?.lensScale === undefined ? kept : originsNow()
+    const found = !measured && kept?.frames === frames && page?.lensScale === undefined ? kept : originsNow()
+    const origins = found.origins
+    let signature = found.signature
     // A full-screen view (a dialog) covers everything else: blocks outside it
     // can't be seen, so they drop their filters until it closes (some
     // browsers would keep re-running them under the moving view).
@@ -1293,6 +1374,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     lastOrigins = signature
     for (const item of items) {
       const origin = origins.get(item.frame)
+      if (!origin) continue
       const scale = origin.scale
       // (A frame may bend its blocks more gently: data-lens-amount, 0–1.)
       const amount = item.amount
@@ -1344,7 +1426,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
         style.transform = lift ? matrix : ''
         item.lift = lift
         // Each piece its own bend; pieces off the glass stay flat.
-        for (const unit of item.units) {
+        for (const unit of item.units ?? []) {
           const shift = shiftOf(unit.swipe)
           const uLeft = origin.x + (unit.x + shift) * scale
           const uTop = origin.y + unit.y * scale
@@ -1401,8 +1483,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   const resizes = new ResizeObserver(invalidate)
   resizes.observe(root)
   resizes.observe(document.documentElement)
-  const watched = new WeakSet()
-  function watch(el) {
+  const watched = new WeakSet<Element>()
+  function watch(el: Element) {
     if (watched.has(el)) return
     watched.add(el)
     resizes.observe(el)
@@ -1410,7 +1492,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
   // New blocks or views arriving mean measuring again; the lens's own layers
   // (the fields, rules and boxes it draws) and text changing inside a block
   // don't (a block that changes size is caught by the resize observer).
-  const own = node => node.nodeType !== 1 || node.closest?.('.lens__fields, .lens__surface, .lens__line-fringe')
+  const own = (node: Node) => node.nodeType !== 1 || (node as Element).closest?.('.lens__fields, .lens__surface, .lens__line-fringe')
   const mutations = new MutationObserver(records => {
     // (Text split into pieces, by this lens or by an entrance or typing
     // effect: the block itself hasn't moved, and its pieces are measured
@@ -1418,7 +1500,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
     // that once cost a frame each time an entrance typed in.)
     const split = takeFreshSplits()
     for (const record of records) {
-      if (record.target.closest?.('.lens__fields, .lens__surface, .lens__line-fringe')) continue
+      if ((record.target as Element).closest?.('.lens__fields, .lens__surface, .lens__line-fringe')) continue
       if (split.some(block => block.contains(record.target))) continue
       if ([...record.addedNodes, ...record.removedNodes].every(own)) continue
       invalidate()
@@ -1438,7 +1520,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
 
   return {
     invalidate,
-    setEnabled(next) {
+    setEnabled(next: boolean) {
       enabled = next
       lastOrigins = ''
       settled = true
@@ -1450,7 +1532,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }) {
       bandKey = ''
     },
     /** The curved rules and pictures, on or off (on: the board, full quality). */
-    setCurves(next) {
+    setCurves(next: boolean) {
       next = Boolean(next) && Boolean(fields)
       if (next === curves) return
       curves = next

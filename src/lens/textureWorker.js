@@ -1,5 +1,5 @@
 // Decodes a picture and scales it to the width its texture needs, off the
-// main thread (pictures.js): done there, a board of pictures held the page
+// main thread (pictures.ts): done there, a board of pictures held the page
 // for most of a second on a phone. Answers { id, bitmap, width, height }
 // (the picture's own size), or no bitmap if it couldn't.
 self.onmessage = async ({ data: { id, url, width } }) => {

@@ -6,7 +6,7 @@
    font (tailwind.config.js), for everything. Sizes scale with the viewport
    width so a cluster keeps its composition. */
 :root {
-    /* What the glass hides of the flat page along each side (Lens.jsx sets
+    /* What the glass hides of the flat page along each side (Lens.tsx sets
        them from the curve), and what is left: full-screen layouts keep inside. */
     --glass-top: 0px;
     --glass-right: 0px;

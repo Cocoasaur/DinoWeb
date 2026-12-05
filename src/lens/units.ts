@@ -2,7 +2,7 @@ import { SplitText } from '../motion/gsap'
 import { splitChars } from '../motion/text'
 
 // A bend unit: a piece of a text block small enough that bending it on its
-// own (warp.js) follows the glass's curve, so a line arcs and a paragraph
+// own (warp.ts) follows the glass's curve, so a line arcs and a paragraph
 // bows instead of tilting as one slab. Words, the letters of big display
 // type, and the odd element that has no text to split (an arrow, a label
 // whose text changes live).
@@ -14,7 +14,7 @@ const DISPLAY = '[data-r="chars"], .display, [data-lens-chars]'
 // types itself in splits like any other: the typing shows its pieces in turn.)
 const WHOLE = '[data-lens-whole]'
 
-// Blocks split since the warp last looked (warp.js: its mutation observer
+// Blocks split since the warp last looked (warp.ts: its mutation observer
 // lets the DOM changes of a split pass instead of measuring everything
 // again). Anything that splits text inside a lens block notes it here.
 const fresh = new Set<Element>()

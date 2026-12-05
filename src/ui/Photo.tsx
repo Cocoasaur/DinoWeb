@@ -3,10 +3,10 @@ import { useEnter } from '../hooks/useEnter'
 import './photo.css'
 
 /**
- * A picture the lens draws on the glass (data-bent: pictures.js). It loads
+ * A picture the lens draws on the glass (data-bent: pictures.ts). It loads
  * once it first comes into view and shows as soon as it is decoded, fading
  * in on the glass: no pixel steps. (The class stays `pm`, and data-state
- * `blank` → `sharp`: pictures.js reads both; data-first lets the lens make
+ * `blank` → `sharp`: pictures.ts reads both; data-first lets the lens make
  * its texture ahead, behind the loading screen.)
  */
 type PhotoProps = { src: string; alt?: string } & Omit<ComponentPropsWithoutRef<'figure'>, 'children'>

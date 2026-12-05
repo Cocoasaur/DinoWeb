@@ -72,7 +72,7 @@ export default function Works({ onOpen }: { onOpen: OnOpen }) {
         near = best
       }
     }
-    // Only while the board moves (camera.js: data-moving) can another card
+    // Only while the board moves (camera.ts: data-moving) can another card
     // come nearest: checked a few times a second then, and once at rest.
     const html = document.documentElement
     let inView = false

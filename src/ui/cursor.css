@@ -1,4 +1,4 @@
-/* The 90s cursor set (cursors.js puts each in a --cur-* variable). Each falls
+/* The 90s cursor set (cursors.ts puts each in a --cur-* variable). Each falls
    back to the matching system cursor. */
 html { cursor: var(--cur-arrow), default; }
 
@@ -9,11 +9,11 @@ html [data-cursor='drag'] { cursor: var(--cur-open), grab; }
 html[data-board] { cursor: var(--cur-open), grab; }
 /* (No fist, zoom or hourglass cursors switched on the root while dragging,
    zoomed out or flying: with a mouse the cursor is drawn on the CRT
-   (Cursor.jsx) and they never showed; by finger there is no cursor at all.
+   (Cursor.tsx) and they never showed; by finger there is no cursor at all.
    Each one restyled every element on the page as it switched, a long frame
    at the start and end of every drag.) */
 
-/* With a mouse the cursor is drawn on the CRT (Cursor.jsx): the system one
+/* With a mouse the cursor is drawn on the CRT (Cursor.tsx): the system one
    is hidden everywhere. */
 html[data-dom-cursor], html[data-dom-cursor] * { cursor: none !important; }
 
