@@ -46,6 +46,13 @@ interface Picture {
   sweepAt: number
   pointed: boolean
   since: number
+  // An element it changes channel with (data-bent-channel), and that
+  // element's box in the frame: clipped and brightened with it, as told by
+  // data-channel on it, or else on the element round it marked
+  // data-bent-tuner (the setting for a card not yet told its own).
+  channel: HTMLElement | null
+  tuner: HTMLElement | null
+  channelBox: { x: number; y: number; w: number; h: number } | null
 }
 
 interface Job {
@@ -60,6 +67,8 @@ interface Job {
   opacity: number
   swept: number
   fringe: boolean
+  clip: [number, number, number, number] | null
+  bright: number
 }
 
 /** The pictures' layer on the lens's GL canvas (createPictures). */
@@ -98,6 +107,7 @@ uniform vec2 uAspect;  // the screen's proportions, scaled to a diagonal of √2
 uniform float uAmount; // how strongly it bends (the views: a little less)
 uniform float uRadius; // corner radius (px)
 uniform vec3 uTone;    // saturation, brightness, opacity
+uniform vec4 uClip;    // what may show of it (page px): left, top, right, bottom
 uniform vec4 uFill;    // a flat colour instead of the image (a picture still loading)
 uniform vec3 uSweep;   // the hover's scanline: its top (0..1 of the box), height, strength
 uniform vec3 uSweepColor;
@@ -114,6 +124,9 @@ vec2 warped(vec2 s) {
 
 // The picture at page point c (premultiplied).
 vec4 look(vec2 c) {
+  // (Changing channel: only the part still open shows, cut flat on the
+  // page, so the cut bends with the glass as the picture does.)
+  if (c.x < uClip.x || c.y < uClip.y || c.x > uClip.z || c.y > uClip.w) return vec4(0.0);
   vec2 local = c - uBox.xy;
   if (local.x < -1.0 || local.y < -1.0 || local.x > uBox.z + 1.0 || local.y > uBox.w + 1.0) return vec4(0.0);
   // The rounded box's signed distance (negative inside), for a soft 1px edge.
@@ -221,7 +234,7 @@ const CHANNELS: [number, [boolean, boolean, boolean, boolean]][] = [[0, [true, f
 // Points along each side of a picture's bent box tested against the band.
 const FRINGE_SIDE_SAMPLES = 6
 
-const UNIFORMS = ['uQuad', 'uView', 'uBox', 'uCrop', 'uK', 'uAspect', 'uAmount', 'uSweep', 'uSweepColor', 'uRadius', 'uTone', 'uFill', 'uImage']
+const UNIFORMS = ['uQuad', 'uView', 'uBox', 'uCrop', 'uK', 'uAspect', 'uAmount', 'uSweep', 'uSweepColor', 'uRadius', 'uTone', 'uClip', 'uFill', 'uImage']
 const FRINGE_UNIFORMS = ['uQuad', 'uView', 'uChannel', 'uTaps', 'uLayer', 'uEdge', 'uBand', 'uBandShape']
 
 /**
@@ -344,6 +357,15 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
     if (picture?.w) imageTexture(null, picture.w, url)
   }
   window.addEventListener('picture:loaded', warm)
+  // Textures asked for ahead, for pictures not on the page yet (another page
+  // of certificates, opening as a page turns): by address, at a width.
+  const warmAhead = (event: Event) => {
+    if (!worker || !on) return
+    const { urls, width } = (event as CustomEvent<{ urls: string[]; width: number }>).detail
+    if (!width) return
+    for (const url of urls) imageTexture(null, width, new URL(url, document.baseURI).href)
+  }
+  window.addEventListener('lens:warm', warmAhead)
 
   // A canvas drawn by the page (the home's DINOWEB word), sent again only
   // when it has been redrawn (it bumps its lensVersion).
@@ -379,6 +401,8 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       if (!place || !el.offsetWidth) continue
       const style = getComputedStyle(el)
       const tone = TONES[el.dataset.bent ?? ''] ?? TONES.plain
+      const channel = el.closest<HTMLElement>('[data-bent-channel]')
+      const channelPlace = channel && offsetIn(channel, frame)
       // (data-bent-translate: a picture placed with a still CSS translate,
       // which layout doesn't count: the home's DINOWEB word.)
       const [tx = 0, ty = 0] = el.hasAttribute('data-bent-translate') && style.translate !== 'none' ? style.translate.split(' ').map(v => parseFloat(v) || 0) : []
@@ -400,6 +424,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
         sweepAt: before.get(el)?.sweepAt ?? 0,
         pointed: before.get(el)?.pointed ?? false,
         since: before.get(el)?.since ?? 0, // when it was first drawn (plain pictures fade in)
+        channel,
+        tuner: channel?.closest<HTMLElement>('[data-bent-tuner]') ?? channel,
+        channelBox: channel && channelPlace ? { x: channelPlace.x, y: channelPlace.y, w: channel.offsetWidth, h: channel.offsetHeight } : null,
       })
     }
     dirty = true
@@ -475,6 +502,23 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
         if (Math.abs(target[i] - next) > 0.002) dirty = true
         return Math.abs(target[i] - next) > 0.002 ? next : target[i]
       })
+      // Changing channel (data-channel on its channel: the insets, as shares
+      // of the channel's box, and a brightness): the open part, on screen.
+      let clip: Job['clip'] = null
+      let bright = 1
+      const tuning = picture.channel?.dataset.channel ?? picture.tuner?.dataset.channel
+      if (tuning && picture.channelBox) {
+        const [t = 0, r = 0, b = 0, l = 0, k = 1] = tuning.split(' ').map(Number)
+        const box = picture.channelBox
+        const x = origin.x + box.x * origin.scale
+        const y = origin.y + box.y * origin.scale
+        const bw = box.w * origin.scale
+        const bh = box.h * origin.scale
+        clip = [x + l * bw, y + t * bh, x + bw - r * bw, y + bh - b * bh]
+        bright = k
+        // (A picture arriving as the channel opens is there at once: no fade.)
+        if (!picture.since) picture.since = now - FADE_IN * 1000
+      }
       let opacity = 1
       if (!texture.fill) {
         picture.since ||= now
@@ -501,7 +545,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
         reachX1 = Math.max(reachX1, maxX + grow)
         reachY1 = Math.max(reachY1, maxY + grow)
       }
-      jobs.push({ picture, texture, left, top, w, h, quad: [minX, minY, maxX - minX, maxY - minY], radius: picture.radius * origin.scale, opacity, swept, fringe })
+      jobs.push({ picture, texture, left, top, w, h, quad: [minX, minY, maxX - minX, maxY - minY], radius: picture.radius * origin.scale, opacity, swept, fringe, clip, bright })
     }
     const fringed = jobs.filter(job => job.fringe)
     const into = fringed.length ? layerFor(context.canvas.width, context.canvas.height) : null
@@ -547,7 +591,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   }
 
   // One picture, plain (the picture program in use).
-  function paint({ picture, texture, left, top, w, h, quad, radius, opacity, swept }: Job) {
+  function paint({ picture, texture, left, top, w, h, quad, radius, opacity, swept, clip, bright }: Job) {
     const [saturation, brightness, zoom] = picture.now
     // object-fit: cover, then the hover zoom from the middle.
     const boxRatio = w / h
@@ -569,7 +613,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
     gl.uniform4f(u.uBox, left, top, w, h)
     gl.uniform4f(u.uCrop, (1 - cw) / 2, (1 - ch) / 2, cw, ch)
     gl.uniform1f(u.uRadius, Math.min(radius, Math.min(w, h) / 2))
-    gl.uniform3f(u.uTone, saturation, brightness, opacity)
+    gl.uniform3f(u.uTone, saturation, brightness * bright, opacity)
+    if (clip) gl.uniform4f(u.uClip, clip[0], clip[1], clip[2], clip[3])
+    else gl.uniform4f(u.uClip, -1e6, -1e6, 1e6, 1e6)
     if (swept < 1 && picture.sweepColor) {
       gl.uniform3f(u.uSweep, SWEEP_FROM + (SWEEP_TO - SWEEP_FROM) * easeInOut(swept), SWEEP_HEIGHT, 1)
       const [r, g, b] = picture.sweepColor
@@ -605,7 +651,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   root.addEventListener('focusin', poke)
   root.addEventListener('focusout', poke)
   const states = new MutationObserver(poke)
-  states.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-state', 'data-shown', 'data-lifted'] })
+  states.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-state', 'data-shown', 'data-lifted', 'data-channel'] })
 
   return {
     get dirty() { return dirty },
@@ -625,6 +671,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       gone = true
       worker?.terminate()
       window.removeEventListener('picture:loaded', warm)
+      window.removeEventListener('lens:warm', warmAhead)
       root.removeEventListener('pointerover', poke)
       root.removeEventListener('pointerout', poke)
       root.removeEventListener('focusin', poke)
@@ -689,6 +736,7 @@ export function createFlight(canvas: HTMLCanvasElement | null, glass: Barrel): F
       // (The whole screen as the quad: one picture, so the fragments outside
       // it are cheap discards.)
       gl.uniform4f(u.uQuad, 0, 0, W, H)
+      gl.uniform4f(u.uClip, -1e6, -1e6, 1e6, 1e6)
       for (const item of list) {
         const t = texture(item.img)
         if (!t || item.opacity <= 0) continue

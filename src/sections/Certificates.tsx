@@ -3,7 +3,7 @@ import { TRAINING } from '../content/experience'
 import { two } from '../ui/format'
 import { useLayout } from '../board/useMode'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { Static, type StaticHandle } from '../ui/Static'
+import { gsap } from '../motion/gsap'
 
 const CARDS = TRAINING.filter(item => item.image)
 
@@ -26,8 +26,9 @@ function usePerPage(): number {
 /**
  * What JL has learned on paper: the certificates as cards on a staggered
  * grid (each caption has room of its own), a page at a time, with the rest
- * listed. A page changes like a CRT channel: a flare of static, and the
- * next cards pop in. Clicking a certificate zooms into it, full screen
+ * listed. A page changes like a CRT channel, as a project's screenshots
+ * do: the cards collapse to a bright line, then a dot, and the next page
+ * opens out of it. Clicking a certificate zooms into it, full screen
  * (CertView); stepping through them there turns the pages here too, so
  * closing it flies the picture home onto its own card.
  */
@@ -37,7 +38,12 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
   const pages = Math.max(1, Math.ceil(CARDS.length / perPage))
   const [page, setPage] = useState(0)
   const reducedMotion = useReducedMotion()
-  const snow = useRef<StaticHandle>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const channel = useRef<gsap.core.Timeline | null>(null)
+  // The page showing, for a turn started mid-turn (the render's is stale).
+  const current = useRef(0)
+  // Turned to by hand: its cards are there as the channel opens (no pop).
+  const [turned, setTurned] = useState(false)
   // (A new page size, fewer pages: the last one, if it was further on.)
   const shown = Math.min(page, pages - 1)
   const first = shown * perPage
@@ -57,10 +63,89 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
   // The cards moved: the lens measures them again.
   useEffect(() => { document.dispatchEvent(new Event('lens:measure')) }, [shown, perPage])
 
+  useEffect(() => { current.current = shown }, [shown])
+
+  // The other pages' pictures made ready on the lens ahead (their textures:
+  // pictures.ts, lens:warm), so a page opens on its pictures, none late.
+  // (The files themselves are fetched in the background: preload.ts.)
+  useEffect(() => {
+    const ahead = window.setTimeout(() => {
+      const width = grid.current?.querySelector('img')?.offsetWidth ?? 0
+      const urls = CARDS.filter((_, at) => Math.floor(at / perPage) !== current.current).map(item => item.image)
+      window.dispatchEvent(new CustomEvent('lens:warm', { detail: { urls, width } }))
+    }, 3000)
+    return () => window.clearTimeout(ahead)
+  }, [perPage])
+
+  useEffect(() => () => { channel.current?.kill() }, [])
+
+  // Another page, as a CRT changes channel (ProjectView: showShot, the same
+  // steps and timings): each card, a little screen, collapses to a bright
+  // line through the middle of its picture, then a dot, the page changes,
+  // and the lines open out again onto it. Written to each card: its clip
+  // for its words (a CSS variable) and data-channel for its picture (drawn
+  // by the lens, pictures.ts, which CSS doesn't reach). The grid carries the
+  // brightness, and hides a card not yet told its own (one mounting
+  // mid-turn) until the next frame tells it.
   const turn = (step: number) => {
     if (pages < 2) return
-    if (!reducedMotion) snow.current?.burst(0.35, 0.8)
-    setPage((shown + step + pages) % pages)
+    // (Mid-turn: that turn finishes at once, page changed, and this one goes on from it.)
+    channel.current?.progress(1)
+    const next = (current.current + step + pages) % pages
+    const el = grid.current
+    if (reducedMotion || !el) {
+      setTurned(true)
+      setPage(next)
+      return
+    }
+    // shut: 0 open, 1 down to the line (both as shares of the way); side:
+    // how far in the sides are (-0.2 past them, 0.5 the dot).
+    const state = { shut: 0, side: -0.2, k: 1 }
+    // Where each card's line runs (its picture's middle) and how thick it is,
+    // as shares of the card; found once per card.
+    const lines = new WeakMap<HTMLElement, { mid: number; half: number }>()
+    const lineOf = (card: HTMLElement) => {
+      let line = lines.get(card)
+      if (!line) {
+        const picture = card.querySelector<HTMLElement>('.certs__open')
+        const height = card.offsetHeight || 1
+        const top = picture?.offsetTop ?? 0
+        const tall = picture?.offsetHeight ?? height
+        line = { mid: (top + tall / 2) / height, half: (tall * 0.006) / height }
+        lines.set(card, line)
+      }
+      return line
+    }
+    const write = () => {
+      const pct = (v: number) => `${(v * 100).toFixed(2)}%`
+      el.style.setProperty('--channel-bright', state.k.toFixed(3))
+      el.dataset.channel = `0.5 0.5 0.5 0.5 ${state.k.toFixed(3)}`
+      for (const card of el.querySelectorAll<HTMLElement>('.certs__card')) {
+        const { mid, half } = lineOf(card)
+        const t = -0.2 + (mid - half + 0.2) * state.shut
+        const b = -0.2 + (1 - mid - half + 0.2) * state.shut
+        card.style.setProperty('--card-clip', `inset(${pct(t)} ${pct(state.side)} ${pct(b)} ${pct(state.side)})`)
+        card.dataset.channel = `${t.toFixed(4)} ${state.side.toFixed(4)} ${b.toFixed(4)} ${state.side.toFixed(4)} ${state.k.toFixed(3)}`
+      }
+    }
+    const clear = () => {
+      el.style.removeProperty('--channel-bright')
+      el.removeAttribute('data-channel')
+      for (const card of el.querySelectorAll<HTMLElement>('.certs__card')) {
+        card.style.removeProperty('--card-clip')
+        card.removeAttribute('data-channel')
+      }
+    }
+    channel.current = gsap.timeline({ onUpdate: write, onComplete: clear, onInterrupt: clear })
+      .to(state, { shut: 1, k: 2.4, duration: 0.14, ease: 'power3.in' })
+      .to(state, { side: 0.5, duration: 0.07, ease: 'power2.in' })
+      .call(() => {
+        current.current = next
+        setTurned(true)
+        setPage(next)
+      })
+      .to(state, { side: -0.2, duration: 0.08, ease: 'power2.out' }, '+=0.04')
+      .to(state, { shut: 0, k: 1, duration: 0.18, ease: 'power3.out' })
   }
   // ← → turn the pages while the pager has focus (the board's camera leaves
   // a key that has been used). Only there: a card clicked keeps focus, and
@@ -91,11 +176,11 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
             ))}
           </div>
         ))}
-        <div className="certs__cards">
+        <div ref={grid} className="certs__cards" data-bent-tuner="">
           {cards.map((item, at) => {
             const index = first + at
             return (
-              <figure key={item.image} className="certs__card" data-cert={index} data-r="pop">
+              <figure key={item.image} className="certs__card" data-cert={index} data-r="pop" data-shown={turned ? '' : undefined} data-bent-channel="">
                 <button type="button" className="certs__open" data-lens="" onClick={event => onOpen?.(index, event.currentTarget)} aria-label={`View the ${item.title} certificate`} data-cursor="plus">
                   <img src={item.image} alt={`${item.title} certificate from ${item.issuer}`} loading="lazy" draggable={false} data-bent="cert" />
                 </button>
@@ -108,7 +193,6 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
             )
           })}
         </div>
-        <Static ref={snow} className="certs__snow" />
       </div>
       {pages > 1 && (
         <nav className="tv__nav certs__pager" aria-label="Certificate pages" onKeyDown={keys}>

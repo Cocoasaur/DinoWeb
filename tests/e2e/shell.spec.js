@@ -1125,9 +1125,35 @@ test('desktop: the certificates turn a page of eight at a time; the view steppin
     await page.waitForTimeout(80)
   }
   await page.waitForTimeout(1200)
+  // The turn, as it plays: the grid's clip and data-channel (for the
+  // pictures the lens draws), recorded as they change.
+  await page.evaluate(() => {
+    const grid = document.querySelector('.certs__cards[data-bent-tuner]')
+    window.__channel = []
+    new MutationObserver(() => { const card = grid.querySelector('.certs__card'); window.__channel.push({ clip: getComputedStyle(card).clipPath, channel: card.dataset.channel ?? null, cards: grid.querySelectorAll('.certs__card').length }) }).observe(grid, { attributes: true, attributeFilter: ['style', 'data-channel'], childList: true, subtree: true })
+  })
   await pager.getByRole('button', { name: 'Next page of certificates' }).click()
   await expect(count).toHaveText('02 / 02')
   await expect(section.locator('.certs__card')).toHaveCount(5)
+  // The new cards are there as the channel opens: no pop entrance after it.
+  expect(await section.locator('.certs__card').evaluateAll(cards => cards.every(card => card.hasAttribute('data-shown')))).toBe(true)
+  await expect.poll(() => section.locator('.certs__cards[data-bent-tuner]').evaluate(el => el.hasAttribute('data-channel') || getComputedStyle(el.querySelector('.certs__card')).clipPath !== 'none')).toBe(false)
+  const turn = await page.evaluate(() => window.__channel)
+  // Each card collapsed to a thin line (through its picture's middle), then
+  // a dot (the sides too), brightened, with its picture told the same each
+  // step; the page changed while it was shut; and it opened out again.
+  const insets = turn.filter(step => step.channel).map(step => step.channel.split(' ').map(Number))
+  expect(insets.some(([t, , b]) => 1 - t - b < 0.03)).toBe(true)
+  expect(insets.some(([t, r, b, l]) => 1 - t - b < 0.03 && 1 - r - l < 0.03)).toBe(true)
+  expect(Math.max(...insets.map(step => step[4]))).toBeGreaterThan(2)
+  expect(turn.some(step => step.clip.startsWith('inset('))).toBe(true)
+  const swapped = turn.findIndex(step => step.cards === 5)
+  expect(swapped).toBeGreaterThan(0)
+  expect(turn.slice(swapped).some(step => step.channel && Number(step.channel.split(' ')[0]) < 0)).toBe(true)
+  // No static: nothing flares over the cards.
+  await expect(section.locator('canvas')).toHaveCount(0)
+  // The lens goes on drawing the pictures, the new page's included.
+  await expect.poll(() => page.locator('.lens__pictures').evaluate(el => Number(el.dataset.drawn)), { timeout: 5000 }).toBeGreaterThan(0)
   seen.push(...await certTitles(page))
   // Every certificate, once (two share a title: told apart by date).
   expect(seen).toHaveLength(13)

@@ -741,12 +741,13 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 :is(.certs__card, .certs__shade) figcaption { display: grid; gap: 0.3em; margin-top: 1vw; line-height: 1.45; }
 .certs__issuer { color: var(--muted); font-size: var(--t-s); }
 /* A page at a time (Certificates.tsx): the pager under the grid, the
-   static that flares as a page turns over it, and the other pages' unseen
-   copies in the same grid cell, holding the deck at its tallest page. */
+   other pages' unseen copies in the same grid cell, holding the deck at
+   its tallest page. (A page turns like a channel: Certificates.tsx.) */
 .certs__deck { position: relative; display: grid; }
 .certs__cards { grid-area: 1 / 1; align-self: start; }
 .certs__cards--shade { visibility: hidden; pointer-events: none; }
-.certs__snow { position: absolute; inset: -1vw; z-index: 1; width: calc(100% + 2vw); height: calc(100% + 2vw); opacity: 0; mix-blend-mode: multiply; image-rendering: pixelated; pointer-events: none; }
+/* A page turning (Certificates.tsx): each card collapses like a little screen. */
+.certs__cards[data-channel] .certs__card { clip-path: var(--card-clip, inset(50%)); filter: brightness(var(--channel-bright)); }
 .certs__pager { margin-top: 3vw; }
 .certs__ghost { aspect-ratio: 4 / 3; }
 .certs__rest { margin-top: 4vw; padding-top: max(1.5vw, var(--rule-gap)); border-top: 1px solid var(--line); }
