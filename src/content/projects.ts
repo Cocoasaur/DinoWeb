@@ -210,7 +210,8 @@ export const PROJECTS: Project[] = [
         },
         diagram: ['Navbar', 'Hero', 'About', 'Showcase', 'Officers', 'Contact'],
         metrics: [],
-        // The showcase first.
-        images: gallery('icslink', ['ICSLink1', 'ICSLink2', 'ICSLink3', 'ICSLink4', 'ICSLink5']),
+        // The ICSLink event hub, in its demo mode (fictional accounts): home,
+        // an event, creating one, the scanner, members and reports.
+        images: gallery('icslink', ['ICSLink1', 'ICSLink2', 'ICSLink3', 'ICSLink4', 'ICSLink5', 'ICSLink6']),
     },
 ];
