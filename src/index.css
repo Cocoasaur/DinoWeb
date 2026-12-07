@@ -31,6 +31,9 @@
   /* Room between a hairline and the text beside it (in the element's own
      em; the glass's bulge draws lines nearer the rim closer to their text). */
   --rule-gap: max(1em, 1.6svh);
+  /* The corners of a project's pictures and screenshots (the lens draws
+     them rounded on the curved glass: pictures.ts, BentImage). */
+  --shot-radius: clamp(8px, 0.8vw, 16px);
   --glass-h: 100svh;
   /* Type. The face, for stylesheets outside Tailwind. */
   --font-mono: theme('fontFamily.mono');

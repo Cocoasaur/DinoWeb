@@ -169,7 +169,9 @@ em { font-style: normal; color: var(--accent); }
 
 /* ---------- Works: the channel guide (no boxes) ---------- */
 .works { position: relative; padding: var(--margin); }
-.works--board { height: 175vw; }
+/* (Tall enough that "all repositories" stands clear of the last project,
+   about 6vw below its title.) */
+.works--board { height: 181vw; }
 .works__head { display: grid; gap: 0.4vw; }
 .works__title { font-size: var(--t-xl); }
 .works__all { position: absolute; left: var(--inset); bottom: 4vw; font-size: var(--t-m); }
@@ -188,6 +190,7 @@ em { font-style: normal; color: var(--accent); }
   cursor: pointer;
 }
 
+.work__image, .work__image .pm, .work__image .pm img { border-radius: var(--shot-radius); }
 .work__image .pm { width: 100%; aspect-ratio: 16 / 10; transition: scale 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.4s; filter: saturate(0.85) brightness(0.92); }
 .work:hover .work__image .pm { scale: 1.035; filter: none; }
 
@@ -282,10 +285,12 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
    aspect ratio (--ratio), so it is never stretched. No frame or shadow: a
    flat box would show straight edges against the bow. */
 .bent { position: relative; display: block; aspect-ratio: var(--ratio); line-height: 0; }
-.bent__source { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bent__source { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
 .bent.is-bent .bent__source { opacity: 0; }
 .bent__canvas { position: absolute; inset: calc(var(--reach) * -100%); width: calc(100% * (1 + var(--reach) * 2)); height: calc(100% * (1 + var(--reach) * 2)); pointer-events: none; }
 
+/* A project's screenshots are rounded like its card (drawn in the bend). */
+.tv__shot, .tv__bigshot { border-radius: var(--shot-radius); }
 /* (Its flat size: the glass magnifies the middle by about a quarter.) */
 .tv__shot { width: min(calc(var(--safe-w) * 0.44), calc(var(--safe-h) * 0.5 * var(--ratio))); }
 .tv__nav { display: flex; align-items: center; justify-content: center; gap: 2.2em; }
@@ -298,6 +303,8 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   aspect-ratio: 16 / 10;
   padding: 0;
   border: 1px solid var(--line);
+  border-radius: calc(var(--shot-radius) * 0.5);
+  overflow: hidden;
   background: color-mix(in srgb, #000 30%, transparent);
   opacity: 0.55;
   cursor: pointer;
@@ -522,9 +529,13 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
    are never cut off by a tight line-height.) */
 /* (And room either side, the same way: near the rim the glass bends a
    line's words a little past its box, and the first letter was clipped.) */
-.marquee { display: block; min-width: 0; overflow: hidden; white-space: nowrap; padding: 0.25em 0.35em; margin: -0.25em -0.35em; }
+/* Clipped only while too long to fit: the glass bends text word by word and
+   magnifies it a little, so a first letter grows past the line's box, and a
+   clip there cut it ("Veb application"). The padding is that bleed, inside
+   the fade's ends. */
+.marquee { display: block; min-width: 0; white-space: nowrap; padding: 0.25em 0.6em; margin: -0.25em -0.6em; }
 .marquee__text { display: inline-block; }
-.marquee[data-overflow] { -webkit-mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); }
+.marquee[data-overflow] { overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); mask-image: linear-gradient(to right, transparent, #000 0.35em, #000 calc(100% - 1.4em), transparent); }
 .marquee[data-overflow] .marquee__text { padding-right: 1.4em; animation: marquee-swipe var(--time, 6s) cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .marquee[data-overflow]:is(:hover, :focus-within) .marquee__text { animation-play-state: paused; }
 @keyframes marquee-swipe { 0%, 22% { translate: 0; } 48%, 72% { translate: var(--shift) 0; } 98%, 100% { translate: 0; } }

@@ -70,6 +70,7 @@ uniform vec4 uBox;    // the picture's flat box: left, top, width, height (px)
 uniform vec2 uK;      // K, FIT
 uniform vec2 uAspect; // the screen's proportions, scaled to a diagonal of √2
 uniform float uAmount;
+uniform float uRadius; // its corners' radius (px), as its stylesheet rounds it
 uniform float uTaps;  // the fringe's samples each side (0: no fringe)
 uniform sampler2D uImage;
 ${FRINGE_BAND}
@@ -84,7 +85,14 @@ vec4 look(vec2 s) {
   vec2 c = half_ + (s - half_) * f;
   vec2 uv = (c - uBox.xy) / uBox.zw;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
-  return texture2D(uImage, uv);
+  vec4 color = texture2D(uImage, uv);
+  if (uRadius <= 0.0) return color;
+  // Rounded on the flat page, so the corners bow with the glass: the
+  // rounded box's signed distance (negative inside), with a soft 1px edge.
+  vec2 q = abs(c - uBox.xy - uBox.zw * 0.5) - (uBox.zw * 0.5 - uRadius);
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+  color.a *= clamp(0.5 - d, 0.0, 1.0);
+  return color;
 }
 
 void main() {
@@ -139,7 +147,7 @@ function program(gl: GL): WebGLProgram | null {
 // and one WebGL context serves them all. Textures are kept per picture.
 interface Renderer {
   /** Draws `img` through the barrel at `width` × `height`; returns the canvas it drew on. */
-  draw(job: { img: HTMLImageElement; box: Rect; canvas: Rect; view: [number, number]; amount: number; width: number; height: number; band: Band | null }): HTMLCanvasElement
+  draw(job: { img: HTMLImageElement; box: Rect; canvas: Rect; view: [number, number]; amount: number; radius: number; width: number; height: number; band: Band | null }): HTMLCanvasElement
 }
 
 let renderer: Renderer | null | undefined
@@ -189,7 +197,7 @@ function sharedRenderer(): Renderer | null {
     return t
   }
   renderer = {
-    draw({ img, box, canvas, view, amount, width, height, band }) {
+    draw({ img, box, canvas, view, amount, radius, width, height, band }) {
       // (Resized only when the size changes: resizing reallocates it.)
       if (el.width !== width || el.height !== height) {
         el.width = width
@@ -202,6 +210,7 @@ function sharedRenderer(): Renderer | null {
       gl.uniform2f(u('uAspect'), aspectX, aspectY)
       gl.uniform4f(u('uCanvas'), canvas.left, canvas.top, canvas.width, canvas.height)
       gl.uniform4f(u('uBox'), box.left, box.top, box.width, box.height)
+      gl.uniform1f(u('uRadius'), Math.min(radius, Math.min(box.width, box.height) / 2))
       gl.uniform2f(u('uView'), view[0], view[1])
       gl.uniform1f(u('uTaps'), band ? (isLite() ? LITE_FRINGE_TAPS : FRINGE_TAPS) : 0)
       if (band) {
@@ -294,7 +303,9 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
       // data-lens-sharp is set on it or around it.
       const mode = wrapper.closest<HTMLElement>('[data-mode]')?.dataset.mode ?? 'board'
       const fringe = wrapper.closest('[data-lens-sharp]') ? { band: null, key: 'sharp' } : bandFor({ left: 0, top: 0, width: W, height: H }, mode, PICTURE_FRINGE_SCALE)
-      const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc},${fringe.key}`
+      // (Its corners: the wrapper's border-radius, drawn in the bend.)
+      const radius = parseFloat(getComputedStyle(wrapper).borderTopLeftRadius) || 0
+      const key = `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.width)},${Math.round(b.height)},${W},${H},${img.currentSrc},${fringe.key},${radius}`
       if (key === last) return
       last = key
       // At the screen's own sharpness (up to 2x), on every quality tier: a
@@ -309,7 +320,7 @@ export function BentImage({ src: given, full = false, alt, ratio: fallback = 1.6
         el.width = width
         el.height = height
       }
-      const source = renderer.draw({ img, box: b, canvas: c, view: [W, H], amount: Number.isFinite(amount) ? amount : 1, width, height, band: fringe.band })
+      const source = renderer.draw({ img, box: b, canvas: c, view: [W, H], amount: Number.isFinite(amount) ? amount : 1, radius, width, height, band: fringe.band })
       context.clearRect(0, 0, width, height)
       context.drawImage(source, 0, 0)
       // (Where it was drawn for: lets a check see the bend is current.)

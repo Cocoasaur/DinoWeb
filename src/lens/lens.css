@@ -84,32 +84,82 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
   height: 100%;
   pointer-events: none;
 }
-/* Pulled past a section that leads on (camera.ts: LEADS): a pill at the
-   glass's right edge, filling with the pull (--pull, 0–1). Full, it turns
-   solid and says to let go. Over the rim, under nothing. */
-.lens__pull {
-  --pull: 0;
+/* Edge signposts (Signposts.tsx): the CRT's own OSD lettering at the middle
+   of a side, naming the section beyond it. On the glass, under the rim and
+   its scanlines; never there at rest: a side's shows while the pointer is
+   near it (by finger, briefly, on the first few arrivals). In the section's
+   own ink, faint, with a thin knock-out outline in the section's own colour
+   (as an OSD keeps its letters legible over the picture; no box, no glow).
+   It types on from its chevron and fades away. Tunables: --signpost-alpha
+   (the ink, shown), --signpost-outline (the knock-out's strength),
+   --signpost-in (the type-on), --signpost-wait (before it starts: a pointer
+   only passing by the edge doesn't wake it), --signpost-out (the fade). */
+.signposts {
+  --signpost-alpha: 0.72;
+  --signpost-outline: 0.85;
+  --signpost-in: 0.16s;
+  --signpost-wait: 0.12s;
+  --signpost-out: 0.18s;
   position: fixed;
-  top: 50%;
-  right: calc(var(--glass-right, 0px) + 3vw);
-  z-index: 37;
-  display: flex;
-  gap: 0.8em;
-  align-items: center;
-  padding: 0.65em 1.1em;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  color: var(--ink);
-  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 30%, transparent) calc(var(--pull) * 100%), color-mix(in srgb, var(--surface) 85%, transparent) 0);
-  opacity: calc(0.45 + var(--pull) * 0.55);
-  translate: 0 -50%;
+  inset: 0;
+  bottom: auto;
+  z-index: 20;
+  height: var(--view-h, 100%);
   pointer-events: none;
-  white-space: nowrap;
+  color: var(--ink);
 }
-.lens__pull[hidden] { display: none; }
-.lens__pull-hint { display: none; }
-.lens__pull[data-full] { background: var(--accent); color: var(--surface); }
-.lens__pull[data-full] .lens__pull-hint { display: inline; }
+.signpost {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--signpost-out) ease-out, visibility 0s linear var(--signpost-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.signpost svg { display: block; overflow: visible; }
+.signpost path {
+  fill: currentColor;
+  fill-opacity: var(--signpost-alpha);
+  stroke: var(--surface);
+  stroke-opacity: var(--signpost-outline);
+  stroke-width: 3px; /* (twice Signposts.tsx OUTLINE: half of it is under the fill) */
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+.signpost[data-on] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.08s steps(2, end) var(--signpost-wait), visibility 0s linear var(--signpost-wait);
+}
+/* By finger they are a lesson to look at, never in the way of a tap. */
+.signposts:is([data-touch], [data-moving]) .signpost { pointer-events: none; }
+/* The type-on: letter by letter from the chevron (on the right it is the
+   last letter, so it types from the right; along the edge, up the left
+   and down the right). */
+.signpost[data-on] svg { animation: signpost-type var(--signpost-in) steps(var(--letters, 8), jump-start) var(--signpost-wait) both; }
+.signpost[data-side='right'][data-on] svg { animation-name: signpost-type-back; }
+.signpost[data-side='left'][data-spine][data-on] svg { animation-name: signpost-type-up; }
+.signpost[data-side='right'][data-spine][data-on] svg { animation-name: signpost-type-down; }
+@keyframes signpost-type { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px); } }
+@keyframes signpost-type-back { from { clip-path: inset(-4px -4px -4px 100%); } to { clip-path: inset(-4px); } }
+@keyframes signpost-type-up { from { clip-path: inset(100% -4px -4px -4px); } to { clip-path: inset(-4px); } }
+@keyframes signpost-type-down { from { clip-path: inset(-4px -4px 100% -4px); } to { clip-path: inset(-4px); } }
+/* Pointed at: full ink, and the chevron steps a pixel or two outward. */
+.signpost[data-on]:hover path { fill-opacity: 1; }
+.signpost__chevron { transition: transform 0.1s steps(2, end); }
+.signpost:hover .signpost__chevron { transform: translate(var(--nudge-x, 0), var(--nudge-y, 0)); }
+.signpost[data-side='left'] { --nudge-x: -2px; }
+.signpost[data-side='right'] { --nudge-x: 2px; }
+.signpost[data-side='up'] { --nudge-y: -2px; }
+.signpost[data-side='down'] { --nudge-y: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .signpost[data-on] svg { animation: none; }
+  .signpost__chevron { transition: none; }
+}
 
 /* Shown as a still image once painted (Lens.tsx): the canvas steps aside. */
 .lens__rim[data-imaged] { visibility: hidden; }
