@@ -401,7 +401,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 /* The static a screenshot changes through (showShot), over the picture. */
 .tv__team { margin: 0.4svh 0 0; color: var(--muted); }
 .tv__links { display: flex; gap: 2em; margin: 0; font-size: var(--t-s); }
-.tv__off, .tv__shut {
+.tv__off {
   position: absolute;
   top: calc(var(--glass-top) + 2.4svh);
   right: calc(var(--glass-right) + 3vw);
@@ -452,27 +452,6 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .tv__stage[data-zoomed] .tv__big { cursor: grab; }
 .tv__stage[data-panning] .tv__big { cursor: grabbing; }
 .tv__bigshot { width: calc(min(calc(var(--safe-w) * 0.76), calc(var(--safe-h) * 0.72 * var(--ratio))) * var(--zoom, 1)); }
-/* Its bar: the steps and the zoom, in a box drawn curved by the lens
-   (data-surface), as a certificate's details. */
-.tv__hud {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--glass-bottom) + 2.4svh);
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2.4em;
-  max-width: 92vw;
-  padding: 0.75em 1.4em;
-  translate: -50% 0;
-  --box: color-mix(in srgb, var(--surface) 94%, transparent);
-  background: var(--box);
-  box-shadow: 0 0 0 1px var(--line), 0 0.8vw 2vw rgba(0, 0, 0, 0.25);
-  white-space: nowrap;
-}
-.tv__hud .tv__nav { flex: none; gap: 1.6em; }
-.tv__lightbox .tv__shut { z-index: 3; }
 .tv__zoom { flex: none; }
 
 /* A view's curved lines and boxes (warp.ts): one full-screen layer over its
@@ -529,7 +508,11 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   /* (Its flat size: the glass magnifies the middle by about a quarter.) */
   width: calc(min(calc(var(--safe-w) * 0.74), calc(var(--safe-h) * 0.78 * var(--ratio))) * var(--zoom, 1));
 }
-.cert__hud {
+/* (A project's enlarged screenshot has the same bar, .tv__hud. Centred by
+   layout, never by translate: the lens bends a block's words for its
+   layout place (warp.ts offsetIn), and a translated bar's words were bent
+   for somewhere else, tilted against its curved box.) */
+:is(.cert__hud, .tv__hud) {
   position: absolute;
   left: 0;
   right: 0;
@@ -552,7 +535,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .cert__name { flex: 1 1 auto; margin: 0; font: inherit; letter-spacing: inherit; }
 .cert__title { color: var(--ink); }
 .cert__meta { margin-left: 1.2em; color: var(--muted); }
-.cert__hud .tv__nav { flex: none; gap: 1.6em; }
+:is(.cert__hud, .tv__hud) .tv__nav { flex: none; gap: 1.6em; }
 .cert__zoom { flex: none; }
 .cert__close { flex: none; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
 
@@ -846,7 +829,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 
   .cert__image { width: calc(min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.72 * var(--ratio))) * var(--zoom, 1)); }
   /* (Two rows on a phone: the name, then the steps and the close; each one line.) */
-  .cert__hud { flex-wrap: wrap; justify-content: space-between; gap: 0.6em 1em; width: 92vw; }
+  :is(.cert__hud, .tv__hud) { flex-wrap: wrap; justify-content: space-between; gap: 0.6em 1em; width: 92vw; }
   .cert__name { flex-basis: 100%; }
   .tv__tune { grid-template-columns: minmax(0, 1fr); gap: 0.8em; }
   .doc__page { width: calc((var(--safe-w) - 2 * var(--doc-room)) * var(--zoom, 1)); }
@@ -1075,7 +1058,7 @@ html { overflow-x: clip; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .plate__chip, .exp__row, .work__image .pm, .certs__card img, .cert__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
+  .plate__chip, .exp__row, .work__image .pm, .certs__card img, .cert__hud, .tv__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
   .type-caret, .tv__notes .tv__more { animation: none !important; }
   .tv__media, .tv__notes, .tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { transition: none; }
   .tv__lightbox > :not(.tv__stage) { animation: none; }
