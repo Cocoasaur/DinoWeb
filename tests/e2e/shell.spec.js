@@ -382,7 +382,7 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('#works .work')).toHaveCount(6)
+  await expect(page.locator('#works .work')).toHaveCount(7)
   await expect(page.locator('.panel')).toHaveCount(0)
   // (Keys steer the camera once the boot screen has gone.)
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -2168,7 +2168,7 @@ test('works: Pungolay sa Panay is the sixth channel, and no two cards overlap on
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('#works .work')).toHaveCount(6)
+  await expect(page.locator('#works .work')).toHaveCount(7)
   const boxes = await page.locator('#works .work').evaluateAll(cards => cards.map(card => ({ x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight })))
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
@@ -3437,3 +3437,40 @@ test('phones: when the address bar slides away the glass grows with the screen; 
   expect(rims.size, 'one rim image per height').toBe(2)
   await context.close()
 })
+
+// On a phone or tablet, upright or on its side, a project's notes scroll in
+// a box that starts at the hairline under its tabs (never past it), beside
+// the yellow dial, which a finger drags.
+for (const size of [...PHONES, { width: 812, height: 375, name: 'phone on its side' }]) {
+  test(`${size.name}: the notes stop at the tabs' hairline, and the yellow dial scrolls them by finger`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    // ICSLink, the last channel: its notes run longer than their box.
+    await tapOn(page, page.locator('#works .work').last().locator('button, a').first())
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 8000 })
+    await page.waitForTimeout(2500)
+    const info = page.locator('.tv__info')
+    const place = await page.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect()
+      return { tabs: r('.tv__tabs'), info: r('.tv__info'), side: getComputedStyle(document.querySelector('.tv__picture')).gridTemplateColumns.split(' ').length > 1 }
+    })
+    // (Side by side on a short screen: the notes start at the top of their column.)
+    if (!place.side) expect(place.info.top, 'the notes start at the hairline').toBeGreaterThanOrEqual(place.tabs.bottom - 1)
+    const rail = page.locator('.tv__rail')
+    // (A tablet's taller box may hold them all: then there is no dial.)
+    if (await info.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
+      await expect(rail).toHaveCSS('opacity', '1')
+      const r = await rail.boundingBox()
+      expect(r.height).toBeGreaterThan(20)
+      await touchDrag(page, 0, r.height * 0.8, { from: [r.x + r.width / 2, r.y + 4] })
+      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(20)
+    } else {
+      expect(size.name, 'a phone\'s box is too short for ICSLink\'s notes').toBe('tablet')
+      await expect(rail).toHaveCSS('opacity', '0')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0)
+    await context.close()
+  })
+}

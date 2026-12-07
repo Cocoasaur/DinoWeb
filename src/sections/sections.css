@@ -1019,6 +1019,12 @@ html { overflow-x: clip; }
 [data-mode='board'][data-layout='page'] .works__track { flex-direction: column; width: auto; gap: 10vw; padding-inline: 0; animation: none; translate: none; }
 [data-mode='board'][data-layout='page'] .works__track .work { flex-basis: auto; }
 [data-mode='board'][data-layout='page'] .works__progress { display: none; }
+/* On its side, a phone or tablet stacks the cards two across: one across,
+   a card was taller than the screen. */
+@media (orientation: landscape) {
+  [data-mode='board'][data-layout='page'] .works__track { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4vw; }
+  [data-mode='board'][data-layout='page'] .works__track .work__caption { font-size: min(clamp(1.3rem, 0.6rem + 3vw, 2.6rem), calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
+}
 @media (min-width: 900px) {
   [data-layout='page'] .certs__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -1142,28 +1148,60 @@ html { overflow-x: clip; }
    staying put (their type steps down a little first, --tv-fit). (Room
    round them inside the box, as on the board: the glass carries words near
    its edges outwards, and a line near the box's edge types itself out,
-   scrollType.ts. Above, that room fades, so nothing scrolls under the
-   tabs; below, the notes fade out inside their own cell, clear of the
-   other projects' line.) */
+   scrollType.ts. Above, the box starts at the tabs' hairline, so nothing
+   scrolls past it; below, the notes fade out inside their own cell, clear
+   of the other projects' line.) */
 [data-layout='page'] .tv__picture[data-tab] .tv__info {
-  height: calc(100% + 5svh);
+  /* (Up into the grid's gap, to start on the hairline itself; its first
+     line clear of the band where lines type out, scrollType EDGE.) */
+  height: calc(100% + 2svh);
   max-height: none;
-  margin: -5svh -4vw 0;
-  padding: 5svh 4vw 4svh;
+  margin: -2svh -4vw 0;
+  padding: 3.6svh 4vw 4svh;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   gap: calc(2.2svh * var(--tv-fit, 1));
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 4svh, #000 calc(100% - 4svh), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 4svh, #000 calc(100% - 4svh), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.4svh, #000 calc(100% - 4svh), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 2.4svh, #000 calc(100% - 4svh), transparent 100%);
 }
 [data-layout='page'] .tv__picture[data-tab] .tv__summary { font-size: calc(min(4.2vw, 20px) * var(--tv-fit, 1)); }
 [data-layout='page'] .tv__picture[data-tab] :is(.tv__mine, .tv__chip, .tv__links) { font-size: calc(min(3.6vw, 16px) * var(--tv-fit, 1)); }
-/* (No dial by finger; the cue stays while there is more below.) */
-[data-layout='page'] .tv__picture[data-tab] .tv__rail { display: none; }
+/* The yellow dial, as on the board, in the room beside the notes: drag it
+   by finger (a wider hit area than the 6 px it draws), or scroll the notes. */
+[data-layout='page'] .tv__picture[data-tab] .tv__rail { display: block; top: 3.6svh; bottom: 4svh; right: max(-3vw, -16px); }
+[data-layout='page'] .tv__picture[data-tab] .tv__rail::before { inset: 0 -12px; }
 [data-layout='page'] .tv__picture[data-tab] .tv__more { display: block; bottom: 0; font-size: min(3.4vw, 14px); }
 /* Enlarged, the screenshot is alone on the screen. */
 [data-layout='page'] .tv.is-zoomed :is(.tv__top, .tv__tabs, .tv__foot) { opacity: 0; visibility: hidden; }
 [data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2em; margin: 0; padding-top: 1.2svh; }
 [data-layout='page'] .tv__foot .tv__tuner { min-height: 44px; }
 [data-layout='page'] .tv__bigshot { width: min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.78 * var(--ratio))); }
+/* A phone on its side: too short to stack the title, tabs, notes and other
+   projects, so they sit side by side. The title, tabs and other projects
+   on the left, the notes or screenshot filling the height on the right. */
+@media (orientation: landscape) and (max-height: 540px) {
+  [data-layout='page'] .tv__picture[data-tab] {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: 5vw;
+    row-gap: 2svh;
+  }
+  [data-layout='page'] .tv__picture[data-tab] > .tv__top { grid-area: 1 / 1; }
+  [data-layout='page'] .tv__picture[data-tab] > .tv__tabs { grid-area: 2 / 1; align-self: start; }
+  [data-layout='page'] .tv__picture[data-tab] > .tv__foot { grid-area: 3 / 1; align-self: end; }
+  [data-layout='page'] .tv__picture[data-tab] > :is(.tv__media, .tv__notes) { grid-row: 1 / -1; grid-column: 2; }
+  [data-layout='page'] .tv__picture[data-tab] .tv__title { font-size: min(4.6vw, 11svh, calc(var(--safe-w) * 0.34 / (var(--longest, 8) * var(--display-em-per-char)))); }
+  /* (No hairline above the notes here: their box starts at the top.) */
+  [data-layout='page'] .tv__picture[data-tab] .tv__info { height: 100%; margin-top: 0; }
+  [data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* Home: the dino beside the menu, not above it (above, the menu fell
+     below the screen). */
+  [data-layout='page'] .plate { --box-w: min(34vw, 66svh * 577 / 683, 100cqw); display: grid; grid-template-columns: var(--box-w) minmax(0, 1fr); column-gap: 5vw; row-gap: 4svh; align-items: center; }
+  [data-layout='page'] .plate__specimen { grid-area: 1 / 1; margin: 0; }
+  [data-layout='page'] .plate__callouts { grid-area: 1 / 2; }
+  [data-layout='page'] .plate__field { grid-column: 1 / -1; }
+  /* (The menu's notes would crowd its names in these narrower columns, and
+     the faint DINOWEB would sit under the menu: both stay out.) */
+  [data-layout='page'] .plate__note, [data-layout='page'] .hero__word { display: none; }
+}

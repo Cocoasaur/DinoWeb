@@ -473,6 +473,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
         best = index
       }
     })
+    // (Pulled out past a side that leads on, the screen is still the
+    // section's until the pull is let go of, however near the next one is.)
+    if (pulled && pullFrom && clusters.includes(pullFrom)) best = clusters.indexOf(pullFrom)
     if (best !== nearest) {
       nearest = best
       onNearest?.(best, clusters[best])

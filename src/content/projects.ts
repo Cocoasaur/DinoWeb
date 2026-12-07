@@ -184,4 +184,33 @@ export const PROJECTS: Project[] = [
         metrics: ['team size', 'grade or outcome'],
         images: gallery('pungolay', ['Pungolay1', 'Pungolay2', 'Pungolay3', 'Pungolay4', 'Pungolay5', 'Pungolay6']),
     },
+    {
+        id: '07',
+        slug: 'icslink',
+        title: 'ICSLink',
+        category: 'Web application',
+        role: 'Developer',
+        status: 'In progress',
+        summary: "The Institute of Computer Science's website, built inside the ICSLink monorepo beside its event hub.",
+        description: "ICSLink is the Institute of Computer Science's event hub at the University of San Agustin. One monorepo now holds two apps: the hub itself, and the institute's public website, which introduces the organization, shows what its members have done, and introduces its officers.",
+        contribution: [
+            "Contributed to the website's UI/UX design and system flow",
+            "Implemented the Officers section: the president, the executive board and committee heads behind a Show more",
+            "Implemented the Showcase section: workshops and student achievements",
+            "Built in a separate repository; a teammate carried the work into the monorepo, so the commits carry their name",
+        ],
+        team: { size: null },
+        stack: ['Next.js', 'TypeScript', 'Tailwind CSS', 'GSAP'],
+        // (The repository is private.)
+        links: { live: null, repo: null },
+        story: {
+            problem: 'The institute had an event hub for members but no public face: nowhere to say who it is, what it has done and who runs it.',
+            architecture: 'An npm-workspaces monorepo with two apps: the ICSLink event hub and a static Next.js website with GSAP scroll motion and light and dark themes. I designed and built the Officers and Showcase sections of the website.',
+            impact: 'In progress for the institute.',
+        },
+        diagram: ['Navbar', 'Hero', 'About', 'Showcase', 'Officers', 'Contact'],
+        metrics: [],
+        // The showcase first.
+        images: gallery('icslink', ['ICSLink1', 'ICSLink2', 'ICSLink3', 'ICSLink4', 'ICSLink5']),
+    },
 ];

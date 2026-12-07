@@ -87,8 +87,8 @@ export const LEADERSHIP: Role[] = [
         organization: 'Augustinian Developer Society',
         dates: 'Oct 2024 — Aug 2025',
         points: [
-            'Provided setup and on-site technical support for organization events.',
-            'Participated in hackathons focused on real-world problems.',
+            "Helped maintain the senior developers' outputs for organization events, with setup and on-site technical support.",
+            'Joined online hackathons focused on real-world problems.',
         ],
         metrics: [],
     },
