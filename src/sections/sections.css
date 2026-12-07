@@ -399,7 +399,6 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 /* (A real element, not ::before, so the lens bends it with its line.) */
 .tv__dot { position: absolute; top: calc((1.45em - 0.42em) / 2); left: -1.1em; width: 0.42em; height: 0.42em; background: var(--accent); }
 /* The static a screenshot changes through (showShot), over the picture. */
-.tv__snow { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; mix-blend-mode: screen; image-rendering: pixelated; pointer-events: none; }
 .tv__team { margin: 0.4svh 0 0; color: var(--muted); }
 .tv__links { display: flex; gap: 2em; margin: 0; font-size: var(--t-s); }
 .tv__off, .tv__shut {
@@ -425,21 +424,56 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
    aside meanwhile, so only one shows.) */
 .tv.is-zoomed .tv__off { opacity: 0; visibility: hidden; }
 .tv[data-enlarging] :is(.tv__screen, .tv__big) { visibility: hidden; }
-.tv__lightbox > :not(.tv__big) { animation: tv-fade-in 0.3s ease 0.3s both; }
+.tv__lightbox > :not(.tv__stage) { animation: tv-fade-in 0.3s ease 0.3s both; }
 @keyframes tv-fade-in { from { opacity: 0; } }
-.tv__lightbox {
+/* (No stacking of its own: its bar's curved box is drawn on the view's
+   surface (z-index 3), over the picture and under the bar's words.) */
+.tv__lightbox { position: absolute; inset: 0; z-index: auto; }
+/* The enlarged picture on a stage that scrolls once it is zoomed in, as a
+   certificate's (CertView): centred, with room below for its bar. */
+.tv__stage {
   position: absolute;
   inset: 0;
   z-index: 2;
+  display: grid;
+  /* (safe: zoomed wider than the glass, it still scrolls to its edges.) */
+  place-items: safe center;
+  padding: calc(var(--glass-top) + 4svh) calc(var(--glass-right) + 4vw) calc(var(--glass-bottom) + 12svh) calc(var(--glass-left) + 4vw);
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  /* (A finger pans it the browser's way; two fingers zoom the picture, not
+     the whole page: useZoomGestures.) */
+  touch-action: pan-x pan-y;
+}
+.tv__stage::-webkit-scrollbar { display: none; }
+.tv__stage[data-zoomed] { padding-bottom: calc(var(--glass-bottom) + 14svh); }
+.tv__big { display: block; cursor: zoom-in; }
+.tv__stage[data-zoomed] .tv__big { cursor: grab; }
+.tv__stage[data-panning] .tv__big { cursor: grabbing; }
+.tv__bigshot { width: calc(min(calc(var(--safe-w) * 0.76), calc(var(--safe-h) * 0.72 * var(--ratio))) * var(--zoom, 1)); }
+/* Its bar: the steps and the zoom, in a box drawn curved by the lens
+   (data-surface), as a certificate's details. */
+.tv__hud {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--glass-bottom) + 2.4svh);
+  z-index: 3;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.4svh;
-  padding: calc(var(--glass-top) + 4svh) calc(var(--glass-right) + 4vw) calc(var(--glass-bottom) + 4svh) calc(var(--glass-left) + 4vw);
+  gap: 2.4em;
+  max-width: 92vw;
+  padding: 0.75em 1.4em;
+  translate: -50% 0;
+  --box: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--box);
+  box-shadow: 0 0 0 1px var(--line), 0 0.8vw 2vw rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
 }
-.tv__big { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
-.tv__bigshot { width: min(calc(var(--safe-w) * 0.76), calc(var(--safe-h) * 0.72 * var(--ratio))); }
+.tv__hud .tv__nav { flex: none; gap: 1.6em; }
+.tv__lightbox .tv__shut { z-index: 3; }
+.tv__zoom { flex: none; }
 
 /* A view's curved lines and boxes (warp.ts): one full-screen layer over its
    backdrop, under its text. While it is on, the CSS lines and boxes it
@@ -808,7 +842,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   .tv__title { max-width: none; font-size: 10.4vw; white-space: normal; }
   .tv__summary { font-size: 4.2vw; }
   .tv__mine, .tv__chip { font-size: 3.6vw; }
-  .tv__bigshot { width: calc(var(--safe-w) * 0.94); }
+  .tv__bigshot { width: calc(var(--safe-w) * 0.94 * var(--zoom, 1)); }
 
   .cert__image { width: calc(min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.72 * var(--ratio))) * var(--zoom, 1)); }
   /* (Two rows on a phone: the name, then the steps and the close; each one line.) */
@@ -1044,7 +1078,7 @@ html { overflow-x: clip; }
   .plate__chip, .exp__row, .work__image .pm, .certs__card img, .cert__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
   .type-caret, .tv__notes .tv__more { animation: none !important; }
   .tv__media, .tv__notes, .tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { transition: none; }
-  .tv__lightbox > :not(.tv__big) { animation: none; }
+  .tv__lightbox > :not(.tv__stage) { animation: none; }
   .work:hover .work__sweep, .plate__callout-line.is-active .plate__leader { animation: none; }
 }
 
@@ -1053,7 +1087,7 @@ html { overflow-x: clip; }
 @media (pointer: coarse) {
   /* (Room for the close's finger-sized target over the project.) */
   .tv__picture { --tv-off: calc(2.4svh + 44px + 2svh); }
-  :is(.tv__off, .cert__hud button, .certs__pager button, .doc__close, .doc__hud a, .contact__foot a) {
+  :is(.tv__off, .cert__hud button, .tv__hud button, .certs__pager button, .doc__close, .doc__hud a, .contact__foot a) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -1061,7 +1095,7 @@ html { overflow-x: clip; }
        would collapse.) */
     column-gap: 0.25em;
   }
-  :is(.cert__hud, .certs__pager) .tv__step { justify-content: center; min-width: 44px; }
+  :is(.cert__hud, .tv__hud, .certs__pager) .tv__step { justify-content: center; min-width: 44px; }
   /* The footer's links on a narrow screen: a size the longest one fits its
      column at (curriculum vitae, with the phone's own font), and if a
      wider font still doesn't, it wraps in its column rather than leave the
@@ -1193,7 +1227,7 @@ html { overflow-x: clip; }
 [data-layout='page'] .tv.is-zoomed :is(.tv__top, .tv__tabs, .tv__foot) { opacity: 0; visibility: hidden; }
 [data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2em; margin: 0; padding-top: 1.2svh; }
 [data-layout='page'] .tv__foot .tv__tuner { min-height: 44px; }
-[data-layout='page'] .tv__bigshot { width: min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.78 * var(--ratio))); }
+[data-layout='page'] .tv__bigshot { width: calc(min(calc(var(--safe-w) * 0.94), calc(var(--safe-h) * 0.78 * var(--ratio))) * var(--zoom, 1)); }
 /* A phone on its side: too short to stack the title, tabs, notes and other
    projects, so they sit side by side. The title, tabs and other projects
    on the left, the notes or screenshot filling the height on the right. */

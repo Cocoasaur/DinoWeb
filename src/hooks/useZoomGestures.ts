@@ -45,9 +45,11 @@ export function useZoomGestures(ref: RefObject<HTMLElement | null>, { zoom, zoom
     latest.current = { zoom, zoomTo, tapZoom, isPicture, enabled }
   })
 
+  // (Attached again when it is enabled: an element shown only then, as an
+  // enlarged picture's stage, is not there to listen on before.)
   useEffect(() => {
     const el = ref.current
-    if (!el) return undefined
+    if (!el || !enabled) return undefined
     const touches = new Map<number, Point>() // pointerId -> { x, y }
     let pinch: { base: number } | null = null // the fingers' distance the last step was taken at
     let pan: { x: number; y: number; left: number; top: number } | null = null // a mouse drag: where it began, and the scroll then
@@ -163,5 +165,5 @@ export function useZoomGestures(ref: RefObject<HTMLElement | null>, { zoom, zoom
       el.removeEventListener('dblclick', dblclick)
       el.removeEventListener('click', click, true)
     }
-  }, [ref])
+  }, [ref, enabled])
 }

@@ -5,13 +5,13 @@ import { splitUnits } from '../lens/units'
 import { scrollType } from '../motion/scrollType'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
+import { useZoomGestures } from '../hooks/useZoomGestures'
 import { BentImage } from '../ui/BentImage'
 import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
 import { SKILL_GROUPS } from '../content/skills'
 import { two, longestWord } from '../ui/format'
 import { Marquee } from '../ui/Marquee'
-import { Static, type StaticHandle } from '../ui/Static'
 import { createFlight, type Flight } from '../lens/pictures'
 import { flatRect, K, FIT } from '../lens/warp'
 import { onCard, inView, between, clamp01, whenDrawn, type Pose } from '../lens/flight'
@@ -21,6 +21,8 @@ import type { Project } from '../content/types'
 // A swipe across the screenshot (by finger, mostly sideways, past this many
 // px) shows the next or previous one.
 const SWIPE = 40
+// How close the enlarged screenshot can be looked at (as a certificate).
+const ZOOMS = [1, 1.5, 2, 3]
 
 // The view bends a little less than the board (its data-lens-amount).
 const AMOUNT = 0.7
@@ -58,10 +60,11 @@ function teamLine(team: Project['team'] | undefined): string | null {
  * step, as the channel fades up round it; then the title types in. The notes scroll
  * beside a tuning-dial rail; lines type out as they near the box's edge and
  * back in as they leave it. A screenshot changes like a CRT channel: the
- * picture collapses to a bright line, static, and opens on the next.
+ * picture collapses to a bright line and opens on the next.
  * ← → step through the screenshots, ↑ ↓ change project, Esc closes the
  * enlarged picture, then the channel, the screenshot flying back onto its
- * card.
+ * card. The enlarged picture can be looked at closer (+ − 0, its bar's zoom,
+ * a pinch or a double tap), and panned while zoomed, as a certificate.
  *
  * `from`: the card's picture on the board (none when tuned in, ↑ ↓).
  * `onClose`: the way back has begun (App zooms out); `onClosed`: it has
@@ -88,6 +91,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   const count = PROJECTS.length
   const [shot, setShot] = useState(0)
   const [zoomed, setZoomed] = useState(false)
+  // How close the enlarged picture is (an index into ZOOMS).
+  const [bigZoom, setBigZoom] = useState(0)
   const reducedMotion = useReducedMotion()
   // Phones and tablets (the narrow layouts): the view fits one screen and
   // never scrolls, its screenshots and its notes on two tabs.
@@ -98,14 +103,17 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   const swiped = useRef(-Infinity)
   const root = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLButtonElement>(null)
-  const big = useRef<HTMLButtonElement>(null)
+  const big = useRef<HTMLDivElement>(null)
+  // The enlarged picture's stage, which scrolls once it is zoomed in.
+  const stage = useRef<HTMLDivElement>(null)
+  // Where to keep still while zooming (as CertView): a point of the stage's
+  // scrolling content (0–1) and where it is on screen.
+  const anchor = useRef<{ u: number; v: number; x: number; y: number } | null>(null)
   const title = useRef<HTMLHeadingElement & TextEl>(null)
   const off = useRef<HTMLButtonElement>(null)
   const shut = useRef<HTMLButtonElement>(null)
   const notes = useRef<HTMLDivElement>(null)
   const info = useRef<HTMLDivElement>(null)
-  const snow = useRef<StaticHandle>(null)
-  const bigSnow = useRef<StaticHandle>(null)
   const leaving = useRef(false)
   const picture = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -389,8 +397,9 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   }, [])
 
   // Depth: the layers drift against the pointer. (Still while the picture
-  // flies, so it lands exactly where it rests.)
-  useParallax(root, { disabled: reducedMotion || !here })
+  // flies, so it lands exactly where it rests; and while the enlarged
+  // picture is zoomed in: it is being read, and panned.)
+  useParallax(root, { disabled: reducedMotion || !here || bigZoom > 0 })
 
   // The flight renderer, made on demand (a view tuned in never flew in).
   const ensureFlight = () => {
@@ -455,10 +464,38 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     const source = big?.querySelector<HTMLImageElement>('.bent__source')
     const from = big && inView(big, AMOUNT)
     setZoomed(false)
+    setBigZoom(0)
     if (reducedMotion || !from) return
     // (The album's picture is laid out again by the next frame: fly to it.)
     flyShot(from, picture.current, source, done => requestAnimationFrame(done))
   }
+
+  // Zoom the enlarged picture, keeping the point under the pointer (or the
+  // fingers, or the middle) where it is.
+  function zoomTo(next: number, at?: { x: number; y: number }) {
+    const target = Math.max(0, Math.min(ZOOMS.length - 1, next))
+    if (target === bigZoom || !zoomed || enlarging.current || leaving.current) return
+    const el = stage.current
+    if (!el) return
+    const box = el.getBoundingClientRect()
+    const x = at ? at.x - box.left : box.width / 2
+    const y = at ? at.y - box.top : box.height / 2
+    anchor.current = { u: (el.scrollLeft + x) / el.scrollWidth, v: (el.scrollTop + y) / el.scrollHeight, x, y }
+    setBigZoom(target)
+  }
+  useLayoutEffect(() => {
+    const el = stage.current
+    const a = anchor.current
+    if (!a || !el) return
+    anchor.current = null
+    el.scrollLeft = a.u * el.scrollWidth - a.x
+    el.scrollTop = a.v * el.scrollHeight - a.y
+    // The bent picture draws again at its new size.
+    document.dispatchEvent(new Event('lens:measure'))
+  }, [bigZoom])
+  // Ctrl/⌘ + wheel, a trackpad's pinch, two fingers on a touch screen, or a
+  // double tap zoom it; dragging pans it while zoomed (useZoomGestures).
+  useZoomGestures(stage, { zoom: bigZoom, zoomTo, isPicture: target => target instanceof Element && Boolean(target.closest('.tv__bigshot')), enabled: zoomed && here })
 
   // The enlarged picture takes focus while it is up, and hands it back.
   const wasZoomed = useRef(false)
@@ -542,26 +579,28 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   }
 
   // Another screenshot, as a CRT changes channel: the picture collapses to
-  // a bright line, then a dot, static flares, and it opens on the next one.
+  // a bright line, then a dot, and it opens on the next one.
   // (Clipped and brightened, never scaled: the bent picture is drawn for its
   // box, which stays put. The sides reach past the box, as the bow does.)
   function showShot(target: number) {
     const n = (target + shots.length) % shots.length
     if (n === shot) return
+    // (The next one arrives whole: back to 100% first.)
+    if (bigZoom > 0) {
+      setBigZoom(0)
+      stage.current?.scrollTo(0, 0)
+      document.dispatchEvent(new Event('lens:measure'))
+    }
     const picture = zoomed ? big.current : screen.current
     if (reducedMotion || !picture) {
       setShot(n)
       return
     }
-    const noise = zoomed ? bigSnow.current : snow.current
     gsap.killTweensOf(picture)
     gsap.timeline()
       .fromTo(picture, { clipPath: 'inset(-20% -20% -20% -20%)', filter: 'brightness(1)' }, { clipPath: 'inset(49.4% -20% 49.4% -20%)', filter: 'brightness(2.4)', duration: 0.14, ease: 'power3.in' })
       .to(picture, { clipPath: 'inset(49.4% 50% 49.4% 50%)', duration: 0.07, ease: 'power2.in' })
-      .call(() => {
-        setShot(n)
-        noise?.burst(0.35, 0.8)
-      })
+      .call(() => setShot(n))
       .to(picture, { clipPath: 'inset(49.4% -20% 49.4% -20%)', duration: 0.08, ease: 'power2.out' }, '+=0.04')
       .to(picture, { clipPath: 'inset(-20% -20% -20% -20%)', filter: 'brightness(1)', duration: 0.18, ease: 'power3.out', clearProps: 'clipPath,filter' })
   }
@@ -572,15 +611,20 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     onTune((index + step + count) % count)
   }
 
-  // Keys: ← → screenshots, ↑ ↓ channels, Esc the enlarged picture, then off.
+  // Keys: ← → screenshots, ↑ ↓ channels, + − 0 the enlarged picture's zoom,
+  // Esc back to 100%, then the enlarged picture, then off.
   // (Before the first paint: the view shows on it, and a key pressed the
   // moment it appears must not be missed.)
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (zoomed) shrink()
+        if (zoomed && bigZoom > 0) zoomTo(0)
+        else if (zoomed) shrink()
         else powerOff()
-      } else if (event.key === 'ArrowRight') showShot(shot + 1)
+      } else if (zoomed && (event.key === '+' || event.key === '=')) zoomTo(bigZoom + 1)
+      else if (zoomed && (event.key === '-' || event.key === '_')) zoomTo(bigZoom - 1)
+      else if (zoomed && event.key === '0') zoomTo(0)
+      else if (event.key === 'ArrowRight') showShot(shot + 1)
       else if (event.key === 'ArrowLeft') showShot(shot - 1)
       else if (event.key === 'ArrowDown' && !zoomed) tune(1)
       else if (event.key === 'ArrowUp' && !zoomed) tune(-1)
@@ -602,7 +646,6 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     <div className="tv__media" data-depth="16 10" aria-hidden={zoomed || away || undefined} inert={away || undefined}>
       <button ref={screen} type="button" className="tv__screen" onClick={event => { if (event.timeStamp - swiped.current > 400) enlarge() }} onPointerDown={swipeStart} onPointerUp={swipeEnd} onPointerCancel={() => { swipe.current = null }} aria-label={`Enlarge ${label}`} tabIndex={zoomed ? -1 : undefined}>
         <BentImage ref={picture} className="tv__shot" src={shots[shot]} full alt={label} />
-        <Static ref={snow} className="tv__snow" />
       </button>
       {many && (
         <div className="tv__nav" data-in="">
@@ -712,17 +755,29 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
 
         {zoomed && (
           <div className="tv__lightbox" role="group" aria-label={`${project.title} screenshots, enlarged`}>
-            <button type="button" className="tv__big" ref={big} onClick={shrink} aria-label="Back to the project" data-depth="8 5">
-              <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} full alt={label} />
-              <Static ref={bigSnow} className="tv__snow" />
-            </button>
-            {many && (
-              <div className="tv__nav tv__nav--big">
-                <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot - 1)} aria-label="Previous screenshot">[←] prev</button>
-                <p className="tv__count label" data-lens="" aria-live="polite">{two(shot + 1)} / {two(shots.length)}</p>
-                <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot + 1)} aria-label="Next screenshot">next [→]</button>
+            {/* The picture on a stage that scrolls once it is zoomed in (its
+                own lens frame, so the bend follows the scroll); a click on
+                the stage around it goes back, as [esc] back does. */}
+            <div ref={stage} className="tv__stage" style={{ '--zoom': ZOOMS[bigZoom] }} data-zoomed={bigZoom > 0 ? '' : undefined} data-lens-frame="" data-lens-amount={AMOUNT} data-lens-split="off" onClick={event => { if (event.target === event.currentTarget) shrink() }}>
+              <div className="tv__big" ref={big} data-depth="8 5">
+                <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} full alt={label} />
               </div>
-            )}
+            </div>
+            {/* One bar, as a certificate's: the steps and the zoom. */}
+            <div className="tv__hud label" data-surface="hud">
+              {many && (
+                <div className="tv__nav tv__nav--big">
+                  <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot - 1)} aria-label="Previous screenshot">[←] prev</button>
+                  <p className="tv__count label" data-lens="" aria-live="polite">{two(shot + 1)} / {two(shots.length)}</p>
+                  <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot + 1)} aria-label="Next screenshot">next [→]</button>
+                </div>
+              )}
+              <span className="doc__zoom tv__zoom">
+                <button type="button" className="link" onClick={() => zoomTo(bigZoom - 1)} disabled={bigZoom === 0} aria-label="Zoom out" data-lens="">−</button>
+                <button type="button" className="link doc__zoom-level" onClick={() => zoomTo(0)} aria-label={`Zoom ${Math.round(ZOOMS[bigZoom] * 100)}%, reset`} data-lens="" data-lens-whole=""><span aria-live="polite">{Math.round(ZOOMS[bigZoom] * 100)}%</span></button>
+                <button type="button" className="link" onClick={() => zoomTo(bigZoom + 1)} disabled={bigZoom === ZOOMS.length - 1} aria-label="Zoom in" data-lens="">+</button>
+              </span>
+            </div>
             <button ref={shut} type="button" className="tv__shut link label" data-lens="words" onClick={shrink} aria-label="Close the enlarged screenshot (Esc)">[esc] back</button>
           </div>
         )}
