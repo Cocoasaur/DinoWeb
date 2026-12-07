@@ -7,13 +7,15 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 // Edge signposts: the board's camera rests so one section fills the glass,
 // and nothing shows of what lies beyond its sides. On demand, a tiny line of
 // the CRT's own OSD lettering at the middle of a side names the section
-// beyond it ("◀ ABOUT"). Never there at rest:
-// - with a mouse, a side's signpost shows only while the pointer is near
+// beyond it ("◀ ABOUT"). Never there at rest, except to teach:
+// - all of them show for TEACH_MS as the camera comes to rest on a section,
+//   for the first TEACH_ARRIVALS arrivals in this browser, so a visitor
+//   learns the sides answer (unseen, they were never found); after that,
+//   never;
+// - with a mouse, a side's signpost also shows while the pointer is near
 //   that side of the glass (ZONE_X, ZONE_Y), and a click on it flies there;
-// - by finger, all of them show for TEACH_MS as the camera comes to rest on
-//   a section, for the first TEACH_ARRIVALS arrivals in this browser; after
-//   that, never. Only to look at: a tap meant for what is under one (the
-//   home index's last line, under the bottom one) still reaches it.
+// - by finger they are only to look at: a tap meant for what is under one
+//   (the home index's last line, under the bottom one) still reaches it.
 // Each is drawn bent through the glass, pixel by pixel (lens/glass.js bend),
 // once per screen size: they stay put on the screen, so nothing is redrawn
 // as the board moves.
@@ -21,17 +23,17 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 /** Share of the screen's width (each side) and height (top and bottom) where the pointer wakes a side's signpost. */
 const ZONE_X = 0.14
 const ZONE_Y = 0.16
-/** By finger: how long the signposts show on arriving at a section (ms), and for how many arrivals per browser. */
-const TEACH_MS = 1600
+/** How long the signposts show on arriving at a section (ms), and for how many arrivals per browser. */
+const TEACH_MS = 2200
 const TEACH_ARRIVALS = 3
 const TEACH_KEY = 'signposts-taught'
 /** The first lesson waits this long after the loading screen starts to lift (ms), so it is seen. */
 const TEACH_AFTER_BOOT_MS = 700
 /** One OSD pixel, in page px: by the screen's width, within these bounds (PHONE_PIXEL under 768 px). */
-const PIXEL_PER_WIDTH = 1 / 1100
-const PIXEL_MIN = 1.4
-const PIXEL_MAX = 2.2
-const PHONE_PIXEL = 1.3
+const PIXEL_PER_WIDTH = 1 / 720
+const PIXEL_MIN = 2
+const PIXEL_MAX = 3.2
+const PHONE_PIXEL = 1.6
 /** Under this screen width (px) the side signposts run along the edge, and pixels are PHONE_PIXEL. */
 const VERTICAL_BELOW = 768
 /** Along the edge: the gap between the name and its chevron, in pixels. */
@@ -197,10 +199,10 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
   const taughtAt = useRef<HTMLElement | null>(null)
   const teachTimer = useRef(0)
 
-  // By finger: a few first arrivals at a section show the way on (once the
-  // loading screen is out of the way).
+  // A few first arrivals at a section show the way on (once the loading
+  // screen is out of the way).
   const teach = useCallback((next: Around | null) => {
-    if (mouse || !next || !booted.current || next.here === taughtAt.current) return
+    if (!next || !booted.current || next.here === taughtAt.current) return
     taughtAt.current = next.here
     const taught = readTaught()
     if (taught >= TEACH_ARRIVALS || !Object.keys(next.beyond).length) return
@@ -208,7 +210,7 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
     setTeaching(true)
     window.clearTimeout(teachTimer.current)
     teachTimer.current = window.setTimeout(() => setTeaching(false), TEACH_MS)
-  }, [mouse])
+  }, [])
 
   useImperativeHandle(ref, () => ({
     show(next) {

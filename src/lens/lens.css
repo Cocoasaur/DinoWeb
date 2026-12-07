@@ -95,7 +95,7 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
    --signpost-in (the type-on), --signpost-wait (before it starts: a pointer
    only passing by the edge doesn't wake it), --signpost-out (the fade). */
 .signposts {
-  --signpost-alpha: 0.55;
+  --signpost-alpha: 0.72;
   --signpost-outline: 0.85;
   --signpost-in: 0.16s;
   --signpost-wait: 0.12s;

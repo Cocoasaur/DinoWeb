@@ -32,10 +32,10 @@ export function onCard(img: HTMLImageElement, picture: HTMLImageElement | null =
   }
 }
 
-// … or in the view: whole, square-cornered, bent as the view bends.
+// … or in the view: whole, rounded as its stylesheet rounds it, bent as the view bends.
 export function inView(wrapper: Element, amount: number): Pose {
   const r = wrapper.getBoundingClientRect()
-  return { box: { left: r.left, top: r.top, width: r.width, height: r.height }, crop: [0, 0, 1, 1], radius: 0, amount }
+  return { box: { left: r.left, top: r.top, width: r.width, height: r.height }, crop: [0, 0, 1, 1], radius: parseFloat(getComputedStyle(wrapper).borderTopLeftRadius) || 0, amount }
 }
 
 export function between(a: Pose, b: Pose, k: number): Pose {

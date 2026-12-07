@@ -3284,9 +3284,10 @@ test('desktop: at the foot of Certificates nothing leads on: a push right (drag,
 })
 
 // Edge signposts (Signposts.tsx): what lies beyond each side of the screen,
-// in the CRT's OSD lettering, only on demand. With a mouse a side's shows
-// while the pointer is near that side, and a click flies there.
-test('desktop: a signpost shows only while the pointer is near its side, names the section beyond it, and a click flies there', async ({ page }) => {
+// in the CRT's OSD lettering. The first arrivals teach them (all show for a
+// moment); after that, with a mouse, a side's shows only while the pointer
+// is near that side, and a click flies there.
+test('desktop: signposts teach on arrival, then show only while the pointer is near their side, name the section beyond it, and a click flies there', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -3300,10 +3301,11 @@ test('desktop: a signpost shows only while the pointer is near its side, names t
   await expect(post('right')).toHaveAttribute('href', '#works')
   await expect(post('down')).toHaveAttribute('href', '#experience')
   await expect(post('up')).toHaveCount(0)
-  // At rest with the pointer in the middle: nothing on the glass.
+  // Home's lesson: all three, for a moment.
   await page.mouse.move(W / 2, H / 2)
-  await page.waitForTimeout(500)
-  await expect(shown).toHaveCount(0)
+  await expect(shown).toHaveCount(3)
+  // Then, at rest with the pointer in the middle: nothing on the glass.
+  await expect(shown).toHaveCount(0, { timeout: 5000 })
   for (const s of ['left', 'right', 'down']) await expect(post(s)).toBeHidden()
   // Near a side, only that side's, and it is drawn in the pixel lettering.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
@@ -3326,12 +3328,56 @@ test('desktop: a signpost shows only while the pointer is near its side, names t
   await expect(lens).toHaveAttribute('data-screen', 'graphite', { timeout: 6000 })
   await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
   await expect(page.locator('#about-title')).toBeInViewport()
+  // (A second arrival: About's lesson.)
+  await expect(post('right')).toHaveAttribute('data-on', '')
   // Never in the overview.
   await page.keyboard.press('m')
   await expect(html).toHaveAttribute('data-overview', '')
   await page.mouse.move(W * 0.97, H / 2, { steps: 4 })
   await page.waitForTimeout(600)
   await expect(page.locator('.signpost')).toHaveCount(0)
+})
+
+// A project's pictures have rounded corners, drawn in the bend: on its
+// card (pictures.ts reads the card's border-radius), its screenshot in the
+// view (BentImage) and its thumbnails.
+test('a project\'s pictures and screenshots are rounded, on the board and in its view', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const radius = locator => locator.evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)
+  expect(await radius(page.locator('.work [data-bent]').first())).toBeGreaterThan(4)
+  await page.keyboard.press('2')
+  await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
+  await page.locator('.work__image').first().click()
+  const shot = page.locator('.tv__shot')
+  await expect(shot).toBeVisible({ timeout: 8000 })
+  expect(await radius(shot)).toBeGreaterThan(4)
+  expect(await radius(page.locator('.tv__thumb').first())).toBeGreaterThan(2)
+  // Drawn rounded: the bent picture covers less of its canvas than it does
+  // square-cornered, by about the four corners' (4 − π)·r². (Compared, not
+  // probed at a corner: the glass bows a picture's corners outward.)
+  const canvas = shot.locator('canvas')
+  await expect(canvas).toHaveAttribute('data-drawn-src', /./, { timeout: 8000 })
+  const covered = () => canvas.evaluate(el => {
+    const copy = document.createElement('canvas')
+    copy.width = el.width
+    copy.height = el.height
+    const context = copy.getContext('2d')
+    context.drawImage(el, 0, 0)
+    const data = context.getImageData(0, 0, el.width, el.height).data
+    let n = 0
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 128) n++
+    // (In CSS px², at the canvas's own scale.)
+    return n / ((el.width / el.getBoundingClientRect().width) ** 2)
+  })
+  const rounded = await covered()
+  const r = await radius(shot)
+  await shot.evaluate(el => {
+    el.style.borderRadius = '0px'
+    window.dispatchEvent(new Event('resize'))
+  })
+  await expect.poll(covered, { timeout: 4000 }).toBeGreaterThan(rounded + (4 - Math.PI) * r * r * 0.5)
 })
 
 test('phones: by finger the signposts show briefly on the first arrivals, along the edge, never in the way of a tap; then never again', async ({ browser }) => {
