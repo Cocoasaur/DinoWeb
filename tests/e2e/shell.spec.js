@@ -3359,8 +3359,12 @@ test('phones: nothing of the page shows past the glass, whatever the browser\'s 
   for (const height of [788, 844, 788]) {
     await page.setViewportSize({ width: 390, height })
     await page.waitForTimeout(400)
-    const view = await page.evaluate(() => ({ bottom: document.querySelector('.lens__view').getBoundingClientRect().bottom, glass: parseFloat(document.documentElement.style.getPropertyValue('--view-h')), H: innerHeight, overflow: getComputedStyle(document.querySelector('.lens__view')).overflow }))
-    expect(view.overflow).toBe('hidden')
+    const view = await page.evaluate(() => ({ bottom: document.querySelector('.lens__view').getBoundingClientRect().bottom, glass: parseFloat(document.documentElement.style.getPropertyValue('--view-h')), H: innerHeight, overflow: getComputedStyle(document.querySelector('.lens__view')).overflow, contain: getComputedStyle(document.querySelector('.lens__view')).contain }))
+    // (The board's page is a fixed layer, which an overflow alone never cuts:
+    // the view contains its paint, and clips rather than hides so that
+    // nothing can scroll it. responsive.spec.js checks what shows there.)
+    expect(view.overflow).toBe('clip')
+    expect(view.contain).toBe('paint')
     expect(Math.abs(view.bottom - view.glass), `the page's layer ends with the glass at ${height}px`).toBeLessThanOrEqual(1)
     expect(view.glass).toBe(view.H)
   }

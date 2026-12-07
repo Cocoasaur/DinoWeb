@@ -156,3 +156,12 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
    taller than its innerHeight with its bars showing: a strip of flat page
    showed between the rim and the browser's toolbar.) */
 .lens__view { bottom: auto; height: var(--view-h, 100%); }
+/* On the board the page is a fixed layer of its own (board.css), and a fixed
+   element ignores its parent's overflow: the view contains its paint, so its
+   fixed layers (the page, the open views) are laid out in the glass and cut
+   at its bottom. Clipped, not hidden: the page is now the view's overflow,
+   and a hidden overflow still scrolls when a focus or a find brings
+   something into view, sliding the whole board off its place. (Not on the
+   scrolling page: there the view scrolls, and its fixed layers would scroll
+   with it.) */
+[data-mode='board'] .lens__view { contain: paint; overflow: clip; }
