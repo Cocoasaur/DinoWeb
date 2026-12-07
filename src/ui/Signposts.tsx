@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import type { Around, Side } from '../board/camera'
 import { lensGeometry, bend, glassInsets } from '../lens/warp'
-import { whenBooted } from '../boot'
 import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 
 // Edge signposts: the board's camera rests so one section fills the glass,
 // and nothing shows of what lies beyond its sides. On demand, a tiny line of
 // the CRT's own OSD lettering at the middle of a side names the section
-// beyond it ("◀ ABOUT"). Never there at rest, except to teach:
-// - all of them show for TEACH_MS as the camera comes to rest on a section,
-//   for the first TEACH_ARRIVALS arrivals in this browser, so a visitor
-//   learns the sides answer (unseen, they were never found); after that,
-//   never;
+// beyond it ("◀ ABOUT"). Like an overlay scrollbar, there while it helps
+// and gone at rest:
+// - all of them show while the board moves (a drag, a swipe, the wheel, the
+//   arrow keys, a flight), naming what is beyond as it changes, and stay
+//   LINGER_MS once the camera has come to rest, then fade;
 // - with a mouse, a side's signpost also shows while the pointer is near
-//   that side of the glass (ZONE_X, ZONE_Y), and a click on it flies there;
+//   that side of the glass (ZONE_X, ZONE_Y), and a click on it flies there
+//   (not while moving: a drag let go over one is not a click);
 // - by finger they are only to look at: a tap meant for what is under one
 //   (the home index's last line, under the bottom one) still reaches it.
 // Each is drawn bent through the glass, pixel by pixel (lens/glass.js bend),
@@ -23,12 +23,8 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 /** Share of the screen's width (each side) and height (top and bottom) where the pointer wakes a side's signpost. */
 const ZONE_X = 0.14
 const ZONE_Y = 0.16
-/** How long the signposts show on arriving at a section (ms), and for how many arrivals per browser. */
-const TEACH_MS = 2200
-const TEACH_ARRIVALS = 3
-const TEACH_KEY = 'signposts-taught'
-/** The first lesson waits this long after the loading screen starts to lift (ms), so it is seen. */
-const TEACH_AFTER_BOOT_MS = 700
+/** How long the signposts stay once the board has come to rest after moving (ms). */
+const LINGER_MS = 1400
 /** One OSD pixel, in page px: by the screen's width, within these bounds (PHONE_PIXEL under 768 px). */
 const PIXEL_PER_WIDTH = 1 / 720
 const PIXEL_MIN = 2
@@ -52,9 +48,9 @@ const HIT_PAD_Y = 8
 const SIDES: Side[] = ['left', 'right', 'up', 'down']
 const CHEVRON: Record<Side, string> = { left: '◀', right: '▶', up: '▲', down: '▼' }
 
-/** What Lens gets: the camera's rests go straight to show(). */
+/** What Lens gets: the camera's onAround goes straight to show(). */
 export interface SignpostsHandle {
-  show(around: Around | null): void
+  show(around: Around | null, still: boolean): void
 }
 
 interface Props {
@@ -173,73 +169,31 @@ function zoneAt(x: number, y: number, width: number, height: number): Side | nul
   return y < height / 2 ? 'up' : 'down'
 }
 
-const readTaught = (): number => {
-  try {
-    return Number(localStorage.getItem(TEACH_KEY)) || 0
-  } catch {
-    return TEACH_ARRIVALS
-  }
-}
-const writeTaught = (count: number) => {
-  try {
-    localStorage.setItem(TEACH_KEY, String(count))
-  } catch {
-    // (No storage: taught for this visit only.)
-  }
-}
-
 export function Signposts({ ref, hidden = false, onGo }: Props) {
   const [around, setAround] = useState<Around | null>(null)
   const [near, setNear] = useState<Side | null>(null)
-  const [teaching, setTeaching] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [lingering, setLingering] = useState(false)
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   const [mouse] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-  const booted = useRef(false)
-  const latest = useRef<Around | null>(null)
-  const taughtAt = useRef<HTMLElement | null>(null)
-  const teachTimer = useRef(0)
-
-  // A few first arrivals at a section show the way on (once the loading
-  // screen is out of the way).
-  const teach = useCallback((next: Around | null) => {
-    if (!next || !booted.current || next.here === taughtAt.current) return
-    taughtAt.current = next.here
-    const taught = readTaught()
-    if (taught >= TEACH_ARRIVALS || !Object.keys(next.beyond).length) return
-    writeTaught(taught + 1)
-    setTeaching(true)
-    window.clearTimeout(teachTimer.current)
-    teachTimer.current = window.setTimeout(() => setTeaching(false), TEACH_MS)
-  }, [])
+  const wasMoving = useRef(false)
+  const lingerTimer = useRef(0)
 
   useImperativeHandle(ref, () => ({
-    show(next) {
-      latest.current = next
+    show(next, still) {
       setAround(next)
-      // (Moving again ends a lesson at once.)
-      if (!next) {
-        window.clearTimeout(teachTimer.current)
-        setTeaching(false)
-      }
-      teach(next)
+      window.clearTimeout(lingerTimer.current)
+      const moved = wasMoving.current
+      wasMoving.current = !!next && !still
+      setMoving(wasMoving.current)
+      // Come to rest after moving: a moment longer, then gone. (A rest told
+      // again, the layout having changed, isn't an arrival.)
+      const linger = !!next && still && moved
+      setLingering(linger)
+      if (linger) lingerTimer.current = window.setTimeout(() => setLingering(false), LINGER_MS)
     },
-  }), [teach])
-
-  // (Home came to rest behind the loading screen: its lesson waits for it to lift.)
-  useEffect(() => {
-    let timer = 0
-    const cancel = whenBooted(() => {
-      timer = window.setTimeout(() => {
-        booted.current = true
-        teach(latest.current)
-      }, TEACH_AFTER_BOOT_MS)
-    })
-    return () => {
-      cancel()
-      window.clearTimeout(timer)
-    }
-  }, [teach])
-  useEffect(() => () => window.clearTimeout(teachTimer.current), [])
+  }), [])
+  useEffect(() => () => window.clearTimeout(lingerTimer.current), [])
 
   // The glass's size (as Lens sizes it: the window's inner size).
   useLayoutEffect(() => {
@@ -302,11 +256,11 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
   }, [around, size])
 
   return (
-    <div className="signposts" aria-hidden="true" data-touch={mouse ? undefined : ''}>
+    <div className="signposts" aria-hidden="true" data-touch={mouse ? undefined : ''} data-moving={moving ? '' : undefined}>
       {SIDES.map(side => {
         const post = drawn[side]
         if (!post) return null
-        const on = !hidden && (near === side || teaching)
+        const on = !hidden && (moving || lingering || near === side)
         return (
           <a
             key={`${side}:${post.el.id}`}

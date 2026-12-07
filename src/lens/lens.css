@@ -136,7 +136,7 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
   transition: opacity 0.08s steps(2, end) var(--signpost-wait), visibility 0s linear var(--signpost-wait);
 }
 /* By finger they are a lesson to look at, never in the way of a tap. */
-.signposts[data-touch] .signpost { pointer-events: none; }
+.signposts:is([data-touch], [data-moving]) .signpost { pointer-events: none; }
 /* The type-on: letter by letter from the chevron (on the right it is the
    last letter, so it types from the right; along the edge, up the left
    and down the right). */

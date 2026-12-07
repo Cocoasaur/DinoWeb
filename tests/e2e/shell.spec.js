@@ -3284,10 +3284,10 @@ test('desktop: at the foot of Certificates nothing leads on: a push right (drag,
 })
 
 // Edge signposts (Signposts.tsx): what lies beyond each side of the screen,
-// in the CRT's OSD lettering. The first arrivals teach them (all show for a
-// moment); after that, with a mouse, a side's shows only while the pointer
-// is near that side, and a click flies there.
-test('desktop: signposts teach on arrival, then show only while the pointer is near their side, name the section beyond it, and a click flies there', async ({ page }) => {
+// in the CRT's OSD lettering, like an overlay scrollbar: there while the
+// board moves and a moment after it rests, then gone; with a mouse, also a
+// side's while the pointer is near that side, and a click flies there.
+test('desktop: signposts show while the board moves and a moment after, never at rest; near a side, that side\'s; a click flies there', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -3301,12 +3301,22 @@ test('desktop: signposts teach on arrival, then show only while the pointer is n
   await expect(post('right')).toHaveAttribute('href', '#works')
   await expect(post('down')).toHaveAttribute('href', '#experience')
   await expect(post('up')).toHaveCount(0)
-  // Home's lesson: all three, for a moment.
+  // At rest with the pointer in the middle: nothing on the glass, ever.
   await page.mouse.move(W / 2, H / 2)
+  for (let k = 0; k < 6; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  // Moving the board: all of them, not to be clicked (a drag let go over one
+  // is no click) …
+  await page.mouse.down()
+  await page.mouse.move(W * 0.62, H / 2, { steps: 6 })
   await expect(shown).toHaveCount(3)
-  // Then, at rest with the pointer in the middle: nothing on the glass.
-  await expect(shown).toHaveCount(0, { timeout: 5000 })
-  for (const s of ['left', 'right', 'down']) await expect(post(s)).toBeHidden()
+  expect(await post('left').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
+  await page.mouse.up()
+  // … a moment longer once it rests, then gone.
+  await expect(html).not.toHaveAttribute('data-dragging', '')
+  await expect(shown).toHaveCount(0, { timeout: 4000 })
   // Near a side, only that side's, and it is drawn in the pixel lettering.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
   await expect(shown).toHaveCount(1)
@@ -3315,21 +3325,14 @@ test('desktop: signposts teach on arrival, then show only while the pointer is n
   expect(await post('left').locator('path').nth(1).getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+L/)
   await page.mouse.move(W / 2, H * 0.95, { steps: 4 })
   await expect(shown).toHaveAttribute('data-side', 'down')
-  // Moving the board: gone until it rests again.
-  await page.mouse.move(W / 2, H / 2)
-  await page.mouse.down()
-  await page.mouse.move(W * 0.62, H / 2, { steps: 6 })
-  await expect(page.locator('.signpost')).toHaveCount(0)
-  await page.mouse.up()
-  await expect(post('left')).toHaveAttribute('href', '#about', { timeout: 4000 })
-  // A click on one flies there.
+  // A click on one flies there, and on arriving they show what is around About.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
   await post('left').click()
   await expect(lens).toHaveAttribute('data-screen', 'graphite', { timeout: 6000 })
+  await expect(post('right')).toHaveAttribute('href', '#top', { timeout: 6000 })
+  await expect(post('right')).toHaveAttribute('data-on', '')
   await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
   await expect(page.locator('#about-title')).toBeInViewport()
-  // (A second arrival: About's lesson.)
-  await expect(post('right')).toHaveAttribute('data-on', '')
   // Never in the overview.
   await page.keyboard.press('m')
   await expect(html).toHaveAttribute('data-overview', '')
@@ -3380,28 +3383,36 @@ test('a project\'s pictures and screenshots are rounded, on the board and in its
   await expect.poll(covered, { timeout: 4000 }).toBeGreaterThan(rounded + (4 - Math.PI) * r * r * 0.5)
 })
 
-test('phones: by finger the signposts show briefly on the first arrivals, along the edge, never in the way of a tap; then never again', async ({ browser }) => {
+test('phones: by finger the signposts show while the board moves and a moment after, along the edge, never in the way of a tap; never at rest', async ({ browser }) => {
   const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const shown = page.locator('.signpost[data-on]')
-  // Home, once the loading screen is out of the way: all three, then gone.
-  await expect(shown).toHaveCount(3, { timeout: 4000 })
+  await expect(page.locator('.signpost[data-side="left"]')).toBeAttached({ timeout: 4000 })
+  // Home at rest: nothing.
+  for (let k = 0; k < 6; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  // A finger moving the board: all of them, along the edge, only to look at.
+  const touch = await touchOf(page)
+  const { W, H } = { W: PHONES[0].width, H: PHONES[0].height }
+  await touch('touchStart', [[W / 2, H * 0.6]])
+  for (let k = 1; k <= 8; k++) {
+    await touch('touchMove', [[W / 2, H * 0.6 - k * 6]])
+    await page.waitForTimeout(16)
+  }
+  await expect(shown).toHaveCount(3)
   await expect(page.locator('.signpost[data-side="left"]')).toHaveAttribute('data-spine', '')
   expect(await page.locator('.signpost[data-side="down"]').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
+  await page.waitForTimeout(150)
+  await touch('touchEnd', [])
+  // Let go: they stay a moment as it settles, then are gone.
+  await page.waitForTimeout(300)
+  await expect(shown.first()).toBeVisible()
   await expect(shown).toHaveCount(0, { timeout: 4000 })
-  // Two more arrivals at sections each show the way on, briefly.
-  for (const id of ['#experience', '#contact']) {
-    await page.keyboard.press(String(await page.evaluate(id => [...document.querySelectorAll('[data-cluster-key]')].indexOf(document.querySelector(id)) + 1, id)))
-    await expect(shown.first(), `arriving at ${id}`).toBeVisible({ timeout: 4000 })
-    await expect(shown).toHaveCount(0, { timeout: 4000 })
-  }
-  // Taught: home again shows nothing.
-  await page.keyboard.press('1')
-  await expect(page.locator('.lens')).toHaveAttribute('data-screen', 'grey', { timeout: 6000 })
-  await expect(page.locator('.signpost').first()).toBeAttached({ timeout: 4000 })
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 6; k++) {
     await expect(shown).toHaveCount(0)
     await page.waitForTimeout(250)
   }

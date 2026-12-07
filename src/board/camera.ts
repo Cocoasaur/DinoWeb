@@ -26,12 +26,14 @@ interface CameraOptions {
   onLayout?: () => void
   onZoom?: (far: boolean) => void
   /**
-   * The camera has come to rest on a section (what lies beyond each side of
-   * the screen), or has started moving again, by hand or in flight (null).
-   * Only on those changes, never per frame. The lean towards the pointer
-   * doesn't count as moving.
+   * What lies beyond each side of the screen, at full size on the sections:
+   * while the camera moves (by hand or in flight; `still` false) and once it
+   * comes to rest (`still` true). Null where there is nothing to say: zoomed
+   * in or out, the map, a pinch, a view open. Only on a change (a different
+   * section beyond a side, coming to rest, moving again), never per frame.
+   * The lean towards the pointer doesn't count as moving.
    */
-  onRest?: (around: Around | null) => void
+  onAround?: (around: Around | null, still: boolean) => void
 }
 
 /** The board's camera (createBoardCamera). */
@@ -118,7 +120,7 @@ const SNAP = true
 // a straight swipe down from home came to rest on About, to the side.) Out
 // in the open board between columns, every way counts the same.
 const SNAP_ACROSS = 2
-// A section counts as beyond a side of the screen (onRest) if it is the
+// A section counts as beyond a side of the screen (onAround) if it is the
 // nearest one past that side whose span covers at least this share of what
 // the screen shows across that side: beside the part of a tall section on
 // screen, not merely somewhere beside it (Certificates' foot has open board
@@ -193,7 +195,7 @@ function rubber(value: number, min: number, max: number, range: number): number 
  * `onNearest(index, cluster)` reports the cluster nearest the middle, and
  * `onLayout()` that the clusters have been (re)placed.
  */
-export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom, onRest }: CameraOptions): BoardCamera {
+export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom, onAround }: CameraOptions): BoardCamera {
   const root = document.documentElement
   const cam: Pose = { x: 0, y: 0, z: 1 }
   const vel = { x: 0, y: 0 }
@@ -235,7 +237,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   const samples: { t: number; x: number; y: number }[] = []
   let movedAt = 0
   let moving = false
-  let resting = false // as last told to onRest
+  let told = '' // what onAround was last told (aroundKey)
   let restStale = false // the layout changed under a rest already told
 
   function layout() {
@@ -351,11 +353,22 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // Whether the camera is at rest on a section: nothing moving it (by hand
   // or in flight), nothing open, not zoomed out, and settled where it may
   // rest. (The lean is display only: it never counts.)
+  // On the sections at full size, nothing over them: where what is around
+  // means something (onAround).
+  function amongSections(): boolean {
+    if (pinch || focused || overview || far || !boxes.size || Math.abs(cam.z - 1) > 0.02) return false
+    return !root.hasAttribute('data-view')
+  }
   function restingNow(): boolean {
-    if (drag?.moving || pinch || free || flight || keys.size || vel.x || vel.y || focused || overview || far || !boxes.size) return false
-    if (root.hasAttribute('data-view')) return false
+    if (drag?.moving || free || flight || keys.size || vel.x || vel.y) return false
     const to = inside(cam)
     return Math.abs(to.x - cam.x) < 0.5 && Math.abs(to.y - cam.y) < 0.5
+  }
+  // (What onAround is told, as a key: only a change is told again.)
+  const aroundKey = (a: Around | null, still: boolean): string => {
+    if (!a) return 'none'
+    const sides = (Object.keys(a.beyond) as Side[]).map(side => `${side}:${a.beyond[side]!.el.id}`).join(',')
+    return `${still ? 'still' : 'moving'}|${a.here.id}|${sides}`
   }
 
   // The section filling the screen, and the nearest section beyond each of
@@ -605,13 +618,19 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
     }
     write()
-    // Come to rest, or moving again: say what is around (onRest).
-    if (onRest) {
-      const still = restingNow()
-      if (still !== resting || (still && restStale)) {
-        resting = still
-        restStale = false
-        onRest(still ? around() : null)
+    // Moving or come to rest: say what is around (onAround), on a change.
+    if (onAround) {
+      const among = amongSections()
+      const still = among && restingNow()
+      // (At rest and already told: nothing to look up.)
+      if (!(still && told.startsWith('still') && !restStale)) {
+        const now = among ? around() : null
+        const key = aroundKey(now, still)
+        if (key !== told || (still && restStale)) {
+          told = key
+          if (still) restStale = false
+          onAround(now, still)
+        }
       }
     }
     if (moving && performance.now() - movedAt > MOVING_MS) {
