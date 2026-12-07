@@ -763,10 +763,16 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
                 <BentImage ref={bigPicture} className="tv__bigshot" src={shots[shot]} full alt={label} />
               </div>
             </div>
-            {/* One bar, as a certificate's: the steps and the zoom. */}
+            {/* One line, as a certificate's (CertView: its classes, so the
+                two bars stay one design): the project (swiping where it is
+                too long), the steps, the zoom, the way back. */}
             <div className="tv__hud label" data-surface="hud">
+              <Marquee as="p" className="cert__name" data-lens="words">
+                <span className="cert__title">{project.title}</span>
+                <span className="cert__meta">{kicker}</span>
+              </Marquee>
               {many && (
-                <div className="tv__nav tv__nav--big">
+                <div className="tv__nav">
                   <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot - 1)} aria-label="Previous screenshot">[←] prev</button>
                   <p className="tv__count label" data-lens="" aria-live="polite">{two(shot + 1)} / {two(shots.length)}</p>
                   <button type="button" className="tv__step link label" data-lens="words" onClick={() => showShot(shot + 1)} aria-label="Next screenshot">next [→]</button>
@@ -777,8 +783,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
                 <button type="button" className="link doc__zoom-level" onClick={() => zoomTo(0)} aria-label={`Zoom ${Math.round(ZOOMS[bigZoom] * 100)}%, reset`} data-lens="" data-lens-whole=""><span aria-live="polite">{Math.round(ZOOMS[bigZoom] * 100)}%</span></button>
                 <button type="button" className="link" onClick={() => zoomTo(bigZoom + 1)} disabled={bigZoom === ZOOMS.length - 1} aria-label="Zoom in" data-lens="">+</button>
               </span>
+              <button ref={shut} type="button" className="cert__close tv__shut link label" data-lens="words" onClick={shrink} aria-label="Close the enlarged screenshot (Esc)">[esc] back</button>
             </div>
-            <button ref={shut} type="button" className="tv__shut link label" data-lens="words" onClick={shrink} aria-label="Close the enlarged screenshot (Esc)">[esc] back</button>
           </div>
         )}
 

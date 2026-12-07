@@ -3399,6 +3399,62 @@ test('desktop: signposts show while the board moves and a moment after, never at
   await expect(page.locator('.signpost')).toHaveCount(0)
 })
 
+// An enlarged screenshot's bar is the certificate's (CertView): one wide
+// line along the bottom, centred by layout, with the project, the steps,
+// the zoom and the way back, in a box the lens bows with the glass and its
+// words bent for where they sit (a translated bar's words were bent for
+// somewhere else, tilted against the box). And once the picture has landed
+// the flight canvas is gone, never a second copy over it.
+test('desktop: an enlarged screenshot\'s bar is the certificate\'s, bent where it sits; no flight frame stays over the picture', async ({ page }) => {
+  await page.setViewportSize({ width: 1534, height: 797 })
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await page.getByRole('button', { name: 'Open TIP Airlines' }).evaluate(el => el.click())
+  const dialog = page.getByRole('dialog', { name: 'TIP Airlines' })
+  await expect(dialog.locator('.tv__screen')).toBeVisible({ timeout: 8000 })
+  await page.waitForTimeout(600)
+  await dialog.locator('.tv__screen').click()
+  await expect(dialog).not.toHaveAttribute('data-enlarging', '', { timeout: 4000 })
+  await expect(dialog.locator('.tv__flight')).toHaveCSS('visibility', 'hidden')
+  const hud = dialog.locator('.tv__lightbox .tv__hud')
+  await expect(hud).toContainText('TIP Airlines')
+  await expect(hud.getByRole('button', { name: 'Previous screenshot' })).toBeVisible()
+  await expect(hud.getByRole('button', { name: 'Zoom in' })).toBeVisible()
+  await expect(hud.getByRole('button', { name: /Close the enlarged screenshot/ })).toHaveText('[esc] back')
+  await expect(dialog.locator('.tv__lightbox').getByText('[esc] back')).toHaveCount(1)
+  await page.waitForTimeout(800)
+  const bar = await hud.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    const box = document.querySelector('path.surface--hud').getBBox()
+    const pieces = [...el.querySelectorAll('[data-lens]')].map(piece => ({ text: piece.textContent.trim(), ...JSON.parse(JSON.stringify(piece.getBoundingClientRect())) }))
+    return { left: r.left, width: r.width, W: innerWidth, em: parseFloat(getComputedStyle(el).fontSize), translate: getComputedStyle(el).translate, box: { x: box.x, y: box.y, w: box.width, h: box.height }, pieces }
+  })
+  // As wide as a certificate's, and centred.
+  expect(Math.abs(bar.left + bar.width / 2 - bar.W / 2)).toBeLessThan(2)
+  expect(bar.width).toBeGreaterThan(Math.min(bar.W * 0.88, bar.em * 64) - 2)
+  expect(bar.translate).toBe('none')
+  // Every word inside its curved box.
+  for (const piece of bar.pieces) {
+    expect(piece.left, piece.text).toBeGreaterThan(bar.box.x - 2)
+    expect(piece.right, piece.text).toBeLessThan(bar.box.x + bar.box.w + 2)
+    expect(piece.top, piece.text).toBeGreaterThan(bar.box.y - 2)
+    expect(piece.bottom, piece.text).toBeLessThan(bar.box.y + bar.box.h + 2)
+  }
+  // And bowed with it, evenly: the count (by the screen's middle) lower
+  // than the words at either end (the project's name, [esc] back), and the
+  // two ends level.
+  const middle = bar.pieces.find(piece => /^\d\d \/ \d\d$/.test(piece.text))
+  const [first, last] = [bar.pieces[0], bar.pieces.at(-1)]
+  expect(middle.top).toBeGreaterThan(first.top + 4)
+  expect(middle.top).toBeGreaterThan(last.top + 4)
+  expect(Math.abs(first.top - last.top)).toBeLessThan(5)
+  // Back: the picture flies home, and the canvas is gone again once it has.
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('.tv__lightbox')).toHaveCount(0)
+  await expect(dialog).not.toHaveAttribute('data-enlarging', '', { timeout: 4000 })
+  await expect(dialog.locator('.tv__flight')).toHaveCSS('visibility', 'hidden')
+})
+
 // A project's pictures have rounded corners, drawn in the bend: on its
 // card (pictures.ts reads the card's border-radius), its screenshot in the
 // view (BentImage) and its thumbnails.
