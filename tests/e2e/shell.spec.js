@@ -3500,6 +3500,56 @@ test('phones: a pinch ends on a section or on the map, never in between; a tap o
   await context.close()
 })
 
+// Two fingers zoom in and out on phones and tablets (camera.ts:
+// PINCH_MAX_ZOOM): spread, the board zooms in and stays zoomed, a finger
+// pans it there; pinched back, it settles at full size.
+for (const size of PHONES) {
+  test(`${size.name}: two fingers spread zoom in and it stays, a finger pans it, pinched back it returns to full size`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
+    const page = await context.newPage()
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    const html = page.locator('html')
+    const zoom = () => page.locator('.page').evaluate(el => new DOMMatrix(el.style.transform).a)
+    const touch = await touchOf(page)
+    const pinch = async (from, to) => {
+      const pair = d => [[size.width / 2 - d / 2, size.height / 2], [size.width / 2 + d / 2, size.height / 2]]
+      await touch('touchStart', pair(from))
+      for (let k = 1; k <= 10; k++) {
+        await touch('touchMove', pair(from + ((to - from) * k) / 10))
+        await page.waitForTimeout(16)
+      }
+      await touch('touchEnd', [])
+    }
+    // Spread: zoomed in, and held there once the breath has settled.
+    await pinch(140, 320)
+    await page.waitForTimeout(900)
+    const zoomed = await zoom()
+    expect(zoomed).toBeGreaterThan(1.6)
+    expect(zoomed).toBeLessThanOrEqual(2.51)
+    await expect(html).not.toHaveAttribute('data-overview', '')
+    // A finger pans it, still zoomed in.
+    const before = await page.locator('.page').evaluate(el => new DOMMatrix(el.style.transform).f)
+    await touchDrag(page, 0, -size.height * 0.3)
+    await page.waitForTimeout(900)
+    expect(await zoom()).toBeCloseTo(zoomed, 1)
+    expect(await page.locator('.page').evaluate(el => new DOMMatrix(el.style.transform).f)).toBeLessThan(before - 20)
+    // Further still: no further than the most it zooms.
+    await pinch(120, 360)
+    await page.waitForTimeout(900)
+    expect(await zoom()).toBeLessThanOrEqual(2.51)
+    // Pinched hard back together: full size, not past it to the map …
+    await pinch(360, 110)
+    await expect.poll(zoom, { timeout: 3000 }).toBeGreaterThan(0.99)
+    expect(await zoom()).toBeLessThan(1.01)
+    await expect(html).not.toHaveAttribute('data-overview', '')
+    // … that is the next pinch.
+    await pinch(300, 90)
+    await expect(html).toHaveAttribute('data-overview', '')
+    await context.close()
+  })
+}
+
 test('no map button on any screen: the board stays clean (a pinch opens the map)', async ({ browser }) => {
   for (const make of [() => browser.newContext({ viewport: sizes[0] }), () => touchContext(browser, PHONES[0]), () => touchContext(browser, PHONES[0], { reducedMotion: 'reduce' })]) {
     const context = await make()

@@ -66,6 +66,13 @@ const TOUCH_DRAG_START = 10
 // overview); short of it, the board springs back in to a section. Never an
 // in-between zoom, with columns cut off side by side.
 const PINCH_MAP = 0.8
+// Two fingers spread zoom in, up to this, and it stays there (to read small
+// print, or look closer at a picture); pinched back, out again. Let go
+// within PINCH_WHOLE of full size, it settles at full size; a pinch that
+// begins zoomed in stops at full size, and the next opens the map. (A mouse's Ctrl
+// + wheel still stops at full size: MAX_ZOOM.)
+const PINCH_MAX_ZOOM = 2.5
+const PINCH_WHOLE = 1.06
 const PAN_SPEED = 640 // px/s, arrow keys
 // A long flight used to hop out (to 0.75) on the way: that showed the open
 // board between and beyond the sections. Flights keep their zoom now, and
@@ -893,7 +900,10 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const { d, mid } = pair()
     pinch.last = mid
     const from = pinch.cam
-    const z = clamp(from.z * (d / pinch.d), overview ? Math.min(MIN_ZOOM, from.z) : MIN_ZOOM, MAX_ZOOM)
+    // (A pinch that begins zoomed in stops at full size: the map is the
+    // next pinch, never an overshoot.)
+    const least = from.z > 1.001 ? 1 : overview ? Math.min(MIN_ZOOM, from.z) : MIN_ZOOM
+    const z = clamp(from.z * (d / pinch.d), least, PINCH_MAX_ZOOM)
     // The board point that was under the fingers' middle stays under it.
     const wx = from.x + (pinch.mid.x - W / 2) / from.z
     const wy = from.y + (pinch.mid.y - H / 2) / from.z
@@ -919,7 +929,11 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       overview = { ...cam, z: 1 }
       return
     }
-    // Back in to full size about the fingers' middle, onto a section.
+    // Zoomed in: it stays as it is, settling onto the section (tick).
+    if (cam.z > PINCH_WHOLE) return
+    // Near full size, or between it and the map: to full size about the
+    // fingers' middle, onto a section (never an in-between zoom, with the
+    // open board showing beside the section).
     const wx = cam.x + (at.x - W / 2) / cam.z
     const wy = cam.y + (at.y - H / 2) / cam.z
     flyTo({ x: wx - (at.x - W / 2), y: wy - (at.y - H / 2), z: 1 }, { duration: 0.45, ease: 'power3.out', hop: false })
