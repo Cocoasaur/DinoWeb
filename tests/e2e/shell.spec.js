@@ -2921,6 +2921,64 @@ for (const size of PHONES) {
     await context.close()
   })
 
+  test(`${size.name}: an enlarged screenshot changes without static, and zooms by key, button, Esc and pinch`, async ({ browser }) => {
+    const context = await touchContext(browser, size)
+    const page = await context.newPage()
+    const cdp = await context.newCDPSession(page)
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await tapOn(page, page.getByRole('button', { name: 'Open Quarto' }))
+    const dialog = page.getByRole('dialog', { name: 'Quarto' })
+    await expect(dialog).toBeVisible()
+    await page.getByRole('tab', { name: 'Screenshots' }).tap()
+    await expect(dialog.locator('.tv__media')).toBeVisible()
+    await page.waitForTimeout(500)
+    // No static over the screenshots, small or enlarged.
+    await expect(dialog.locator('.static')).toHaveCount(0)
+    const screen = await dialog.locator('.tv__screen').boundingBox()
+    await page.touchscreen.tap(screen.x + screen.width / 2, screen.y + screen.height / 2)
+    await expect(dialog.locator('.tv__lightbox')).toBeVisible()
+    await expect(dialog).not.toHaveAttribute('data-enlarging', '', { timeout: 4000 })
+    await expect(dialog.locator('.static')).toHaveCount(0)
+    const width = () => dialog.locator('.tv__bigshot').evaluate(el => el.getBoundingClientRect().width)
+    const whole = await width()
+    // Keys and the bar's buttons zoom in; the stage then scrolls.
+    await page.keyboard.press('+')
+    await expect.poll(width).toBeGreaterThan(whole * 1.4)
+    expect(await dialog.locator('.tv__stage').evaluate(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)).toBe(true)
+    // Esc steps back to the whole screenshot first, still enlarged.
+    await page.keyboard.press('Escape')
+    await expect.poll(width).toBeLessThan(whole * 1.05)
+    await expect(dialog.locator('.tv__lightbox')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Zoom in' }).tap()
+    await expect.poll(width).toBeGreaterThan(whole * 1.4)
+    await expect(dialog.locator('.tv__zoom .doc__zoom-level')).toHaveText('150%')
+    await dialog.getByRole('button', { name: 'Zoom out' }).tap()
+    await expect.poll(width).toBeLessThan(whole * 1.05)
+    // Two fingers spread: it zooms in; pinched together: back out.
+    const at = (d, x = size.width / 2, y = size.height * 0.4) => [{ x: x - d / 2, y, id: 1 }, { x: x + d / 2, y, id: 2 }]
+    const pinch = async (from, to) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) })
+      for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / 8) })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await pinch(80, 200)
+    await expect.poll(width).toBeGreaterThan(whole * 1.4)
+    await pinch(200, 80)
+    await expect.poll(width).toBeLessThan(whole * 1.05)
+    // Zoomed in, the next screenshot arrives whole.
+    await page.keyboard.press('+')
+    await expect.poll(width).toBeGreaterThan(whole * 1.4)
+    await dialog.getByRole('button', { name: 'Next screenshot' }).tap()
+    await expect(dialog.locator('.tv__lightbox .tv__count')).toHaveText('02 / 08')
+    await expect.poll(width).toBeLessThan(whole * 1.05)
+    await expect(dialog.locator('.tv__zoom .doc__zoom-level')).toHaveText('100%')
+    await page.keyboard.press('Escape')
+    await expect(dialog.locator('.tv__lightbox')).toHaveCount(0, { timeout: 4000 })
+    await expect(dialog).toBeVisible()
+    await context.close()
+  })
+
   test(`${size.name}: the résumé zooms by button and pinch, drawn sharp`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
     const page = await context.newPage()
