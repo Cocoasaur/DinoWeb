@@ -1096,6 +1096,11 @@ html { overflow-x: clip; }
    and the channel's screen fades up round it (--arrive, 0 → 1) over the
    board, which still shows. */
 .tv__picture > .tv__flight { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; }
+/* Shown only while a flight is under way (every one marks the view with
+   data-flying or data-enlarging): landed, Chrome could keep its last frame
+   on screen despite the clear, a second copy of the enlarged picture bent a
+   little differently over the one at rest, doubling its edges. */
+.tv:not([data-flying]):not([data-enlarging]) .tv__flight { visibility: hidden; }
 .tv[data-flying] .tv__screen, .tv[data-flying] .tv__off { visibility: hidden; }
 .tv[data-flying] .tv__picture { background: color-mix(in srgb, var(--surface) calc(var(--arrive, 1) * 100%), transparent); }
 
