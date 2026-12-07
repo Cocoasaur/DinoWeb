@@ -196,15 +196,33 @@ function beamPieces(host: HTMLElement): HTMLElement[] {
   return host.textContent?.trim() ? [host] : []
 }
 
+// A host that is its own piece (its text not split) may be padded (a
+// finger-sized button, a menu row): its line goes under its letters, not
+// along its box's foot, which a hairline may run along.
+function underText(host: HTMLElement, box: DOMRect): void {
+  const range = document.createRange()
+  range.selectNodeContents(host)
+  const text = range.getBoundingClientRect()
+  // (Measured as drawn; the line is laid out in the host's own px.)
+  const scale = box.width / (host.offsetWidth || box.width || 1)
+  if (!text.width || !scale) return
+  host.style.setProperty('--beam-x', `${((text.left - box.left) / scale).toFixed(1)}px`)
+  host.style.setProperty('--beam-lift', `${Math.max(0, (box.bottom - text.bottom) / scale).toFixed(1)}px`)
+  host.style.setProperty('--beam-w', `${(text.width / scale).toFixed(1)}px`)
+}
+
 function light(host: HTMLElement): void {
   const pieces = beamPieces(host)
   if (!pieces.length) return
   const boxes = pieces.map(piece => piece.getBoundingClientRect())
+  // (Split since it was last lit: its pieces must not inherit the host's offsets.)
+  if (pieces[0] !== host) for (const name of ['--beam-x', '--beam-lift', '--beam-w']) host.style.removeProperty(name)
   const left = Math.min(...boxes.map(box => box.left))
   const right = Math.max(...boxes.map(box => box.right))
   const span = Math.max(1, right - left)
   pieces.forEach((piece, i) => {
     const box = boxes[i]
+    if (piece === host) underText(host, box)
     piece.classList.add('beam')
     piece.style.setProperty('--beam-in', `${(((box.left - left) / span) * BEAM).toFixed(3)}s`)
     piece.style.setProperty('--beam-out', `${(((right - box.right) / span) * BEAM).toFixed(3)}s`)

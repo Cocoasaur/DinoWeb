@@ -10,7 +10,7 @@ type Cover = { minX: number; maxX: number; minY: number; maxY: number }
 /** A cluster's content's extent, board px. */
 type Content = { x0: number; x1: number; y0: number; y1: number }
 type Insets = { top: number; right: number; bottom: number; left: number }
-export interface FlyOptions { duration?: number; ease?: string; instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean }
+export interface FlyOptions { duration?: number; ease?: string; instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean; at?: number }
 
 interface CameraOptions {
   /** The board's world: it holds the clusters, and the camera moves it. */
@@ -473,6 +473,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
         best = index
       }
     })
+    // (Pulled out past a side that leads on, the screen is still the
+    // section's until the pull is let go of, however near the next one is.)
+    if (pulled && pullFrom && clusters.includes(pullFrom)) best = clusters.indexOf(pullFrom)
     if (best !== nearest) {
       nearest = best
       onNearest?.(best, clusters[best])
@@ -630,14 +633,16 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   // The pose that frames `el` (a cluster, or something inside one): the
-  // cluster's column, and as close to `el` as the cluster's height allows.
-  function poseFor(el: Element): Pose | null {
+  // cluster's column, and as close to `el` (or to board height `at`, where
+  // a click landed) as the cluster's height allows.
+  function poseFor(el: Element, at?: number): Pose | null {
     const cluster = el.closest<HTMLElement>('[data-cluster-key]')
     const box = cluster && boxes.get(cluster)
     if (!box) return null
     const half = H / 2
     let y = box.y + half
-    if (el !== cluster) {
+    if (at !== undefined) y = at
+    else if (el !== cluster) {
       // (On screen it is drawn with the lean; take that back out.)
       const rect = el.getBoundingClientRect()
       y = cam.y + (look.y + rect.top + rect.height / 2 - H / 2) / cam.z
@@ -700,7 +705,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   function flyToElement(el: Element, options?: FlyOptions) {
-    const pose = poseFor(el)
+    const pose = poseFor(el, options?.at)
     if (!pose) return
     setOverview(false, { fly: false })
     flyTo(pose, options)
@@ -1045,13 +1050,17 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       flyTo(home, { busy: true })
     } else flyToElement(target, { busy: true })
   }
-  // In the overview, or zoomed out, a click on a cluster flies into it.
+  // In the overview, or zoomed out, a click on a cluster flies into it,
+  // to where it was clicked (as near as the section allows), not its top.
   const pick = (event: MouseEvent) => {
     if (!overview && !far) return
     const cluster = (event.target as Element | null)?.closest?.('[data-cluster-key]')
     if (!cluster) return
     swallow(event)
-    flyToElement(cluster, { busy: true })
+    // (The board height under the click: on screen it is drawn with the
+    // lean, so take that back out, as poseFor does.)
+    const at = cam.y + (look.y + event.clientY - H / 2) / cam.z
+    flyToElement(cluster, { busy: true, at })
   }
   const focus = (event: FocusEvent) => {
     const target = event.target as Element

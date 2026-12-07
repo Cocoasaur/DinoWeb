@@ -665,7 +665,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
             <header className="tv__top" aria-hidden={zoomed || undefined}>{head}{linkLine}</header>
             <div className="tv__tabs" role="tablist" aria-label="Show" aria-hidden={zoomed || undefined}>
               {tabs.map(([key, name]) => (
-                <button key={key} type="button" role="tab" className="tv__tab link label" data-lens="words" aria-selected={tab === key} onClick={() => setTab(key)} tabIndex={zoomed ? -1 : undefined}>{name}</button>
+                <button key={key} type="button" role="tab" className="tv__tab link label" data-lens="words" aria-selected={tab === key} onClick={() => setTab(key)} tabIndex={zoomed ? -1 : undefined}><span className="tv__tabname">{name}</span></button>
               ))}
             </div>
           </>

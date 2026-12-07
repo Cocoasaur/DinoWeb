@@ -55,20 +55,29 @@ LEADERSHIP = (
     ),
     (
         "Junior Developer", "Augustinian Developer Society, University of San Agustin", "Oct 2024 - Aug 2025",
-        "Provided setup and on-site technical support for organization events.",
-        "Participated in hackathons focused on real-world problems.",
+        "Helped maintain senior developers' outputs for organization events, with setup and on-site technical support.",
+        "Joined online hackathons focused on real-world problems.",
     ),
 )
+# Roles the résumé shows in full (the rest show their first bullet only).
+RESUME_FULL_ROLES = ("Junior Developer",)
 # (title, role, link, technologies, bullets...)
 PROJECTS = (
     (
         "ADS Website 2026", "Augustinian Developer Society",
         ("github.com/randrada-usa/ADS_website_2026", "https://github.com/randrada-usa/ADS_website_2026"),
-        "Nov 2026 - Present",
+        "Aug 2026 - Present",
         "Next.js, TypeScript, CSS",
         "Spearheaded the website's visual and UI/UX design.",
         "Built responsive front-end sections for the homepage and department pages.",
         "Refined navigation, activity filters, layouts, and interactive motion across the site.",
+    ),
+    (
+        "ICSLink", "Developer", None,
+        "Nov 2026 - Present",
+        "Next.js, TypeScript, Tailwind CSS, GSAP",
+        "Contributed to the UI/UX design, system flow, and implementation of the Institute of Computer Science website in the ICSLink monorepo.",
+        "Implemented the website's Officers and Showcase sections.",
     ),
     (
         "Quarto", "Design Lead and Full-Stack Developer", ("quarto-4d613.web.app", "https://quarto-4d613.web.app"),
@@ -105,6 +114,8 @@ PROJECTS = (
         "Created charts to present sales trends.",
     ),
 )
+# Projects whose tuple carries its own date after the link.
+DATED_PROJECTS = ("ADS Website 2026", "ICSLink")
 PROJECT_DATES = {
     "Quarto": "Apr 2026",
     "DinoWeb": "Oct 2026 - Nov 2026",
@@ -330,14 +341,14 @@ def add_leadership(document, comprehensive):
         paragraph.add_run(f" | {organization}")
         add_right_date(paragraph, dates)
         paragraph.paragraph_format.keep_with_next = True
-        for text in bullets if comprehensive else bullets[:1]:
+        for text in bullets if comprehensive or role in RESUME_FULL_ROLES else bullets[:1]:
             add_bullet(document, text)
 
 
 def add_project(document, project, comprehensive):
     title, role, link, *details = project
     project_date = None
-    if title == "ADS Website 2026":
+    if title in DATED_PROJECTS:
         project_date, technologies, *bullets = details
     else:
         technologies, *bullets = details
@@ -354,7 +365,7 @@ def add_project(document, project, comprehensive):
     technology = document.add_paragraph()
     technology.add_run("Technologies: ").italic = True
     technology.add_run(technologies)
-    if project_date:
+    if project_date and link:
         if title == "ADS Website 2026":
             technology.add_run(" | Role: UI/UX Design and Front-End Development | Repository: ")
         else:
