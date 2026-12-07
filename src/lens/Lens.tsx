@@ -5,9 +5,10 @@ import { createWarp, lensGeometry, bend, glassInsets, VIGNETTE, CURVATURE, type 
 import { rimOutline, RIM_BULGE, EDGE_FRINGE, EDGE_FRINGE_MAX_PX, EDGE_FRINGE_ALPHA } from './glass'
 import { canRecover, frameWindows, goFull, goLite, liteDrops, useQuality } from './quality'
 import { gsap } from '../motion/gsap'
-import { createBoardCamera } from '../board/camera'
+import { createBoardCamera, type BoardCamera } from '../board/camera'
 import type { Mode } from '../board/useMode'
 import { Cursor } from '../ui/Cursor'
+import { Signposts, type SignpostsHandle } from '../ui/Signposts'
 import '../board/board.css'
 import './lens.css'
 
@@ -273,7 +274,9 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
   const fields = useRef<SVGSVGElement>(null)
   const pictures = useRef<HTMLCanvasElement>(null)
   const view = useRef<HTMLDivElement>(null)
-  const pull = useRef<HTMLDivElement>(null)
+  // The board's camera, and the signposts it tells where it rests.
+  const board = useRef<BoardCamera | null>(null)
+  const signposts = useRef<SignpostsHandle>(null)
   // On the board the glass never scrolls: it is a fixed window with its
   // overflow clipped, and a browser bringing something into view (a focus,
   // a find-in-page) would otherwise slide everything, overlays included,
@@ -475,7 +478,6 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
     const paint = () => setScreen(overview || far ? 'night' : current?.dataset.screen ?? 'grey')
     const camera = createBoardCamera({
       world: page.current as Frame,
-      pullMarker: pull.current,
       onNearest(index, cluster) {
         current = cluster
         paint()
@@ -493,11 +495,18 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       onLayout() {
         warp.current?.invalidate()
       },
+      // At rest (or moving again): the signposts learn what lies beyond the
+      // screen's sides.
+      onRest(around) {
+        signposts.current?.show(around)
+      },
     })
+    board.current = camera
     if (cameraRef) cameraRef.current = camera
     warp.current?.invalidate()
     return () => {
       camera.destroy()
+      board.current = null
       if (cameraRef) cameraRef.current = null
       warp.current?.invalidate()
     }
@@ -559,18 +568,15 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
         {/* The curved hairlines (warp.ts). */}
         <svg ref={fields} className="lens__fields" aria-hidden="true" />
         <div ref={page} className="page" data-lens-frame="">{children}</div>
+        {/* On the board: what lies beyond the screen's sides, on demand
+            (Signposts.tsx). Under the views, the rim and the scanlines. */}
+        {mode === 'board' && <Signposts ref={signposts} hidden={viewOpen} onGo={(el, at) => board.current?.flyToElement(el, { busy: true, at })} />}
         {overlay}
         <Cursor />
       </div>
       <canvas ref={rim} className="lens__rim" aria-hidden="true" data-window={outline} />
       <img ref={rimView} className="lens__rim-view" alt="" aria-hidden="true" decoding="async" />
       <div ref={glass} className="lens__glass" aria-hidden="true" />
-      {/* Pulled past a section that leads on to another (camera.ts: LEADS):
-          how far the pull has gone, and where letting go will fly to. */}
-      <div ref={pull} className="lens__pull label" aria-hidden="true" hidden>
-        <span className="lens__pull-text">→ <span data-pull-name="" /></span>
-        <span className="lens__pull-hint">let go</span>
-      </div>
       {hud}
     </div>
   )

@@ -11,6 +11,12 @@ type Cover = { minX: number; maxX: number; minY: number; maxY: number }
 type Content = { x0: number; x1: number; y0: number; y1: number }
 type Insets = { top: number; right: number; bottom: number; left: number }
 export interface FlyOptions { duration?: number; ease?: string; instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean; at?: number }
+/** A side of the screen. */
+export type Side = 'left' | 'right' | 'up' | 'down'
+/** A section beyond one side of the screen, and the board height to arrive at in it (flyToElement's `at`). */
+export interface Beyond { el: HTMLElement; at: number }
+/** At rest: the section filling the screen, and the sections beyond its sides. */
+export interface Around { here: HTMLElement; beyond: Partial<Record<Side, Beyond>> }
 
 interface CameraOptions {
   /** The board's world: it holds the clusters, and the camera moves it. */
@@ -19,8 +25,13 @@ interface CameraOptions {
   onOverview?: (open: boolean) => void
   onLayout?: () => void
   onZoom?: (far: boolean) => void
-  /** The pull-to-continue marker (LEADS): its --pull, data-full and hidden are written here. */
-  pullMarker?: HTMLElement | null
+  /**
+   * The camera has come to rest on a section (what lies beyond each side of
+   * the screen), or has started moving again, by hand or in flight (null).
+   * Only on those changes, never per frame. The lean towards the pointer
+   * doesn't count as moving.
+   */
+  onRest?: (around: Around | null) => void
 }
 
 /** The board's camera (createBoardCamera). */
@@ -86,21 +97,29 @@ const GUIDE_Y = 0.1
 // above the glass's bottom edge (instead of GUIDE_Y past it, which left the
 // bottom half of the screen empty paper). Dragged further, it creeps and springs back.
 const CONTACT_BOTTOM_PAD = 0.04
-// A section with nothing beside it on that side of the board leads on to
-// another, if you mean it: pulled out past that side (by drag, wheel or the
-// arrow keys), a marker (the `pullMarker` option: "→ Contact") fills as the
-// pull goes on, and only letting go once it is full flies there; let go
-// sooner, it springs back. A fling never leads, nor does a nudge: flown
-// straight to Contact, a visitor who strayed there was lost.
-// (Certificates' lower part has open board to its right: Contact comes next.)
-const LEADS: Record<string, { right?: string }> = { certificates: { right: 'contact' } }
-const LEAD_PULL = 0.4 // share of the screen's width pulled past where it fills the screen: the marker is full
 // At rest the screen shows one section edge to edge, never the open board
 // between sections: the camera settles where the nearest cluster covers the
 // whole screen (the band the glass's rim hides along each side may run past
 // it), and the lean towards the pointer stays within that too. A cluster
 // smaller than the screen (zoomed out) is centred.
 const SNAP = true
+// Coming to rest between two sections of a column (the middle of the
+// screen within the column's width), it settles on one of them rather than
+// on a section beside the column: a sideways step out of the column counts
+// this many times as far as the same step up or down. (On a tall phone
+// screen the next column's side lay nearer than the next section down, and
+// a straight swipe down from home came to rest on About, to the side.) Out
+// in the open board between columns, every way counts the same.
+const SNAP_ACROSS = 2
+// A section counts as beyond a side of the screen (onRest) if it is the
+// nearest one past that side whose span covers at least this share of what
+// the screen shows across that side: beside the part of a tall section on
+// screen, not merely somewhere beside it (Certificates' foot has open board
+// to its right, so nothing is beyond its right side there).
+const BEYOND_OVERLAP = 0.4
+// …and lies within this share of a screen past that side: the next column
+// or the next section down, never one further off across open board.
+const BEYOND_REACH = 0.5
 // A section flown to keeps its content inside what the glass shows (its
 // glassInsets), with this share of the screen's width to spare: the flight
 // zooms out just enough if it wouldn't fit, and until the board is moved by
@@ -167,7 +186,7 @@ function rubber(value: number, min: number, max: number, range: number): number 
  * `onNearest(index, cluster)` reports the cluster nearest the middle, and
  * `onLayout()` that the clusters have been (re)placed.
  */
-export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom, pullMarker = null }: CameraOptions): BoardCamera {
+export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZoom, onRest }: CameraOptions): BoardCamera {
   const root = document.documentElement
   const cam: Pose = { x: 0, y: 0, z: 1 }
   const vel = { x: 0, y: 0 }
@@ -209,9 +228,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   const samples: { t: number; x: number; y: number }[] = []
   let movedAt = 0
   let moving = false
-  let pulled = 0 // how far the pull to the next section has filled (0–1)
-  let pullShown = -1 // as last written to the marker
-  let pullFrom: HTMLElement | null = null // the section being pulled out of
+  let resting = false // as last told to onRest
+  let restStale = false // the layout changed under a rest already told
 
   function layout() {
     W = window.innerWidth
@@ -230,6 +248,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const hero = (intro && boxes.get(intro)) ?? boxes.values().next().value
     if (hero) home = { x: hero.x + W / 2, y: hero.y + H / 2, z: 1 }
     written = ''
+    // (Told again what is around, from the new layout, at the next frame at rest.)
+    restStale = true
     onLayout?.()
   }
 
@@ -285,13 +305,20 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (minY > maxY) minY = maxY = b.y + b.h / 2
     return { minX, maxX, minY, maxY }
   }
+  // How much a sideways step to cluster `b`'s cover counts, from board x
+  // (SNAP_ACROSS): more only out of the column the middle of the screen is in.
+  function acrossWeightFor(x: number, b: Box): number {
+    if (x >= b.x && x <= b.x + b.w) return 1
+    for (const o of boxes.values()) if (x >= o.x && x <= o.x + o.w) return SNAP_ACROSS
+    return 1
+  }
   // The cluster whose cover is nearest (x, y) at zoom z, and that cover.
   function nearestCover(x: number, y: number, z: number): Cover | null {
     let best: Cover | null = null
     let bestDistance = Infinity
     for (const b of boxes.values()) {
       const c = coverOf(b, z)
-      const distance = (clamp(x, c.minX, c.maxX) - x) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
+      const distance = (acrossWeightFor(x, b) * (clamp(x, c.minX, c.maxX) - x)) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
       if (distance < bestDistance) {
         bestDistance = distance
         best = c
@@ -305,7 +332,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     let bestDistance = Infinity
     for (const [el, b] of boxes) {
       const c = coverOf(b, z)
-      const distance = (clamp(x, c.minX, c.maxX) - x) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
+      const distance = (acrossWeightFor(x, b) * (clamp(x, c.minX, c.maxX) - x)) ** 2 + (clamp(y, c.minY, c.maxY) - y) ** 2
       if (distance < bestDistance) {
         bestDistance = distance
         best = el
@@ -313,56 +340,54 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     return best
   }
-  // How far (screen px) `pose` is to the right of where section `el` fills
-  // the screen.
-  function pushedRight(el: HTMLElement, pose: Pose): number {
-    const box = boxes.get(el)
-    return box ? Math.max(0, (pose.x - coverOf(box, pose.z).maxX) * pose.z) : 0
+
+  // Whether the camera is at rest on a section: nothing moving it (by hand
+  // or in flight), nothing open, not zoomed out, and settled where it may
+  // rest. (The lean is display only: it never counts.)
+  function restingNow(): boolean {
+    if (drag?.moving || pinch || free || flight || keys.size || vel.x || vel.y || focused || overview || far || !boxes.size) return false
+    if (root.hasAttribute('data-view')) return false
+    const to = inside(cam)
+    return Math.abs(to.x - cam.x) < 0.5 && Math.abs(to.y - cam.y) < 0.5
   }
-  // How far the pull at `pose` has filled, shown on the marker. It is a pull
-  // out of the section the camera showed as it began, however near another
-  // one the raw pose has come (a section shorter than the screen sits close
-  // beside its neighbour).
-  function pullAt(pose: Pose) {
-    if (!pulled || !pullFrom) pullFrom = coverCluster(cam.x, cam.y, cam.z)
-    const to = pullFrom ? LEADS[pullFrom.dataset.clusterKey ?? '']?.right : undefined
-    const push = pullFrom && to && !(overview || far || focused || flight) ? pushedRight(pullFrom, pose) : 0
-    showPull(clamp(push / (LEAD_PULL * W), 0, 1), to)
-  }
-  function showPull(progress: number, to?: string) {
-    pulled = progress
-    if (!progress) pullFrom = null
-    if (!pullMarker) return
-    // (Written in steps, and only when it changes: it is one small element.)
-    const step = Math.round(progress * 40) / 40
-    if (step === pullShown) return
-    pullShown = step
-    pullMarker.hidden = step <= 0
-    if (step <= 0) {
-      pullMarker.removeAttribute('data-full')
-      return
+
+  // The section filling the screen, and the nearest section beyond each of
+  // the screen's sides (BEYOND_OVERLAP), with where to arrive in it: level
+  // with the screen beside it, at its foot above, at its top below.
+  function around(): Around | null {
+    const here = coverCluster(cam.x, cam.y, cam.z)
+    const at = here && boxes.get(here)
+    if (!here || !at) return null
+    const halfW = W / (2 * cam.z)
+    const halfH = H / (2 * cam.z)
+    const view = { x0: cam.x - halfW, x1: cam.x + halfW, y0: cam.y - halfH, y1: cam.y + halfH }
+    const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0))
+    const beyond: Partial<Record<Side, Beyond>> = {}
+    // (Per side: the best so far, as [gap, overlap]: the nearest wins, and
+    // of two as near, the one more of the screen is beside.)
+    const best: Partial<Record<Side, [number, number]>> = {}
+    const near = 1 // px: what touches counts as beyond
+    for (const [el, b] of boxes) {
+      if (el === here) continue
+      const across = overlap(b.y, b.y + b.h, view.y0, view.y1)
+      const along = overlap(b.x, b.x + b.w, view.x0, view.x1)
+      const offer = (side: Side, gap: number, share: number, reach: number, arrive: number) => {
+        if (gap < -near || gap > reach) return
+        const [bestGap, bestShare] = best[side] ?? [Infinity, 0]
+        if (gap > bestGap + near || (gap > bestGap - near && share <= bestShare)) return
+        best[side] = [gap, share]
+        beyond[side] = { el, at: arrive }
+      }
+      if (across >= BEYOND_OVERLAP * halfH * 2) {
+        offer('right', b.x - (at.x + at.w), across, BEYOND_REACH * halfW * 2, cam.y)
+        offer('left', at.x - (b.x + b.w), across, BEYOND_REACH * halfW * 2, cam.y)
+      }
+      if (along >= BEYOND_OVERLAP * halfW * 2) {
+        offer('down', b.y - (at.y + at.h), along, BEYOND_REACH * halfH * 2, b.y)
+        offer('up', at.y - (b.y + b.h), along, BEYOND_REACH * halfH * 2, b.y + b.h)
+      }
     }
-    const name = clusters.find(el => el.dataset.clusterKey === to)?.dataset.clusterName ?? to ?? ''
-    const label = pullMarker.querySelector('[data-pull-name]')
-    if (label && label.textContent !== name) label.textContent = name
-    pullMarker.style.setProperty('--pull', String(step))
-    pullMarker.toggleAttribute('data-full', step >= 1)
-  }
-  // A pull has been let go of: with the marker full, flies on to the section
-  // it leads to (true when it did); either way the marker goes.
-  function lead(): boolean {
-    const full = pulled >= 1
-    const from = pullFrom
-    showPull(0)
-    if (!full || !from || overview || far || focused || flight) return false
-    const to = LEADS[from.dataset.clusterKey ?? '']?.right
-    const target = to && clusters.find(el => el.dataset.clusterKey === to)
-    if (!target) return false
-    free = null
-    vel.x = vel.y = 0
-    keys.clear()
-    flyToElement(target, { busy: true })
-    return true
+    return { here, beyond }
   }
 
   // The nearest place the middle of the screen may rest at zoom z: where a
@@ -473,9 +498,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
         best = index
       }
     })
-    // (Pulled out past a side that leads on, the screen is still the
-    // section's until the pull is let go of, however near the next one is.)
-    if (pulled && pullFrom && clusters.includes(pullFrom)) best = clusters.indexOf(pullFrom)
     if (best !== nearest) {
       nearest = best
       onNearest?.(best, clusters[best])
@@ -489,8 +511,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const dy = (keys.has('ArrowDown') ? 1 : 0) - (keys.has('ArrowUp') ? 1 : 0)
       const wanted = { ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }
       Object.assign(cam, roaming(wanted))
-      // (Held against a side that leads on, the pull fills: keyup lets go.)
-      if (dx > 0 || pulled) pullAt(cam)
     }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
@@ -566,8 +586,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
         }
       }
       // Past the edge it springs back: while a fling coasts, to where it may
-      // roam; once it has stopped, onto a section (SNAP). (A fling never
-      // leads on: only a pull let go of when full does.)
+      // roam; once it has stopped, onto a section (SNAP).
       const target = vel.x || vel.y ? roaming(cam) : inside(cam)
       const pull = 1 - Math.exp(-dt / 0.12)
       for (const axis of ['x', 'y'] as const) {
@@ -579,6 +598,15 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       }
     }
     write()
+    // Come to rest, or moving again: say what is around (onRest).
+    if (onRest) {
+      const still = restingNow()
+      if (still !== resting || (still && restStale)) {
+        resting = still
+        restStale = false
+        onRest(still ? around() : null)
+      }
+    }
     if (moving && performance.now() - movedAt > MOVING_MS) {
       moving = false
       root.removeAttribute('data-moving')
@@ -598,7 +626,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   function flyTo(pose: { x: number; y: number; z?: number }, { duration = 1.1, ease = 'power3.inOut', instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true }: FlyOptions = {}) {
     stop()
     free = null
-    showPull(0)
     const to = inside({ ...pose, z: clamp(pose.z ?? cam.z, MIN_ZOOM / 2, maxZoom) })
     if (instant) {
       Object.assign(cam, to)
@@ -787,8 +814,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // past the outer edge does it spring back, in tick().
   function settle() {
     free = null
-    // (A wheel gesture pulling past a side that leads on ends here.)
-    if (pulled) lead()
   }
 
   function settleSoon(delay: number) {
@@ -856,7 +881,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     }
     drag = null
     vel.x = vel.y = 0
-    showPull(0)
     cam.x += look.x / cam.z
     cam.y += look.y / cam.z
     look.x = look.y = 0
@@ -942,7 +966,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     drag.lastX = event.clientX
     drag.lastY = event.clientY
     Object.assign(cam, rubbered(loose))
-    pullAt({ ...loose, z: cam.z })
     const now = performance.now()
     samples.push({ t: now, x: cam.x, y: cam.y })
     while (samples.length && now - samples[0].t > 90) samples.shift()
@@ -979,8 +1002,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       vel.x = (last.x - first.x) / span
       vel.y = (last.y - first.y) / span
     }
-    // Pulled out past a side that leads on, and let go when full: on to that section.
-    if (lead()) return
     if (!vel.x && !vel.y) settleSoon(120)
   }
 
@@ -999,8 +1020,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       loose.x += (event.deltaX * unit) / cam.z
       loose.y += (event.deltaY * unit) / cam.z
       Object.assign(cam, rubbered(loose))
-      // (The pull fills while the gesture goes on; settle() lets go.)
-      pullAt({ ...loose, z: cam.z })
     }
     settleSoon(180)
   }
@@ -1025,7 +1044,6 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   const keyup = (event: KeyboardEvent) => {
     if (!keys.delete(event.key) || keys.size) return
-    if (lead()) return
     settleSoon(150)
   }
 
@@ -1153,9 +1171,8 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       world.removeEventListener('click', pick, true)
       world.removeEventListener('focusin', focus)
       fingers.clear()
-      showPull(0)
-    pinch = null
-    for (const name of ['data-board', 'data-dragging', 'data-overview', 'data-far', 'data-flying', 'data-moving']) root.removeAttribute(name)
+      pinch = null
+      for (const name of ['data-board', 'data-dragging', 'data-overview', 'data-far', 'data-flying', 'data-moving']) root.removeAttribute(name)
       world.style.transform = ''
       world.lensScale = 1
       delete world.lensOrigin

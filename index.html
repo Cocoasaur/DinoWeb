@@ -187,7 +187,8 @@
       var RETRY_KEY = 'boot-retries'
       var retries = 0
       try { retries = Number(sessionStorage.getItem(RETRY_KEY)) || 0 } catch (error) { retries = 0 }
-      // The OSD's letters, 5 × 7 pixels each.
+      // The OSD's letters, 5 × 7 pixels each. (src/ui/pixelType.ts has a copy
+      // for the site's own OSD lettering, the edge signposts: change both.)
       var GLYPHS = {
         A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
         B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
