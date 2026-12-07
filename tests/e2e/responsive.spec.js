@@ -140,3 +140,43 @@ for (const viewport of VIEWPORTS) {
     expect(errors).toEqual([])
   })
 }
+
+// Samsung Internet's fixed layers are taller than its innerHeight while its
+// bars show. The glass (--view-h) stops at innerHeight, and so must the board
+// behind it: no strip of flat page between the rim and the browser's toolbar.
+// (The board's page is a fixed layer, which its parent's overflow can't cut:
+// lens.css contains the view's paint instead.) Stood in for here by a glass
+// shorter than the screen.
+test.describe('phone board', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('nothing of the board shows below the glass', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })
+    await expect(page.locator('.lens')).toHaveAttribute('data-mode', 'board')
+    await page.keyboard.press('3')
+    await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+    await page.waitForTimeout(800)
+    const below = 60
+    const glass = await page.evaluate(gap => {
+      const height = innerHeight - gap
+      document.documentElement.style.setProperty('--view-h', `${height}px`)
+      return height
+    }, below)
+    // (The Experience rows run past the screen's bottom here, so the strip
+    // would show them.)
+    const under = await page.evaluate(top => [...document.querySelectorAll('#experience .exp__row')].some(row => row.getBoundingClientRect().bottom > top), glass)
+    expect(under, 'board content reaches past the glass').toBe(true)
+    const hits = await page.evaluate(([top, gap]) => {
+      const out = []
+      for (let y = top + 2; y < top + gap; y += 8) {
+        for (const x of [innerWidth * 0.2, innerWidth / 2, innerWidth * 0.8]) {
+          const el = document.elementFromPoint(x, y)
+          if (el?.closest('.page, .lens__view')) out.push(`${Math.round(x)},${Math.round(y)}: ${el.className.baseVal ?? el.className}`)
+        }
+      }
+      return out
+    }, [glass, below])
+    expect(hits, 'page under the glass\'s bottom').toEqual([])
+  })
+})
