@@ -214,4 +214,33 @@ export const PROJECTS: Project[] = [
         // an event, creating one, the scanner, members and reports.
         images: gallery('icslink', ['ICSLink1', 'ICSLink2', 'ICSLink3', 'ICSLink4', 'ICSLink5', 'ICSLink6']),
     },
+    {
+        id: '08',
+        slug: 'ads-website',
+        title: 'ADS Website',
+        category: 'Organization website',
+        role: 'UI/UX Lead',
+        status: 'Live',
+        summary: "The Augustinian Developer Society's website: who it is, its journey, its initiatives and events, and its departments.",
+        description: "The Augustinian Developer Society's public website at the University of San Agustin. It tells the society's story from its start as a Google Developer Student Club, shows the communities it has built alongside, its initiatives and events, and the five departments that run it. I started its design and lead it.",
+        contribution: [
+            "Started the design: V0, the first version of the site",
+            "Responsive navigation: the compact and full-screen phone menus, the section menu and its active states",
+            "The hero, the About purpose bento and the partners logo marquee",
+            "Unified initiatives and events, with grouped activity filters",
+            "The type scale and solid brand colours from the APPLIED style guide; WebP images and high-quality portraits",
+            "Responsive fixes across the homepage, the department pages and the footer",
+        ],
+        team: { size: 4, commits: [98, 235] },
+        stack: ['Next.js', 'TypeScript', 'GSAP', 'Sanity'],
+        links: { live: 'https://ads-usa.vercel.app', repo: 'https://github.com/randrada-usa/ADS_website_2026' },
+        story: {
+            problem: 'The society had grown from a Google Developer Student Club into five departments and many partner communities, with nowhere that told the whole story.',
+            architecture: 'A Next.js site with GSAP motion and content kept in Sanity: the home page walks through About, Our Journey, partners, initiatives and events, the team, the departments and an FAQ, with About, Initiatives and Team pages of their own. I designed it from the first version and lead its UI/UX.',
+            impact: 'Live at ads-usa.vercel.app.',
+        },
+        diagram: ['Hero', 'About', 'Our Journey', 'Partners', 'Initiatives and events', 'Departments'],
+        metrics: [],
+        images: gallery('ads_website', ['ADS1', 'ADS2', 'ADS3', 'ADS4', 'ADS5', 'ADS6']),
+    },
 ];

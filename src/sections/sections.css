@@ -169,7 +169,7 @@ em { font-style: normal; color: var(--accent); }
 
 /* ---------- Works: the channel guide (no boxes) ---------- */
 .works { position: relative; padding: var(--margin); }
-.works--board { height: 150vw; }
+.works--board { height: 175vw; }
 .works__head { display: grid; gap: 0.4vw; }
 .works__title { font-size: var(--t-xl); }
 .works__all { position: absolute; left: var(--inset); bottom: 4vw; font-size: var(--t-m); }
@@ -1123,14 +1123,20 @@ html { overflow-x: clip; }
   padding: 0;
   border: 0;
   background: none;
-  box-shadow: inset 0 -2px 0 transparent;
   color: var(--muted);
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
 }
-[data-layout='page'] .tv__tab[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
+[data-layout='page'] .tv__tab[aria-selected='true'] { color: var(--ink); }
+/* The chosen tab is underlined under its own words, not along the hairline
+   below the tabs: that is a separator. (On each bent word, once the lens
+   splits them, so the line curves with them.) */
+[data-layout='page'] .tv__tab :is(.tv__tabname:not(:has(.lens-unit)), .lens-unit) { padding-bottom: 0.12em; }
+[data-layout='page'] .tv__tab[aria-selected='true'] :is(.tv__tabname:not(:has(.lens-unit)), .lens-unit) {
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / 100% 2px;
+}
 /* (Both in the one cell; the tab not shown is hidden, still laid out, so a
    screenshot flying home from it lands where it belongs.) */
 [data-layout='page'] .tv__picture[data-tab] > :is(.tv__media, .tv__notes) { grid-row: 3; grid-column: 1; min-height: 0; }

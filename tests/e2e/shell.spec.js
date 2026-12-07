@@ -382,7 +382,7 @@ test('the board: works are bare pictures; one opens full screen as a channel', a
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('#works .work')).toHaveCount(7)
+  await expect(page.locator('#works .work')).toHaveCount(8)
   await expect(page.locator('.panel')).toHaveCount(0)
   // (Keys steer the camera once the boot screen has gone.)
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -1037,13 +1037,40 @@ test('zoomed out, the magnifier picks a section to fly into, as in the overview'
   await expect(page.locator('html')).toHaveAttribute('data-far', '')
   await expect(page.locator('html')).not.toHaveAttribute('data-overview', '')
   // Over a section, the magnifying glass.
-  const craft = await page.locator('#craft').boundingBox()
+  const box = await page.locator('#craft').boundingBox()
+  // (Its middle where it is on screen: zoomed out, it may run past the screen's foot.)
+  const top = Math.max(box.y, 0)
+  const craft = { x: box.x, width: box.width, y: top, height: Math.min(box.y + box.height, sizes[0].height - 20) - top }
   await page.mouse.move(craft.x + craft.width / 2, craft.y + craft.height / 2, { steps: 3 })
   await expect(page.locator('svg.cursor')).toHaveAttribute('data-kind', 'zoom')
-  // A click flies into it, and the normal controls come back.
+  // A click flies into it, to where it was clicked, and the normal controls come back.
   await page.mouse.click(craft.x + craft.width / 2, craft.y + craft.height / 2)
-  await expect(page.locator('#craft-title')).toBeInViewport({ timeout: 4000 })
   await expect(page.locator('html')).not.toHaveAttribute('data-far', '', { timeout: 4000 })
+  await expect(page.locator('#craft')).toBeInViewport({ timeout: 4000 })
+})
+
+test('zoomed out, a click flies to where it landed in the section, not to the section\'s top', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await page.mouse.move(720, 450)
+  await page.waitForLoadState('networkidle')
+  const H = sizes[0].height
+  for (const [share, end] of [[0.92, 'foot'], [0.08, 'head']]) {
+    await page.keyboard.press('m')
+    await expect(page.locator('html')).toHaveAttribute('data-overview', '')
+    await page.waitForTimeout(1500)
+    const certs = await page.locator('#certificates').boundingBox()
+    await page.mouse.click(certs.x + certs.width / 2, certs.y + certs.height * share)
+    await expect(page.locator('html')).not.toHaveAttribute('data-overview', '', { timeout: 4000 })
+    await expect(page.locator('html')).not.toHaveAttribute('data-flying', '', { timeout: 4000 })
+    await page.waitForTimeout(600)
+    // (Certificates is taller than the screen: clicked near its foot, its
+    // foot shows; near its head, its head.)
+    const box = await page.locator('#certificates').boundingBox()
+    if (end === 'foot') expect(Math.abs(box.y + box.height - H), 'its foot at the screen\'s foot').toBeLessThan(H * 0.15)
+    else expect(Math.abs(box.y), 'its head at the screen\'s head').toBeLessThan(H * 0.15)
+  }
 })
 
 test('a certificate flies off its card into full screen as the camera zooms in, with no static', async ({ page }) => {
@@ -2168,7 +2195,7 @@ test('works: Pungolay sa Panay is the sixth channel, and no two cards overlap on
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-  await expect(page.locator('#works .work')).toHaveCount(7)
+  await expect(page.locator('#works .work')).toHaveCount(8)
   const boxes = await page.locator('#works .work').evaluateAll(cards => cards.map(card => ({ x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight })))
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
@@ -3447,8 +3474,8 @@ for (const size of [...PHONES, { width: 812, height: 375, name: 'phone on its si
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    // ICSLink, the last channel: its notes run longer than their box.
-    await tapOn(page, page.locator('#works .work').last().locator('button, a').first())
+    // ICSLink: its notes run longer than their box.
+    await tapOn(page, page.locator('#works .work[data-slug="icslink"]').locator('button, a').first())
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 8000 })
     await page.waitForTimeout(2500)
     const info = page.locator('.tv__info')
@@ -3458,6 +3485,14 @@ for (const size of [...PHONES, { width: 812, height: 375, name: 'phone on its si
     })
     // (Side by side on a short screen: the notes start at the top of their column.)
     if (!place.side) expect(place.info.top, 'the notes start at the hairline').toBeGreaterThanOrEqual(place.tabs.bottom - 1)
+    // The chosen tab is underlined under its words, above the hairline, which only separates.
+    const under = await page.locator('.tv__tab[aria-selected="true"]').evaluate(tab => {
+      const marks = [...tab.querySelectorAll('.lens-unit, .tv__tabname')].filter(el => getComputedStyle(el).backgroundImage !== 'none')
+      return { n: marks.length, bottom: Math.max(...marks.map(el => el.getBoundingClientRect().bottom)), shadow: getComputedStyle(tab).boxShadow }
+    })
+    expect(under.n, 'an underline under the chosen tab\'s words').toBeGreaterThan(0)
+    expect(under.bottom, 'above the tabs\' hairline').toBeLessThan(place.tabs.bottom - 4)
+    expect(under.shadow, 'not drawn along the tab\'s foot').toBe('none')
     const rail = page.locator('.tv__rail')
     // (A tablet's taller box may hold them all: then there is no dial.)
     if (await info.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
@@ -3474,3 +3509,36 @@ for (const size of [...PHONES, { width: 812, height: 375, name: 'phone on its si
     await context.close()
   })
 }
+
+// Pointed at, a link's beam line runs under its letters, never along its
+// (padded) box's foot, where a hairline may run: hairlines only separate.
+test('the beam line runs under a link\'s words, not along its box\'s foot', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  await page.waitForLoadState('networkidle')
+  const hosts = page.locator('.plate__callout a')
+  const n = await hosts.count()
+  expect(n).toBeGreaterThan(3)
+  for (let i = 0; i < n; i++) {
+    const host = hosts.nth(i)
+    if (!(await host.isVisible())) continue
+    await host.hover()
+    await expect(host).toHaveAttribute('data-lit', '')
+    await page.waitForTimeout(400)
+    const gaps = await host.evaluate(el => {
+      const pieces = el.classList.contains('beam') ? [el] : [...el.querySelectorAll('.beam')]
+      return pieces.map(piece => {
+        const box = piece.getBoundingClientRect()
+        const scale = box.width / (piece.offsetWidth || box.width || 1)
+        const line = box.bottom - (parseFloat(getComputedStyle(piece).getPropertyValue('--beam-lift')) || 0) * scale
+        const range = document.createRange()
+        range.selectNodeContents(piece)
+        return Math.round(line - range.getBoundingClientRect().bottom)
+      })
+    })
+    expect(gaps.length).toBeGreaterThan(0)
+    for (const gap of gaps) expect(Math.abs(gap), 'the line sits at its letters\' foot').toBeLessThanOrEqual(8)
+    await page.mouse.move(5, 5)
+  }
+})

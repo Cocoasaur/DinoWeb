@@ -66,7 +66,7 @@ PROJECTS = (
     (
         "ADS Website 2026", "Augustinian Developer Society",
         ("github.com/randrada-usa/ADS_website_2026", "https://github.com/randrada-usa/ADS_website_2026"),
-        "Nov 2026 - Present",
+        "Aug 2026 - Present",
         "Next.js, TypeScript, CSS",
         "Spearheaded the website's visual and UI/UX design.",
         "Built responsive front-end sections for the homepage and department pages.",
