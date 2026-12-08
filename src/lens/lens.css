@@ -9,6 +9,7 @@
 .lens[data-screen='green'] { --screen: var(--screen-green); }
 .lens[data-screen='graphite'] { --screen: var(--screen-graphite); }
 .lens[data-screen='paper'] { --screen: var(--screen-paper); }
+.lens[data-screen='git'] { --screen: var(--screen-git); }
 .lens[data-screen='night'] { --screen: var(--screen-night); }
 
 .lens__screen {
@@ -86,27 +87,32 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
 }
 /* Edge signposts (Signposts.tsx): the CRT's own OSD lettering at the middle
    of a side, naming the section beyond it. On the glass, under the rim and
-   its scanlines; never there at rest: a side's shows while the pointer is
-   near it (by finger, briefly, on the first few arrivals). In the section's
-   own ink, faint, with a thin knock-out outline in the section's own colour
-   (as an OSD keeps its letters legible over the picture; no box, no glow).
-   It types on from its chevron and fades away. Tunables: --signpost-alpha
-   (the ink, shown), --signpost-outline (the knock-out's strength),
+   its scanlines; never there at rest: all show while the board is dragged
+   and are gone the instant it is let go, and with a mouse a side's shows
+   while the pointer is near it. White, blended as a difference with
+   whatever lies behind it, so it is always the inverse of the picture
+   under it, the field it names, the field it is leaving or the dark
+   between: it adapts by itself, frame by frame, in the compositor (no
+   sampling, no script; nothing at all while hidden). No box, no glow.
+   It types on from its chevron and is gone at once. Tunables: --signpost-alpha
+   (the ink, shown),
    --signpost-in (the type-on), --signpost-wait (before it starts: a pointer
    only passing by the edge doesn't wake it), --signpost-out (the fade). */
 .signposts {
-  --signpost-alpha: 0.72;
-  --signpost-outline: 0.85;
+  --signpost-alpha: 0.9;
   --signpost-in: 0.16s;
   --signpost-wait: 0.12s;
-  --signpost-out: 0.18s;
+  --signpost-out: 0s; /* (gone the instant a drag ends) */
   position: fixed;
   inset: 0;
   bottom: auto;
   z-index: 20;
   height: var(--view-h, 100%);
   pointer-events: none;
-  color: var(--ink);
+  color: #fff;
+  /* (On the layer, not each post: the layer is its own stacking context,
+     so only it can blend with the picture under it.) */
+  mix-blend-mode: difference;
 }
 .signpost {
   position: absolute;
@@ -123,11 +129,6 @@ html[data-page], html[data-page] body { overflow: hidden; overscroll-behavior: n
 .signpost path {
   fill: currentColor;
   fill-opacity: var(--signpost-alpha);
-  stroke: var(--surface);
-  stroke-opacity: var(--signpost-outline);
-  stroke-width: 3px; /* (twice Signposts.tsx OUTLINE: half of it is under the fill) */
-  stroke-linejoin: round;
-  paint-order: stroke fill;
 }
 .signpost[data-on] {
   opacity: 1;

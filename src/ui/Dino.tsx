@@ -15,6 +15,10 @@ const OFFSETS: Record<string, [number, number]> = Object.fromEntries(FACETS.map(
   const length = Math.hypot(dx, dy) || 1
   return [item.name, [dx / length, dy / length]]
 }))
+// How much farther a facet steps out when everything explodes. The snout
+// heads almost the same way as the crown and jaw beside it, so at the
+// common reach its seams barely open: it goes nearly twice as far.
+const SPREAD: Record<string, number> = { snout: 1.9 }
 const NECK = '264px 268px' // where the head turns
 const FEET = '228px 520px' // where the whole dino leans from
 
@@ -193,8 +197,9 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
     const facets = root.current?.querySelectorAll<SVGPolygonElement>('.dino__facet') ?? []
     facets.forEach(facet => {
       const out = active === 'all' || (active && facet.dataset.section === active)
-      const [cx, cy] = OFFSETS[facet.dataset.name ?? ''] ?? [0, 0]
-      const reach = active === 'all' ? 26 : 18
+      const name = facet.dataset.name ?? ''
+      const [cx, cy] = OFFSETS[name] ?? [0, 0]
+      const reach = active === 'all' ? 26 * (SPREAD[name] ?? 1) : 18
       gsap.to(facet, { x: out ? cx * reach : 0, y: out ? cy * reach : 0, duration: out ? 0.4 : 0.5, ease: out ? 'steps(4)' : 'power3.out', overwrite: 'auto' })
     })
   }, [active, reducedMotion])

@@ -4,7 +4,6 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
 import { Static, type StaticHandle } from '../ui/Static'
 import { BentImage } from '../ui/BentImage'
-import { Arrow } from '../ui/Arrow'
 import { DOCUMENTS } from '../content/experience'
 import { two } from '../ui/format'
 
@@ -157,7 +156,7 @@ export function DocView({ id, onClose }: { id: string; onClose: () => void }) {
           <button type="button" className="link doc__zoom-level" onClick={() => zoomTo(0)} aria-label={`Zoom ${Math.round(ZOOMS[zoom] * 100)}%, reset`} data-lens-whole=""><span aria-live="polite">{Math.round(ZOOMS[zoom] * 100)}%</span></button>
           <button type="button" className="link" onClick={() => zoomTo(zoom + 1)} disabled={zoom === ZOOMS.length - 1} aria-label="Zoom in">+</button>
         </span>
-        <a className="link label--ink" href={doc.href} download={doc.filename}>download pdf <Arrow /></a>
+        <a className="link label--ink" href={doc.href} download={doc.filename}>download pdf</a>
         <button ref={close} type="button" className="doc__close link" onClick={dismiss}>[esc] close</button>
       </div>
     </div>

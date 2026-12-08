@@ -78,7 +78,8 @@ float mark(float id, vec2 q, float w) {
   if (id < 3.5) return min(length(q + vec2(0.085)) - max(0.055, w * 1.2), length(q - vec2(0.085)) - max(0.036, w));
   if (id < 4.5) return abs(length(q) - 0.11) - max(0.024, w);
   if (id < 5.5) return box(q, vec2(0.15, max(0.026, w)));
-  return abs(box(q, vec2(0.1))) - max(0.024, w);
+  if (id < 6.5) return abs(box(q, vec2(0.1))) - max(0.024, w);
+  return box(q, vec2(max(0.05, w)));
 }
 
 // One grid of marks, cell board px apart; px: board px per screen px.
@@ -189,8 +190,9 @@ const UNIFORMS = ['uQuad', 'uView', 'uAspect', 'uK', 'uAmount', 'uDpr', 'uCount'
 
 // Each tone's mark (index.css [data-screen]): home's dot (ntch's own), works'
 // plus, craft's triangle, about's paired dots, certificates' ring,
-// experience's dash, contact's square. Night has its own texture (−1).
-export const MARKS: Record<string, number> = { grey: 0, blue: 1, green: 2, graphite: 3, butter: 4, rose: 5, paper: 6, night: -1 }
+// experience's dash, contact's square, contributions' filled cell (a day on
+// the calendar). Night has its own texture (−1).
+export const MARKS: Record<string, number> = { grey: 0, blue: 1, green: 2, graphite: 3, butter: 4, rose: 5, paper: 6, git: 7, night: -1 }
 export const MAX_FIELDS = 8
 const EASE = 0.6 // seconds: the open screen changing colour (was the CSS transition)
 

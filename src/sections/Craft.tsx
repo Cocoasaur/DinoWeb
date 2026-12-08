@@ -7,7 +7,7 @@ import { MANIFESTO } from '../content/profile'
 export default function Craft() {
   return (
     <section id="craft" className="craft" data-screen="rose" data-cluster-key="craft" data-cluster-name="Craft" aria-labelledby="craft-title">
-      <p className="label" data-lens="words" data-r="scramble">[05] craft — how i work</p>
+      <p className="label" data-lens="words" data-r="scramble">[06] craft — how i work</p>
       <h2 id="craft-title" className="craft__title display" data-lens="words" data-r="chars">Craft</h2>
       <ol className="craft__list">
         {MANIFESTO.principles.map(principle => (

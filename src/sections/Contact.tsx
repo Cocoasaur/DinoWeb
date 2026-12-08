@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { Arrow } from '../ui/Arrow'
 import { PROFILE, CONTACT } from '../content/profile'
 import { DOCUMENTS } from '../content/experience'
 
@@ -63,7 +62,7 @@ export default function Contact({ onOpenDocument }: { onOpenDocument?: (id: stri
   const mail = useFitMail()
   return (
     <footer id="contact" className="contact" data-screen="paper" data-cluster-key="contact" data-cluster-name="Contact" aria-labelledby="contact-title">
-      <p className="label" data-lens="words" data-r="scramble">[06] contact — say hello</p>
+      <p className="label" data-lens="words" data-r="scramble">[07] contact — say hello</p>
       <h2 id="contact-title" className="sr-only">Contact</h2>
 
       <a ref={mail} className="contact__mail display" href={`mailto:${CONTACT.email}`} aria-label={`Email ${CONTACT.email}`} data-cursor="arrow" style={{ '--longest': LONGEST }}>
@@ -74,7 +73,7 @@ export default function Contact({ onOpenDocument }: { onOpenDocument?: (id: stri
       <div className="contact__foot" data-rule="top">
         <ul data-lens="words" data-r="lines">
           {CONTACT.socials.map(social => (
-            <li key={social.label}><a className="link" href={social.href} target="_blank" rel="noreferrer"><span>{social.label.toLowerCase()}</span> <Arrow /></a></li>
+            <li key={social.label}><a className="link" href={social.href} target="_blank" rel="noreferrer"><span>{social.label.toLowerCase()}</span></a></li>
           ))}
         </ul>
         <ul data-lens="words" data-r="lines">
@@ -83,7 +82,7 @@ export default function Contact({ onOpenDocument }: { onOpenDocument?: (id: stri
               if (!onOpenDocument) return
               event.preventDefault()
               onOpenDocument(item.id, event.currentTarget)
-            }}><span>{item.label.toLowerCase()}</span> <Arrow /></a></li>
+            }}><span>{item.label.toLowerCase()}</span></a></li>
           ))}
         </ul>
         <p className="label" data-lens="words" data-r="lines">{PROFILE.location.split(',')[0].toLowerCase()} · {PROFILE.coordinates.label}<br />{PROFILE.replyTime.toLowerCase()}</p>

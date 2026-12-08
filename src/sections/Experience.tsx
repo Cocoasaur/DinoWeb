@@ -1,4 +1,3 @@
-import { Arrow } from '../ui/Arrow'
 import { LEADERSHIP, DOCUMENTS } from '../content/experience'
 
 /**
@@ -29,7 +28,7 @@ export default function Experience({ onOpenDocument }: { onOpenDocument?: (id: s
             event.preventDefault()
             onOpenDocument(item.id, event.currentTarget)
           }}>
-            <span data-zoom-on="">{item.label.toLowerCase()}</span> <span className="label">view · {item.pages}p</span> <Arrow />
+            <span data-zoom-on="">{item.label.toLowerCase()}</span> <span className="label">view · {item.pages}p</span>
           </a>
         ))}
       </p>

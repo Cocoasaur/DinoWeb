@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Photo } from '../ui/Photo'
 import { loopType } from '../motion/text'
 import { Chess } from './Chess'
@@ -19,9 +19,17 @@ const STATEMENT = `A computer science student in ${CITY} who blends logic with i
  * chessboards of big icons, and school.
  */
 export default function About() {
+  // The toolkit group shown where it is paged by tabs (a phone on its side,
+  // sections.css): everywhere else every group shows and the tabs stay out.
+  const [picked, setPicked] = useState(TOOLKIT[0].id)
+  const pick = (id: string) => {
+    setPicked(id)
+    // (The page grew or shrank under the glass: it measures again.)
+    requestAnimationFrame(() => document.dispatchEvent(new Event('lens:measure')))
+  }
   return (
     <section id="about" className="about" data-screen="graphite" data-cluster-key="about" data-cluster-name="About" aria-labelledby="about-title">
-      <p className="label" data-lens="words" data-r="scramble">[03] about</p>
+      <p className="label" data-lens="words" data-r="scramble">[04] about</p>
       <h2 id="about-title" className="about__statement display display--light" data-lens="words" data-r="lines" style={{ '--longest': longestWord(STATEMENT) }}>
         A computer science student in {CITY} who blends <em>logic</em> with <em>imagination</em> — and learns by shipping.
       </h2>
@@ -42,7 +50,24 @@ export default function About() {
           <h3 className="label" data-lens="words" data-r="scramble">toolkit</h3>
         </div>
         <div className="chess">
-          {TOOLKIT.map(group => <Chess key={group.id} group={group} />)}
+          <div className="chess__tabs" role="tablist" aria-label="Toolkit">
+            {TOOLKIT.map(group => (
+              <button
+                key={group.id}
+                type="button"
+                role="tab"
+                id={`tool-tab-${group.id}`}
+                aria-controls={`tools-${group.id}`}
+                aria-selected={picked === group.id}
+                className="chess__tab label"
+                data-lens="words"
+                onClick={() => pick(group.id)}
+              >
+                {group.title}
+              </button>
+            ))}
+          </div>
+          {TOOLKIT.map(group => <Chess key={group.id} group={group} id={`tools-${group.id}`} picked={picked === group.id} />)}
         </div>
       </div>
 

@@ -1,4 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
+
+const test = base.extend(stubFixtures)
 
 // The maintenance lock (scripts/maintenance.sh). Runs only against a locked
 // build: VITE_MAINTENANCE=on npm run build, then PLAYWRIGHT_MAINTENANCE=1.

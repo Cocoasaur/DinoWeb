@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
+
+const test = base.extend(stubFixtures)
 import { EDGE_FRINGE, lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
 
 // ntch.design's CRT shader, transcribed: a screen uv shows the page at warped.

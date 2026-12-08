@@ -7,7 +7,6 @@ import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
 import { useZoomGestures } from '../hooks/useZoomGestures'
 import { BentImage } from '../ui/BentImage'
-import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
 import { SKILL_GROUPS } from '../content/skills'
 import { two, longestWord } from '../ui/format'
@@ -677,7 +676,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   // The live site and the repository. (Stacked, under the title, on both tabs.)
   const linkLine = links.length > 0 && (
     <p className="tv__links" data-in="" data-lens="words">
-      {links.map(([text, href]) => <a key={text} className="link" href={href} target="_blank" rel="noreferrer" tabIndex={zoomed ? -1 : undefined}>{text} <Arrow /></a>)}
+      {links.map(([text, href]) => <a key={text} className="link" href={href} target="_blank" rel="noreferrer" tabIndex={zoomed ? -1 : undefined}>{text}</a>)}
     </p>
   )
   // The channels either side (↑ ↓), their names swiping where long.

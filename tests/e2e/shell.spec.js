@@ -1,10 +1,12 @@
 import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
 import { EDGE_FRINGE } from '../../src/lens/glass.js'
 
 // Every visit waits for the loading screen to lift (the site mounts its
 // sections one by one behind it) before a test looks around, except the
 // tests about the loading screen itself.
 const test = base.extend({
+  ...stubFixtures,
   page: async ({ page }, provide, info) => {
     if (!/loading screen/.test(info.title)) {
       const goto = page.goto.bind(page)
@@ -27,7 +29,7 @@ const pageTop = page => page.evaluate(sel => (document.querySelector(sel) ?? doc
 
 // Phones and tablets get the board too, moved by finger (camera.js), as a
 // finger would: CDP touches. `bring` flies to an element's section by its
-// key (1–7), then drags slowly (no fling) until the element sits in the
+// key (1–8), then drags slowly (no fling) until the element sits in the
 // middle of the glass; `tapOn` then taps it.
 const touchOf = async page => {
   const cdp = await page.context().newCDPSession(page)
@@ -94,7 +96,7 @@ test.beforeEach(async ({ page }, info) => {
 })
 
 const sizes = [{ width: 1440, height: 900 }, { width: 390, height: 844 }]
-const SECTIONS = ['top', 'works', 'experience', 'about', 'certificates', 'craft', 'contact']
+const SECTIONS = ['top', 'works', 'experience', 'contributions', 'about', 'certificates', 'craft', 'contact']
 
 test('the page loads with its sections, navigation and no errors', async ({ page }) => {
   const errors = []
@@ -108,8 +110,8 @@ test('the page loads with its sections, navigation and no errors', async ({ page
     await expect(page.locator('html')).toHaveAttribute('data-dinoweb-shell', '2')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('John Jessienel Arquesola')
     for (const id of SECTIONS) await expect(page.locator(`#${id}`)).toHaveCount(1)
-    // Six sections hang on the dino; on the board a seventh callout opens the whole board.
-    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(7)
+    // Seven sections hang on the dino; on the board an eighth callout opens the whole board.
+    await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link')).toHaveCount(8)
     // Nothing is printed in front of the glass (the edge signposts are on
     // it, under the rim, and only on demand), and no element gets added
     // (neon) outlines: the only shadows are the colour fringe's red and blue
@@ -550,25 +552,37 @@ test('every visit starts on the home screen, whatever the address says', async (
 })
 
 test('home\'s field notes are never sliced at the top while they come in', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   // While a block's entrance mask is on, it reaches above the block's top
   // (the glass bends the first line up past it, near the top of the
-  // screen): never a mask flush with the top, which cut off "species ·
-  // frontend developer" until the entrance ended.
-  const tops = await page.evaluate(() => new Promise(resolve => {
-    const seen = []
-    const t0 = performance.now()
-    const sample = () => {
-      const clip = getComputedStyle(document.querySelector('.plate__notes')).clipPath
-      if (clip && clip !== 'none') seen.push(clip)
-      if (performance.now() - t0 < 2500) requestAnimationFrame(sample)
-      else resolve(seen)
-    }
-    sample()
-  }))
-  expect(tops.filter(clip => /^inset\(0(px|%)?\s/.test(clip))).toEqual([])
+  // screen): a mask too close above cut off "species · frontend developer"
+  // until the entrance ended, first flush with the top, then (a share of a
+  // short box) on a 1440 × 820 screen. Every frame of the entrance, every
+  // word as the glass bends it stays below the mask's top (useReveals.ts
+  // TOP_BLEED: 25% of the box and 3em above it).
+  for (const viewport of [{ width: 1440, height: 820 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('./')
+    await page.waitForFunction(() => document.querySelector('.plate__notes .lens-word'), null, { polling: 16 })
+    const frames = await page.evaluate(() => new Promise(resolve => {
+      const notes = document.querySelector('.plate__notes')
+      const seen = []
+      const t0 = performance.now()
+      const sample = () => {
+        if (notes.style.clipPath) {
+          const box = notes.getBoundingClientRect()
+          const em = parseFloat(getComputedStyle(notes).fontSize)
+          const maskTop = box.top - box.height * 0.25 - em * 3
+          const highest = Math.min(...[...notes.querySelectorAll('.lens-word')].map(w => w.getBoundingClientRect().top))
+          seen.push({ maskTop, highest })
+        }
+        if (performance.now() - t0 < 6000) requestAnimationFrame(sample)
+        else resolve(seen)
+      }
+      sample()
+    }))
+    expect(frames.length).toBeGreaterThan(0)
+    for (const f of frames) expect(f.highest).toBeGreaterThan(f.maskTop)
+  }
 })
 
 test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
@@ -577,7 +591,7 @@ test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const dino = page.locator('.plate__specimen svg.dino')
   await expect(dino).toBeVisible()
-  await expect(dino.locator('.dino__facet')).toHaveCount(7)
+  await expect(dino.locator('.dino__facet')).toHaveCount(8)
   await expect(dino.locator('.dino__eye')).toHaveCount(2)
   // The dino is the biggest thing on the screen: most of its height.
   // (Once its entrance has assembled it.)
@@ -587,14 +601,20 @@ test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
     const style = getComputedStyle(facet)
     return Number(style.opacity) === 1 && !/translate\((?!0px, 0px)/.test(facet.style.transform)
   })), { timeout: 8000 }).toBe(true)
-  // The crease pattern behind it, a leader line per callout.
-  expect(await page.locator('.plate__crease').count()).toBeGreaterThan(10)
-  await expect(page.locator('.plate__leader')).toHaveCount(7)
-  // Pointing at a callout picks its facet out in the section's colour.
+  // A clean plate: no crease pattern, and at rest no leader lines or pins
+  // (one per callout, waiting to be pointed at).
+  await expect(page.locator('.plate__crease')).toHaveCount(0)
+  await expect(page.locator('.plate__leader')).toHaveCount(8)
+  const shownLines = () => page.locator('.plate__callout-line').evaluateAll(lines => lines.filter(line => getComputedStyle(line).visibility === 'visible').length)
+  expect(await shownLines()).toBe(0)
+  // Pointing at a callout picks its facet out in the section's colour, and
+  // draws in that callout's leader alone.
   await page.getByRole('link', { name: /Works/ }).first().hover()
   const body = dino.locator('.dino__facet[data-name="body"]')
   await expect(body).toHaveClass(/is-active/)
   await expect(body).toHaveCSS('fill', 'rgb(38, 81, 145)')
+  await expect(page.locator('.plate__callout-line.is-active')).toHaveCSS('visibility', 'visible')
+  expect(await shownLines()).toBe(1)
   // And clicking the facet itself flies there.
   await page.mouse.move(720, 450)
   await dino.locator('.dino__hit[data-name="body"]').click({ force: true })
@@ -615,7 +635,7 @@ test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
   await expect(dino.locator('.dino__eye').nth(1)).toHaveCSS('fill', 'rgb(239, 236, 228)')
   await everything.evaluate(el => el.blur())
   await expect(dino.locator('.dino__eye').first()).toHaveCSS('fill', 'rgb(43, 43, 43)')
-  // The seventh callout opens the whole board.
+  // The eighth callout opens the whole board.
   await page.getByRole('link', { name: /Everything/ }).click()
   await expect(page.locator('html')).toHaveAttribute('data-overview', '')
 })
@@ -625,7 +645,7 @@ test('sections are fields of their own colour; no violet, no saturated red', asy
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const tones = await page.locator('[data-cluster-key]').evaluateAll(sections => sections.map(section => section.dataset.screen))
-  expect(tones).toEqual(['grey', 'blue', 'green', 'graphite', 'butter', 'rose', 'paper'])
+  expect(tones).toEqual(['grey', 'blue', 'green', 'git', 'graphite', 'butter', 'rose', 'paper'])
   // On the board the fields are drawn (curved) by the lens's surface, one per
   // section in its own colour; each section's CSS colour steps aside.
   const canvas = page.locator('.lens__pictures')
@@ -634,7 +654,7 @@ test('sections are fields of their own colour; no violet, no saturated red', asy
     await expect(page.locator('#works')).toHaveCSS('background-color', 'rgb(38, 81, 145)')
     return
   }
-  await expect(canvas).toHaveAttribute('data-fields', 'grey blue green graphite butter rose paper')
+  await expect(canvas).toHaveAttribute('data-fields', 'grey blue green git graphite butter rose paper')
   await expect(page.locator('#works')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   // On the scrolling page too.
   await page.setViewportSize(sizes[1])
@@ -765,7 +785,7 @@ test('nothing on the board stays hidden: every entrance plays where it is seen',
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   await page.mouse.move(720, 450)
-  for (const key of ['1', '2', '3', '4', '5', '6', '7']) {
+  for (const key of ['1', '2', '3', '4', '5', '6', '7', '8']) {
     await page.keyboard.press(key)
     await page.waitForTimeout(1200)
     // (Within a few seconds of arriving, however busy the machine.)
@@ -775,7 +795,7 @@ test('nothing on the board stays hidden: every entrance plays where it is seen',
     }).map(el => el.className || el.tagName)), { message: `cluster ${key}`, timeout: 4000 }).toEqual([])
   }
   // The certificates' pictures are all there.
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(1500)
   expect(await page.locator('.certs__card img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true)
 })
@@ -794,12 +814,12 @@ test('home carries DINOWEB, huge and faint behind the dino; the contact address 
     for (let i = 3; i < data.length; i += 4 * 16) if (data[i] > 0) inked++
     return inked
   }), { timeout: 5000 }).toBeGreaterThan(50)
-  // Behind the dino, and faint.
+  // Behind the dino, and faint (a backdrop: under a fifth of the ink).
   // (Past its box-less fade wrapper.)
   expect(await word.evaluate(el => Number(getComputedStyle(el.closest('.hero__word-in').parentElement).zIndex))).toBeLessThan(await page.locator('.plate__specimen').evaluate(el => Number(getComputedStyle(el).zIndex)))
-  expect(await word.evaluate(el => getComputedStyle(el).color)).toMatch(/color\(srgb .* 0\.0\d+\)|rgba\(.*, 0\.0\d+\)/)
+  expect(await word.evaluate(el => getComputedStyle(el).color)).toMatch(/color\(srgb .* 0\.[01]\d*\)|rgba\(.*, 0\.[01]\d*\)/)
   await expect(page.locator('.hero__line')).toHaveCount(0)
-  await page.keyboard.press('7')
+  await page.keyboard.press('8')
   await expect(page.locator('.contact__mail')).toBeInViewport({ timeout: 4000 })
   await page.waitForTimeout(1500)
   const colours = await page.locator('.contact__mail').evaluate(el => [...new Set([...el.querySelectorAll('.split-char, .contact__line')].map(node => getComputedStyle(node).color))])
@@ -889,6 +909,45 @@ test('a loading screen tunes in, then gets out of the way', async ({ page }) => 
   await expect(page.locator('.plate__specimen')).toBeVisible()
 })
 
+// The loading screen holds for every picture on the board (preload.ts), and
+// the glass makes their textures behind it (pictures.ts lens:prepare): a
+// works card showed black until its picture had been fetched, decoded and
+// drawn. Only the views' own pictures follow it.
+test('the loading screen lifts with every picture on the board in, and a works card is its picture at once, never black', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await page.waitForFunction(() => window.__booted, null, { polling: 16, timeout: 25000 })
+  const missing = await page.evaluate(() => {
+    const fetched = new Set(performance.getEntriesByType('resource').filter(entry => entry.responseEnd > 0).map(entry => entry.name))
+    const wanted = [
+      ...[...document.querySelectorAll('[data-first]')].map(el => el.dataset.first),
+      ...[...document.querySelectorAll('.chess img, .certs__card img')].map(img => img.getAttribute('src')),
+    ].filter(Boolean).map(src => new URL(src, document.baseURI).href)
+    return { count: wanted.length, missing: wanted.filter(url => !fetched.has(url)) }
+  })
+  expect(missing.count).toBeGreaterThan(20)
+  expect(missing.missing).toEqual([])
+  // Straight to Works: the DinoWeb card (a light screen) is drawn as soon as
+  // it is in sight, mid-flight, not a black box fading into a picture.
+  await page.locator('.plate__callout a[href="#works"]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-flying', '')
+  const card = page.locator('.work').nth(1).locator('[data-bent]')
+  await expect(card).toBeInViewport({ ratio: 1, timeout: 4000 })
+  const box = await card.boundingBox()
+  const shot = await page.screenshot({ clip: { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3, width: box.width * 0.4, height: box.height * 0.4 } })
+  const light = await page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')
+    context.drawImage(bitmap, 0, 0)
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    let sum = 0
+    for (let i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3
+    return sum / (data.length / 4)
+  }, [...shot])
+  expect(light).toBeGreaterThan(140)
+})
+
 test('on a slow line the loading screen says so, and still opens', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.route('**/assets/*.js', async route => {
@@ -958,11 +1017,11 @@ test('the section fields curve with the glass; the cursor stays white with a bla
   await expect(page.locator('.lens')).toHaveAttribute('data-screen', 'night', { timeout: 4000 })
   await page.waitForTimeout(1500)
   test.skip(!(await surfaceOn(page)), 'no GL surface on this renderer: the fields are flat CSS')
-  // Seven fields, and their straight edges come out bowed: the works
+  // Eight fields, and their straight edges come out bowed: the works
   // field's top edge, read off the screen, sits at a different height in its
   // middle than near its ends.
   const canvas = page.locator('.lens__pictures')
-  await expect.poll(() => canvas.evaluate(el => (el.lensFields ?? []).length)).toBe(7)
+  await expect.poll(() => canvas.evaluate(el => (el.lensFields ?? []).length)).toBe(8)
   const fields = await canvas.evaluate(el => el.lensFields)
   const shot = await page.screenshot()
   const bow = await page.evaluate(async ({ data, field }) => {
@@ -1000,14 +1059,14 @@ test('while the board is dragged, each field stays locked to its content', async
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
   test.skip(!(await surfaceOn(page)), 'no GL surface on this renderer: each field is its section itself')
-  await page.keyboard.press('7')
+  await page.keyboard.press('8')
   await page.waitForTimeout(2600)
-  // The Contact field (the 7th) and its address, read together in one frame:
+  // The Contact field (the 8th) and its address, read together in one frame:
   // the gap between the field's left edge and the text's left edge.
   const gap = () => page.evaluate(() => {
     // (The field as the surface last drew it, flat, against the text as the
     // lens bent it in the same frame.)
-    const field = document.querySelector('.lens__pictures').lensFields[6]
+    const field = document.querySelector('.lens__pictures').lensFields[7]
     const text = document.querySelector('.contact__mail').getBoundingClientRect()
     return text.left - field.left
   })
@@ -1079,7 +1138,7 @@ test('a certificate flies off its card into full screen as the camera zooms in, 
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   // The new certificates are on the board (the first page of them), every picture loaded.
   await expect(page.locator('.certs__card')).toHaveCount(8)
@@ -1136,7 +1195,7 @@ test('desktop: the certificates turn a page of eight at a time; the view steppin
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   const section = page.locator('#certificates')
   const pager = section.locator('.certs__pager')
@@ -1261,7 +1320,7 @@ test('desktop: a drag or a double click across the words selects nothing; the em
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   const title = await page.locator('#certs-title').boundingBox()
   await page.mouse.dblclick(title.x + title.width / 2, title.y + title.height / 2)
@@ -1380,7 +1439,7 @@ test('the full-screen views bend with the glass near its edge, and stay readable
   await page.mouse.move(720, 450)
   // A certificate: drawn through the glass's barrel on a canvas, pixel by
   // pixel (no tiles, no seams), the canvas reaching past the flat box.
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2400)
   await page.mouse.move(720, 450)
   await page.locator('.certs__open').nth(2).click()
@@ -1469,7 +1528,7 @@ test('every text control speaks the same hover: the underline', async ({ page })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 4000 })
   await page.waitForTimeout(1200)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2400)
   await page.locator('.certs__open').first().click()
   await expect(page.getByRole('dialog')).toHaveCount(1, { timeout: 4000 })
@@ -1501,7 +1560,7 @@ test('about: the availability line types back and forth, its caret bent at its e
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await page.waitForTimeout(2400)
   const caret = page.locator('.about__open .type-caret')
   await expect(caret).toHaveClass(/lens-unit/, { timeout: 4000 })
@@ -1542,7 +1601,7 @@ test('the board\'s pictures and hairlines curve with the glass, not as slanted c
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(1000, 520)
   // The certificates, then a drag that puts a column of them at the rim.
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   await page.mouse.down()
   await page.mouse.move(1500, 700, { steps: 12 })
@@ -1627,7 +1686,7 @@ test('lite after a slow start (the runtime fallback) still curves every picture'
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   await expect(page.locator('html')).toHaveAttribute('data-quality', 'lite')
   await expect.poll(() => page.locator('.lens__pictures').evaluate(el => Number(el.dataset.drawn)), { timeout: 5000 }).toBeGreaterThan(1)
@@ -1688,7 +1747,7 @@ test('toolkit: every square bends on its own, so a board follows the curve', asy
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await expect(page.locator('.chess[data-lens], .chess__board[data-lens]')).toHaveCount(0)
   await page.mouse.move(720, 450)
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await page.waitForTimeout(2400)
   for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, 150); await page.waitForTimeout(60) }
   await page.waitForTimeout(1500)
@@ -1814,20 +1873,23 @@ test('when the site keeps failing to arrive, the loading screen retries quietly 
 })
 
 for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-  test(`the loading screen waits only for the code, styles and fonts; the pictures and views follow behind it (${name})`, async ({ page }) => {
+  test(`the loading screen waits for the code, styles, fonts and the board's pictures; the views follow behind it (${name})`, async ({ page }) => {
     test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
-    // No picture holds it up (home shows none; the tab's icon aside): every
-    // picture is held back until the screen has gone, and it goes anyway.
-    // (Not "none was asked for": on a phone the sections are all in by then,
-    // and the browser may start on lazy pictures within its reach.)
+    // Every picture held back: the screen stays (the board's pictures are
+    // what it waits for: preload.ts), well short of its 20 s ceiling …
     const held = []
     await page.route(/\/assets\/.*\.(jpg|png|webp|avif)(\?|$)/, route => { held.push(route) })
     await page.goto('./')
-    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await page.waitForTimeout(4000)
+    expect(await page.evaluate(() => Boolean(window.__booted))).toBe(false)
+    await expect(page.locator('#boot')).toHaveCount(1)
+    // … and goes once they arrive.
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     for (const route of held) await route.continue().catch(() => {})
-    // Behind it, in the background: every view's code, and every picture.
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    // Behind it, in the background: every view's code, and every picture
+    // (the views' own: a project's other screens, the résumé's pages).
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\/(ProjectView|CertView|DocView)-[^/]*\.js$/.test(url)).length), { timeout: 15000 }).toBe(3)
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\.jpg(\?|$)/.test(entry.name)).length), { timeout: 30000 }).toBeGreaterThan(40)
     // And a picture the camera comes to is there.
@@ -1909,7 +1971,7 @@ test('with the colour fringe off, nothing on the glass carries red and blue: no 
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   const colour = () => page.evaluate(() => [...document.querySelectorAll('[data-lens], .lens-unit, [data-lens-fringe]')].filter(el => el.style.getPropertyValue('--lens-fringe') || /drop-shadow/.test(el.style.filter)).length + document.querySelectorAll('.lens__line-fringe').length)
-  for (const key of ['2', '5']) {
+  for (const key of ['2', '6']) {
     await page.keyboard.press(key)
     await page.waitForTimeout(1500)
     await page.mouse.move(800, 450)
@@ -1929,7 +1991,7 @@ test('flying to Contact keeps its email and links inside the glass, wherever the
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     for (const side of [0.98, 0.02]) {
       await page.mouse.move(viewport.width * side, viewport.height / 2)
-      await page.keyboard.press('7')
+      await page.keyboard.press('8')
       await page.waitForTimeout(3500)
       // Where the blocks lie before the glass bends them, against what the glass hides.
       const fit = await page.evaluate(() => {
@@ -2065,7 +2127,7 @@ test('the contact email is centred, sized from how it really renders (a share of
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
     if (viewport.width > 767) {
       await page.mouse.move(viewport.width / 2, viewport.height / 2)
-      await page.keyboard.press('7')
+      await page.keyboard.press('8')
     } else await page.evaluate(() => document.getElementById('contact').scrollIntoView())
     await page.waitForTimeout(3500)
     const look = await page.evaluate(() => {
@@ -2174,7 +2236,7 @@ test('the colour fringe never uses SVG filters, and the glass keeps its full qua
   const moving = new RegExp(`^(${pair})?$`)
   const still = new RegExp(`^(blur\\([\\d.]+px\\) ?)?(${pair})?$`)
   for (let round = 0; round < 2; round++) {
-    for (const key of ['2', '3', '4', '5', '6']) {
+    for (const key of ['2', '3', '4', '5', '6', '7']) {
       await page.mouse.move(800, 450)
       await page.keyboard.press(key)
       await page.waitForTimeout(1500)
@@ -2269,7 +2331,7 @@ test('text bends word by word near the rim, so its lines arc with the glass', as
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(1000, 520)
-  await page.keyboard.press('6')
+  await page.keyboard.press('7')
   await page.waitForTimeout(2600)
   // Pull the craft list up against the top of the glass.
   await page.mouse.down()
@@ -2297,7 +2359,7 @@ test('text bends word by word near the rim, so its lines arc with the glass', as
   expect(Math.max(...lines.filter(line => line.y < 300).map(line => line.bow))).toBeGreaterThan(1)
   // Links bent with their words are clicked where they show (once their
   // entrances, which clip them for a moment, have played).
-  await page.keyboard.press('7')
+  await page.keyboard.press('8')
   await page.waitForTimeout(2600)
   await expect(page.locator('.contact__foot a').first()).toBeInViewport({ timeout: 6000 })
   // (An entrance that has started, not just one with no clip yet: before it
@@ -2341,7 +2403,7 @@ test('the views draw their boxes curved, and typed text ends whole', async ({ pa
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 4000 })
   // A certificate's details bar is a curved box.
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   await page.locator('.certs__open').first().click()
   await page.waitForTimeout(1800)
@@ -2388,7 +2450,7 @@ test('full-screen views keep inside what the glass shows', async ({ page }) => {
     expect(await inside('.tv__kicker, .tv__off, .tv__title, .tv__links')).toBe(true)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 4000 })
-    await page.keyboard.press('5')
+    await page.keyboard.press('6')
     await page.waitForTimeout(2600)
     await page.locator('.certs__open').first().evaluate(el => el.click())
     await page.waitForTimeout(1800)
@@ -2424,7 +2486,7 @@ test('hover follows the bent words: callout chips, and the beam redraws a link',
   expect(chipOnTop).toBe(true)
   // Pointed at, a link is redrawn by the beam: its pieces light left to right
   // and carry the line, then cool when the pointer leaves.
-  await page.keyboard.press('7')
+  await page.keyboard.press('8')
   await page.waitForTimeout(2600)
   // (A link's text that shows on the glass.)
   const spot = await page.evaluate(() => {
@@ -2524,7 +2586,7 @@ test('the camera keeps to the sections: dragged into an empty corner, it springs
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   // From the lower right of the certificates, towards the empty board under
   // Contact.
@@ -2557,7 +2619,7 @@ test('long names never leave their bar: they swipe instead', async ({ page }) =>
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('5')
+  await page.keyboard.press('6')
   await page.waitForTimeout(2600)
   // (The twelfth certificate is on the second page.)
   await page.locator('.certs__pager').getByRole('button', { name: 'Next page of certificates' }).focus()
@@ -2609,7 +2671,7 @@ test('fast navigation never leaves content half-built: a flight builds its secti
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(1000, 520)
-  for (const key of ['2', '5', '3', '7']) {
+  for (const key of ['2', '6', '3', '8']) {
     await page.keyboard.press(key)
     await page.waitForTimeout(300)
   }
@@ -2682,7 +2744,7 @@ test('no block is ever blurred, at rest or moving, and no layer is promised a fi
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await page.waitForTimeout(2600)
   // At rest nothing softens, the rim's edge included (warp.js SOFTEN = 0).
   await page.waitForTimeout(1500)
@@ -2728,17 +2790,17 @@ test('typing moves a letter at a time, and the availability line is whole again 
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   await page.mouse.move(720, 450)
   // A section label typing in: its caret sits on one letter, not a word.
-  await page.keyboard.press('6')
+  await page.keyboard.press('7')
   await expect.poll(() => page.evaluate(() => {
     const caret = document.querySelector('.label [data-caret]')
     return caret ? caret.classList.contains('type-char') && caret.textContent.length === 1 : null
   }), { timeout: 4000, intervals: [16] }).toBe(true)
   // The availability line, mid-erase, leaves the view; back, it is whole.
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await page.waitForTimeout(2400 + 5300)
   await page.keyboard.press('1')
   await page.waitForTimeout(1600)
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await page.waitForTimeout(300)
   const hidden = await page.locator('.about__open [data-lens-chars]').evaluate(el => [...el.querySelectorAll('.split-char')].filter(c => c.style.visibility === 'hidden' || c.closest('[style*="hidden"]')).length)
   expect(hidden).toBe(0)
@@ -2871,7 +2933,7 @@ for (const size of PHONES) {
       expect(box.right).toBeLessThanOrEqual(size.width)
       expect(box.bottom).toBeLessThanOrEqual(size.height)
     }
-    for (const id of ['experience', 'about', 'certificates', 'craft', 'contact']) {
+    for (const id of ['experience', 'contributions', 'about', 'certificates', 'craft', 'contact']) {
       const gap = await page.locator(`#${id}`).evaluate(section => {
         const label = section.querySelector('.label')
         return label.getBoundingClientRect().top - section.getBoundingClientRect().top
@@ -3276,7 +3338,7 @@ test('phones: the screen behind the board takes the colour of the section in the
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const lens = page.locator('.lens')
   await expect(lens).toHaveAttribute('data-screen', 'grey')
-  for (const [id, tone] of [['#experience', 'green'], ['#craft', 'rose'], ['#contact', 'paper'], ['#top', 'grey']]) {
+  for (const [id, tone] of [['#experience', 'green'], ['#contributions', 'git'], ['#craft', 'rose'], ['#contact', 'paper'], ['#top', 'grey']]) {
     await bring(page, page.locator(id === '#top' ? '.plate__specimen' : `${id} .label`).first())
     await expect(lens, `${id} sets the screen`).toHaveAttribute('data-screen', tone)
   }
@@ -3297,10 +3359,12 @@ async function toFoot(page) {
   await page.waitForTimeout(600)
 }
 
-// The foot of Certificates has open board to its right, kept for a section
-// to come: nothing leads on from there (it once pulled on to Contact). A
-// push right only creeps and springs back, and no signpost points right.
-test('desktop: at the foot of Certificates nothing leads on: a push right (drag, arrow key, wheel) springs back, and no signpost points right', async ({ page }) => {
+// The foot of Certificates once had open board to its right (and before
+// that, a pull on to Contact). With Contributions in the middle column,
+// Contact now lies right beside it: an ordinary neighbour, named by the
+// right signpost. Small nudges right still spring back (no lead, no pull
+// marker); a long drag right rests on Contact, as onto any neighbour.
+test('desktop: at the foot of Certificates, Contact lies beside it: nudges spring back, no pull marker, a long drag rests on Contact', async ({ page }) => {
   test.setTimeout(60000)
   await page.setViewportSize(sizes[0])
   await page.goto('./')
@@ -3312,8 +3376,17 @@ test('desktop: at the foot of Certificates nothing leads on: a push right (drag,
   await expect(lens).toHaveAttribute('data-screen', 'butter')
   await expect(page.locator('.lens__pull')).toHaveCount(0)
   await expect(page.locator('.signpost[data-side="up"]')).toHaveAttribute('href', '#about')
-  await expect(page.locator('.signpost[data-side="right"]')).toHaveCount(0)
-  // A long drag right, let go of held still.
+  await expect(page.locator('.signpost[data-side="right"]')).toHaveAttribute('href', '#contact')
+  // A few wheel nudges: back where it was.
+  await page.mouse.move(W / 2, H / 2)
+  for (let k = 0; k < 3; k++) {
+    await page.mouse.wheel(120, 0)
+    await page.waitForTimeout(60)
+  }
+  await page.waitForTimeout(1500)
+  await expect(lens, 'after the wheel').toHaveAttribute('data-screen', 'butter')
+  await expect(page.locator('.lens__pull')).toHaveCount(0)
+  // A long drag right, let go of held still: on Contact.
   await page.mouse.move(W * 0.8, H / 2)
   await page.mouse.down()
   for (let k = 1; k <= 12; k++) {
@@ -3322,30 +3395,45 @@ test('desktop: at the foot of Certificates nothing leads on: a push right (drag,
   }
   await page.waitForTimeout(150)
   await page.mouse.up()
-  await page.waitForTimeout(1500)
-  await expect(lens, 'after a drag').toHaveAttribute('data-screen', 'butter')
-  // The arrow key held.
-  await page.keyboard.down('ArrowRight')
-  await page.waitForTimeout(1500)
-  await page.keyboard.up('ArrowRight')
-  await page.waitForTimeout(1500)
-  await expect(lens, 'after the arrow key').toHaveAttribute('data-screen', 'butter')
-  // A few wheel nudges.
-  await page.mouse.move(W / 2, H / 2)
-  for (let k = 0; k < 3; k++) {
-    await page.mouse.wheel(120, 0)
-    await page.waitForTimeout(60)
-  }
-  await page.waitForTimeout(1500)
-  await expect(lens, 'after the wheel').toHaveAttribute('data-screen', 'butter')
-  await expect(page.locator('.signpost[data-side="right"]')).toHaveCount(0)
+  await expect(lens, 'after a long drag').toHaveAttribute('data-screen', 'paper', { timeout: 4000 })
 })
 
 // Edge signposts (Signposts.tsx): what lies beyond each side of the screen,
-// in the CRT's OSD lettering, like an overlay scrollbar: there while the
-// board moves and a moment after it rests, then gone; with a mouse, also a
-// side's while the pointer is near that side, and a click flies there.
-test('desktop: signposts show while the board moves and a moment after, never at rest; near a side, that side\'s; a click flies there', async ({ page }) => {
+// in the CRT's OSD lettering: there while the board is dragged and for as
+// long as the view stays breathed out after it (coasting, easing back in),
+// gone the instant it is back to full size (and never while it flies or
+// zooms); with a mouse, also a side's while the pointer is near that side,
+// and a click flies there.
+
+// From now for `ms`, every frame: how many signposts are on, and the board's
+// scale (under 1: still breathed out). Read back with tagFrames().
+const recordTags = (page, ms = 1500) => page.evaluate(ms => {
+  const frames = []
+  window.__tagFrames = frames
+  const t0 = performance.now()
+  const tick = () => {
+    const m = getComputedStyle(document.querySelector('.lens .page')).transform.match(/matrix\(([^,]+)/)
+    frames.push({ on: document.querySelectorAll('.signpost[data-on]').length, scale: m ? Number(m[1]) : 1 })
+    if (performance.now() - t0 < ms) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}, ms)
+const tagFrames = async page => {
+  await page.waitForTimeout(1600)
+  return page.evaluate(() => window.__tagFrames)
+}
+// Let go: on in every frame the view is still breathed out (some are),
+// none once it is back at full size.
+const expectTagsWhileOut = (frames, count) => {
+  const out = frames.filter(f => f.scale < 0.995)
+  expect(out.length).toBeGreaterThan(0)
+  for (const f of out) expect(f.on).toBe(count)
+  const last = frames.at(-1)
+  expect(last.scale).toBeGreaterThan(0.995)
+  expect(last.on).toBe(0)
+}
+
+test('desktop: signposts show while the board is dragged, stay while the view is zoomed out after it, gone once back in, never at rest or in a flight; near a side, that side\'s; a click flies there', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -3365,16 +3453,20 @@ test('desktop: signposts show while the board moves and a moment after, never at
     await expect(shown).toHaveCount(0)
     await page.waitForTimeout(250)
   }
-  // Moving the board: all of them, not to be clicked (a drag let go over one
-  // is no click) …
+  // Dragging the board: all of them, not to be clicked (a drag let go over
+  // one is no click) …
   await page.mouse.down()
   await page.mouse.move(W * 0.62, H / 2, { steps: 6 })
   await expect(shown).toHaveCount(3)
   expect(await post('left').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
+  // … still while the view breathes back in after it is let go, and gone
+  // the instant it is back to full size: no lingering past it, no fade.
+  await recordTags(page)
   await page.mouse.up()
-  // … a moment longer once it rests, then gone.
   await expect(html).not.toHaveAttribute('data-dragging', '')
-  await expect(shown).toHaveCount(0, { timeout: 4000 })
+  expectTagsWhileOut(await tagFrames(page), 3)
+  await expect(shown).toHaveCount(0)
+  expect(await post('left').evaluate(el => getComputedStyle(el).opacity)).toBe('0')
   // Near a side, only that side's, and it is drawn in the pixel lettering.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
   await expect(shown).toHaveCount(1)
@@ -3383,13 +3475,17 @@ test('desktop: signposts show while the board moves and a moment after, never at
   expect(await post('left').locator('path').nth(1).getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+L/)
   await page.mouse.move(W / 2, H * 0.95, { steps: 4 })
   await expect(shown).toHaveAttribute('data-side', 'down')
-  // A click on one flies there, and on arriving they show what is around About.
+  // A click on one flies there, with none shown on the way (only that side's,
+  // the pointer resting by it), and on arriving they name what is around About.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
   await post('left').click()
+  await expect(html).toHaveAttribute('data-flying', '')
+  await expect(post('right')).not.toHaveAttribute('data-on', '')
+  await expect(post('down')).not.toHaveAttribute('data-on', '')
   await expect(lens).toHaveAttribute('data-screen', 'graphite', { timeout: 6000 })
   await expect(post('right')).toHaveAttribute('href', '#top', { timeout: 6000 })
-  await expect(post('right')).toHaveAttribute('data-on', '')
   await expect(html).not.toHaveAttribute('data-flying', '', { timeout: 6000 })
+  await expect(post('right')).not.toHaveAttribute('data-on', '')
   await expect(page.locator('#about-title')).toBeInViewport()
   // Never in the overview.
   await page.keyboard.press('m')
@@ -3497,7 +3593,7 @@ test('a project\'s pictures and screenshots are rounded, on the board and in its
   await expect.poll(covered, { timeout: 4000 }).toBeGreaterThan(rounded + (4 - Math.PI) * r * r * 0.5)
 })
 
-test('phones: by finger the signposts show while the board moves and a moment after, along the edge, never in the way of a tap; never at rest', async ({ browser }) => {
+test('phones: by finger the signposts show while the board is swiped, along the edge, never in the way of a tap; stay while the view is zoomed out after, gone once back in; never at rest', async ({ browser }) => {
   const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
@@ -3521,12 +3617,42 @@ test('phones: by finger the signposts show while the board moves and a moment af
   await expect(page.locator('.signpost[data-side="left"]')).toHaveAttribute('data-spine', '')
   expect(await page.locator('.signpost[data-side="down"]').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
   await page.waitForTimeout(150)
+  await recordTags(page)
   await touch('touchEnd', [])
-  // Let go: they stay a moment as it settles, then are gone.
-  await page.waitForTimeout(300)
-  await expect(shown.first()).toBeVisible()
-  await expect(shown).toHaveCount(0, { timeout: 4000 })
+  // Let go: there while the view breathes back in, gone once it is back.
+  expectTagsWhileOut(await tagFrames(page), 3)
   for (let k = 0; k < 6; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  await context.close()
+})
+
+// The same on a phone on its side (the landscape layout, resting a little
+// under full size to fit the glass: that fit is no breathing out).
+test('landscape phone: signposts show while the board is swiped and while the view is zoomed out after, never at rest', async ({ browser }) => {
+  const context = await touchContext(browser, { width: 844, height: 390 })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const shown = page.locator('.signpost[data-on]')
+  await expect(page.locator('.signpost[data-side="left"]')).toBeAttached({ timeout: 4000 })
+  for (let k = 0; k < 4; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  const touch = await touchOf(page)
+  await touch('touchStart', [[422, 230]])
+  for (let k = 1; k <= 8; k++) {
+    await touch('touchMove', [[422 - k * 5, 230 - k * 5]])
+    await page.waitForTimeout(16)
+  }
+  await expect(shown).toHaveCount(3)
+  await page.waitForTimeout(150)
+  await recordTags(page)
+  await touch('touchEnd', [])
+  expectTagsWhileOut(await tagFrames(page), 3)
+  for (let k = 0; k < 4; k++) {
     await expect(shown).toHaveCount(0)
     await page.waitForTimeout(250)
   }
@@ -3548,7 +3674,7 @@ test('phones: straight swipes down the middle column rest in that column, from h
     await page.waitForTimeout(700)
     seen.push(await lens.getAttribute('data-screen'))
   }
-  expect(seen.every(tone => ['grey', 'green', 'paper'].includes(tone)), `rested on ${seen}`).toBe(true)
+  expect(seen.every(tone => ['grey', 'green', 'git', 'paper'].includes(tone)), `rested on ${seen}`).toBe(true)
   expect(seen.at(-1)).toBe('paper')
   await context.close()
 })

@@ -24,7 +24,7 @@ On desktop, the sections sit on a board you pan and zoom, seen through a curved 
 
 - **CRT glass:** the whole site is seen through a curved screen; text, pictures and lines bend with it.
 - **Two layouts:** a draggable, zoomable board on desktop (keys 1–7 jump to sections, M shows the overview), and a scrolling page on phones and tablets.
-- **Sections:** Works, Experience, Certificates, Craft, About and Contact, with full-screen views for projects, certificates and the résumé/CV (zoom, pinch and download).
+- **Sections:** Works, Experience, Contributions (a live GitHub calendar), Certificates, Craft, About and Contact, with full-screen views for projects, certificates and the résumé/CV (zoom, pinch and download).
 - **Performance:** loads only what's needed, adapts its quality to the device, and keeps scrolling smooth on slower phones.
 - **Accessibility:** keyboard navigation, visible focus, a skip link, and reduced-motion support.
 - **Installable** as a PWA.

@@ -31,9 +31,11 @@ interface CameraOptions {
    * comes to rest (`still` true). Null where there is nothing to say: zoomed
    * in or out, the map, a pinch, a view open. Only on a change (a different
    * section beyond a side, coming to rest, moving again), never per frame.
-   * The lean towards the pointer doesn't count as moving.
+   * The lean towards the pointer doesn't count as moving. `out`: the view
+   * is breathed out (PRESS_ZOOM: dragged, swiped, coasting, or easing back
+   * in after), told as it starts and as it ends.
    */
-  onAround?: (around: Around | null, still: boolean) => void
+  onAround?: (around: Around | null, still: boolean, out: boolean) => void
 }
 
 /** The board's camera (createBoardCamera). */
@@ -161,6 +163,11 @@ const PRESS_ZOOM = 0.1
 // Zoomed out past this the board counts as far (the glass goes dark between
 // the fields); back in past FAR_OUT it is near again. A flight never
 // zooms out on the way, so never crosses it.
+// At rest a section may sit a little under full size (poseFor zooms out
+// just enough that its content clears the glass's curved edge: on a tablet
+// or a phone on its side, about 0.97). Down to here still counts as among
+// the sections (onAround); zoomed in never does.
+const AMONG_LEAST = 0.9
 const FAR_IN = 0.68
 const FAR_OUT = 0.74
 // The world keeps its own GPU layer (will-change) only while it moves, so at
@@ -356,7 +363,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // On the sections at full size, nothing over them: where what is around
   // means something (onAround).
   function amongSections(): boolean {
-    if (pinch || focused || overview || far || !boxes.size || Math.abs(cam.z - 1) > 0.02) return false
+    if (pinch || focused || overview || far || !boxes.size || cam.z < AMONG_LEAST || cam.z > 1.02) return false
     return !root.hasAttribute('data-view')
   }
   function restingNow(): boolean {
@@ -365,10 +372,10 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return Math.abs(to.x - cam.x) < 0.5 && Math.abs(to.y - cam.y) < 0.5
   }
   // (What onAround is told, as a key: only a change is told again.)
-  const aroundKey = (a: Around | null, still: boolean): string => {
+  const aroundKey = (a: Around | null, still: boolean, out: boolean): string => {
     if (!a) return 'none'
     const sides = (Object.keys(a.beyond) as Side[]).map(side => `${side}:${a.beyond[side]!.el.id}`).join(',')
-    return `${still ? 'still' : 'moving'}|${a.here.id}|${sides}`
+    return `${still ? 'still' : 'moving'}${out ? '+out' : ''}|${a.here.id}|${sides}`
   }
 
   // The section filling the screen, and the nearest section beyond each of
@@ -622,14 +629,15 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     if (onAround) {
       const among = amongSections()
       const still = among && restingNow()
-      // (At rest and already told: nothing to look up.)
-      if (!(still && told.startsWith('still') && !restStale)) {
+      const out = press > 0
+      // (At rest and already told, breathed out or not: nothing to look up.)
+      if (!(still && told.startsWith(out ? 'still+out|' : 'still|') && !restStale)) {
         const now = among ? around() : null
-        const key = aroundKey(now, still)
+        const key = aroundKey(now, still, out)
         if (key !== told || (still && restStale)) {
           told = key
           if (still) restStale = false
-          onAround(now, still)
+          onAround(now, still, out)
         }
       }
     }

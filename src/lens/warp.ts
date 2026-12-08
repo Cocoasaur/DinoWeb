@@ -647,7 +647,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
 
   // What takes the colour fringe without being bent: elements marked
   // data-lens-fringe (the views' static) as a drop-shadow pair, and line
-  // art marked data-lens-lines (the home's crease pattern) line by line,
+  // art marked data-lens-lines (none at present) line by line,
   // as red and blue copies over just the stretch of each line in the band.
   // Everything here is measured now; drawing reads no layout.
   function measureExtras() {
