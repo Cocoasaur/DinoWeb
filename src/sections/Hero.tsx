@@ -35,7 +35,7 @@ const CALLOUTS: Callout[] = [
   { id: 'about', ink: '#efece4', name: 'About', note: 'who is behind it', facet: 'face', color: '#202226', at: [-40, 190], side: 'left' },
   { id: 'certificates', ink: '#201a09', name: 'Certificates', note: `${two(TRAINING.filter(item => item.image).length)} on file`, facet: 'foot', color: '#f0dda5', at: [-40, 425], side: 'left' },
   { id: 'craft', ink: '#271513', name: 'Craft', note: `${two(MANIFESTO.principles.length)} principles`, facet: 'tail', color: '#f9c2b9', at: [-40, 270], side: 'left' },
-  { id: 'contact', ink: '#1f1a09', name: 'Contact', note: 'say hello', facet: 'snout', color: '#f6f5f1', at: [500, 0], side: 'right' },
+  { id: 'contact', ink: '#1f1a09', name: 'Contact', note: 'say hello', facet: 'snout', color: '#f6f5f1', at: [500, 75], side: 'right' },
 ]
 // The eighth facet opens the whole board (none on the plain scrolling page).
 const EVERYTHING: Callout = { id: 'overview', name: 'Everything', note: 'the whole board · m', facet: 'leg', color: 'url(#dino-all)', ink: '#1f1a09', bg: 'linear-gradient(135deg, #265191 0 25%, #f9c2b9 25% 50%, #f0dda5 50% 75%, #276434 75%)', at: [500, 330], side: 'right' }
