@@ -650,6 +650,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   root.addEventListener('pointerout', poke, { passive: true })
   root.addEventListener('focusin', poke)
   root.addEventListener('focusout', poke)
+  // A page canvas drawn again at the same size (the contributions calendar
+  // outlining a day): drawn on the glass again, without a fresh measure.
+  document.addEventListener('lens:repaint', poke)
   const states = new MutationObserver(poke)
   states.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-state', 'data-shown', 'data-lifted', 'data-channel'] })
 
@@ -676,6 +679,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       root.removeEventListener('pointerout', poke)
       root.removeEventListener('focusin', poke)
       root.removeEventListener('focusout', poke)
+      document.removeEventListener('lens:repaint', poke)
       states.disconnect()
       root.removeAttribute('data-pictures')
       for (const { texture } of textures.values()) if (texture) gl.deleteTexture(texture)

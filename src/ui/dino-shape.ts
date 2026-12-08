@@ -18,7 +18,10 @@ export const FACETS: Facet[] = [
   { name: 'foot', points: '127,360 150,518 3,478', fill: '#B0D680', pin: [98, 462] },
   { name: 'body', points: '124,303 238,436 236,508 151,520 120,305', fill: '#86BB71', pin: [180, 440] },
   { name: 'leg', points: '244,270 284,267 301,501 237,510', fill: '#599B5E', pin: [266, 330] },
-  { name: 'crown', points: '250,1 360,144 414,249 411,255 244,269', fill: '#6DAC6A', head: true, pin: [330, 200] },
+  // (The crown's lower half, folded off along the crease from its back
+  // corner to its tip: the slice the contributions hang on.)
+  { name: 'crown', points: '250,1 360,144 244,269', fill: '#6DAC6A', head: true, pin: [292, 112] },
+  { name: 'jaw', points: '360,144 414,249 411,255 244,269', fill: '#7DB86F', head: true, pin: [362, 228] },
   { name: 'snout', points: '455,108 417,252 253,3', fill: '#B0D680', head: true, pin: [395, 120] },
   { name: 'face', points: '94,108 247,2 248,42 237,437 120,297', fill: '#ACD57D', head: true, pin: [160, 235] },
 ]

@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
+
+const test = base.extend(stubFixtures)
 
 // A returning visitor still controlled by the pre-redesign service worker must
 // land on the new shell without clicking anything, and lose only this site's

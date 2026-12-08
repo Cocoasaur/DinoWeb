@@ -33,13 +33,14 @@ interface Callout {
 
 const CALLOUTS: Callout[] = [
   { id: 'works', ink: '#efece4', name: 'Works', note: `${two(PROJECTS.length)} projects`, facet: 'body', color: '#265191', at: [-40, 350], side: 'left' },
-  { id: 'experience', ink: '#efece4', name: 'Experience', note: `${two(LEADERSHIP.length)} roles`, facet: 'crown', color: '#276434', at: [500, 170], side: 'right' },
+  { id: 'experience', ink: '#efece4', name: 'Experience', note: `${two(LEADERSHIP.length)} roles`, facet: 'crown', color: '#276434', at: [500, 160], side: 'right' },
+  { id: 'contributions', ink: '#e9e8e0', name: 'Contributions', note: 'on github', facet: 'jaw', color: '#333333', at: [462, 245], side: 'right' },
   { id: 'about', ink: '#efece4', name: 'About', note: 'who is behind it', facet: 'face', color: '#202226', at: [-40, 190], side: 'left' },
   { id: 'certificates', ink: '#201a09', name: 'Certificates', note: `${two(TRAINING.filter(item => item.image).length)} on file`, facet: 'foot', color: '#f0dda5', at: [-40, 425], side: 'left' },
   { id: 'craft', ink: '#271513', name: 'Craft', note: `${two(MANIFESTO.principles.length)} principles`, facet: 'tail', color: '#f9c2b9', at: [-40, 270], side: 'left' },
   { id: 'contact', ink: '#1f1a09', name: 'Contact', note: 'say hello', facet: 'snout', color: '#f6f5f1', at: [500, 0], side: 'right' },
 ]
-// The seventh facet opens the whole board (none on the plain scrolling page).
+// The eighth facet opens the whole board (none on the plain scrolling page).
 const EVERYTHING: Callout = { id: 'overview', name: 'Everything', note: 'the whole board · m', facet: 'leg', color: 'url(#dino-all)', ink: '#1f1a09', bg: 'linear-gradient(135deg, #265191 0 25%, #f9c2b9 25% 50%, #f0dda5 50% 75%, #276434 75%)', at: [500, 330], side: 'right' }
 
 const PINS = Object.fromEntries(FACETS.map(facet => [facet.name, facet.pin]))
@@ -116,7 +117,6 @@ export default function Hero() {
             <div><dt className="label">species</dt><dd>{PROFILE.role.toLowerCase()}</dd></div>
             <div><dt className="label">habitat</dt><dd>{PROFILE.location.split(',')[0].toLowerCase()} · {PROFILE.coordinates.label}</dd></div>
             <div><dt className="label">local time</dt><dd data-lens-whole=""><LocalClock timeZone={PROFILE.timeZone} suffix="PHT" /><span className="type-caret" aria-hidden="true" /></dd></div>
-            <div><dt className="label">diet</dt><dd>building things <em>people touch</em> — and what has to be true behind them</dd></div>
             </dl>
         </div>
 

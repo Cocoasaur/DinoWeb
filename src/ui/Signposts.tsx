@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useState, type Ref } from 'react'
 import type { Around, Side } from '../board/camera'
 import { lensGeometry, bend, glassInsets } from '../lens/warp'
 import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
@@ -8,9 +8,11 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 // the CRT's own OSD lettering at the middle of a side names the section
 // beyond it ("◀ ABOUT"). Like an overlay scrollbar, there while it helps
 // and gone at rest:
-// - all of them show while the board moves (a drag, a swipe, the wheel, the
-//   arrow keys, a flight), naming what is beyond as it changes, and stay
-//   LINGER_MS once the camera has come to rest, then fade;
+// - all of them show while the board is dragged (a mouse drag, a swipe),
+//   naming what is beyond as it changes, and are gone the instant the drag
+//   ends: no lingering, no fade, nothing while the board glides or snaps on
+//   by itself, flies, or zooms (zoomed, the camera names nothing around:
+//   camera.ts amongSections);
 // - with a mouse, a side's signpost also shows while the pointer is near
 //   that side of the glass (ZONE_X, ZONE_Y), and a click on it flies there
 //   (not while moving: a drag let go over one is not a click);
@@ -23,8 +25,6 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 /** Share of the screen's width (each side) and height (top and bottom) where the pointer wakes a side's signpost. */
 const ZONE_X = 0.14
 const ZONE_Y = 0.16
-/** How long the signposts stay once the board has come to rest after moving (ms). */
-const LINGER_MS = 1400
 /** One OSD pixel, in page px: by the screen's width, within these bounds (PHONE_PIXEL under 768 px). */
 const PIXEL_PER_WIDTH = 1 / 720
 const PIXEL_MIN = 2
@@ -173,27 +173,25 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
   const [around, setAround] = useState<Around | null>(null)
   const [near, setNear] = useState<Side | null>(null)
   const [moving, setMoving] = useState(false)
-  const [lingering, setLingering] = useState(false)
+  const [dragging, setDragging] = useState(() => document.documentElement.hasAttribute('data-dragging'))
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   const [mouse] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-  const wasMoving = useRef(false)
-  const lingerTimer = useRef(0)
 
   useImperativeHandle(ref, () => ({
     show(next, still) {
       setAround(next)
-      window.clearTimeout(lingerTimer.current)
-      const moved = wasMoving.current
-      wasMoving.current = !!next && !still
-      setMoving(wasMoving.current)
-      // Come to rest after moving: a moment longer, then gone. (A rest told
-      // again, the layout having changed, isn't an arrival.)
-      const linger = !!next && still && moved
-      setLingering(linger)
-      if (linger) lingerTimer.current = window.setTimeout(() => setLingering(false), LINGER_MS)
+      setMoving(!!next && !still)
     },
   }), [])
-  useEffect(() => () => window.clearTimeout(lingerTimer.current), [])
+
+  // Whether the board is being dragged: the camera marks the root while a
+  // drag or a swipe (past its threshold) or a pinch is under way.
+  useEffect(() => {
+    const root = document.documentElement
+    const watch = new MutationObserver(() => setDragging(root.hasAttribute('data-dragging')))
+    watch.observe(root, { attributes: true, attributeFilter: ['data-dragging'] })
+    return () => watch.disconnect()
+  }, [])
 
   // The glass's size (as Lens sizes it: the window's inner size).
   useLayoutEffect(() => {
@@ -260,7 +258,7 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
       {SIDES.map(side => {
         const post = drawn[side]
         if (!post) return null
-        const on = !hidden && (moving || lingering || near === side)
+        const on = !hidden && (dragging || near === side)
         return (
           <a
             key={`${side}:${post.el.id}`}

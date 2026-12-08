@@ -24,9 +24,10 @@ import type { StaticHandle } from './ui/Static'
 // loading screen lifts, and they mount one by one behind it.
 const loadLater = () => import('./sections/later')
 // (Generic, so each section keeps its own props.)
-const later = <K extends 'Works' | 'Experience' | 'About' | 'Certificates' | 'Craft' | 'Contact'>(name: K) => lazy(() => loadLater().then(m => ({ default: m[name] })))
+const later = <K extends 'Works' | 'Experience' | 'Contributions' | 'About' | 'Certificates' | 'Craft' | 'Contact'>(name: K) => lazy(() => loadLater().then(m => ({ default: m[name] })))
 const Works = later('Works')
 const Experience = later('Experience')
+const Contributions = later('Contributions')
 const About = later('About')
 const Certificates = later('Certificates')
 const Craft = later('Craft')
@@ -34,8 +35,8 @@ const Contact = later('Contact')
 import './sections/sections.css'
 
 /**
- * Seven clusters under the CRT glass, each in its own phosphor colour: home,
- * works, experience, about, certificates, craft and contact.
+ * Eight clusters under the CRT glass, each in its own phosphor colour: home,
+ * works, experience, contributions, about, certificates, craft and contact.
  * With a mouse or trackpad they lie scattered on a board you drag around
  * (mode 'board'); otherwise they are one scrolling page. A project opens
  * full screen on the CRT, as a channel (ProjectView); a document (the
@@ -153,11 +154,11 @@ export default function App() {
   // holds the page for long. The loading screen lifts as soon as home is in
   // (boot.ts: markAppReady); the rest arrive behind it while home's
   // entrances play, long before the camera can get to them. (Holding the
-  // screen for all seven kept a phone waiting seconds for a home screen
+  // screen for all eight kept a phone waiting seconds for a home screen
   // that needs none of them.) (Text goes into bend pieces only where the
   // lens needs them: warp.ts.)
   const [mounted, setMounted] = useState(1)
-  const total = 7
+  const total = 8
   useEffect(() => {
     // (Safari has no idle callbacks: a short timeout stands in.)
     const later: (callback: () => void, options?: IdleRequestOptions) => number = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 16))
@@ -195,12 +196,13 @@ export default function App() {
             <Suspense fallback={null}>
               {mounted > 1 && <Works onOpen={open} />}
               {mounted > 2 && <Experience onOpenDocument={openDoc} />}
-              {mounted > 3 && <About />}
-              {mounted > 4 && <Certificates onOpen={openCert} />}
-              {mounted > 5 && <Craft />}
+              {mounted > 3 && <Contributions />}
+              {mounted > 4 && <About />}
+              {mounted > 5 && <Certificates onOpen={openCert} />}
+              {mounted > 6 && <Craft />}
             </Suspense>
           </main>
-          <Suspense fallback={null}>{mounted > 6 && <Contact onOpenDocument={openDoc} />}</Suspense>
+          <Suspense fallback={null}>{mounted > 7 && <Contact onOpenDocument={openDoc} />}</Suspense>
         </div>
       </Lens>
     </>

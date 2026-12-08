@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefO
 import type { Project } from '../content/types'
 import { useLayout } from '../board/useMode'
 import { Photo } from '../ui/Photo'
-import { Arrow } from '../ui/Arrow'
 import { PROJECTS } from '../content/projects'
 import { CONTACT } from '../content/profile'
 import { two, longestWord } from '../ui/format'
@@ -110,7 +109,7 @@ export default function Works({ onOpen }: { onOpen: OnOpen }) {
       <h2 id="works-title" className="works__title display" data-lens="words" data-r="chars">Works</h2>
     </header>
   )
-  const all = GITHUB && <a className="works__all link" href={GITHUB} target="_blank" rel="noreferrer" data-lens="words">all repositories <Arrow /></a>
+  const all = GITHUB && <a className="works__all link" href={GITHUB} target="_blank" rel="noreferrer" data-lens="words">all repositories</a>
 
   return (
     <section ref={section} id="works" className={`works${board ? ' works--board' : ''}`} data-screen="blue" data-cluster-key="works" data-cluster-name="Works" aria-labelledby="works-title">

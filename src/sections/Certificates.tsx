@@ -158,7 +158,7 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
 
   return (
     <section id="certificates" className="certs" data-screen="butter" data-cluster-key="certificates" data-cluster-name="Certificates" aria-labelledby="certs-title">
-      <p className="label" data-lens="words" data-r="scramble">[04] certificates — {two(TRAINING.length)}</p>
+      <p className="label" data-lens="words" data-r="scramble">[05] certificates — {two(TRAINING.length)}</p>
       <h2 id="certs-title" className="certs__title display" data-lens="words" data-r="chars">Certs</h2>
       <div className="certs__deck">
         {/* The other pages, unseen, in the same place: the deck is as tall

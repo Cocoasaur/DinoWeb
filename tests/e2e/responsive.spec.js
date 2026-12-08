@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
 
 // Responsiveness: the portfolio holds together from a small phone to a wide
 // desktop. At each size: nothing scrolls sideways, every section is there,
@@ -10,6 +11,7 @@ import { expect, test as base } from '@playwright/test'
 
 // Every visit waits for the loading screen to lift (as shell.spec.js does).
 const test = base.extend({
+  ...stubFixtures,
   page: async ({ page }, provide) => {
     const goto = page.goto.bind(page)
     page.goto = async (url, options) => {
@@ -33,7 +35,7 @@ const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'full hd', width: 1920, height: 1080 },
 ]
-const SECTIONS = ['top', 'works', 'experience', 'about', 'certificates', 'craft', 'contact']
+const SECTIONS = ['top', 'works', 'experience', 'contributions', 'about', 'certificates', 'craft', 'contact']
 
 // Text boxes that clip (overflow hidden or clip) yet are shorter than their
 // own text: a line cut off at the top or bottom.

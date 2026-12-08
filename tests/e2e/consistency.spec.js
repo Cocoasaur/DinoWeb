@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
+import { stubFixtures } from './github-stub.js'
+
+const test = base.extend(stubFixtures)
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
 
@@ -29,7 +32,7 @@ test('blocks keep their true shape while the board moves, in every section', asy
   await expect(page.locator('html')).toHaveAttribute('data-board', '')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })
   await page.mouse.move(720, 450)
-  for (const key of ['1', '2', '3', '4', '5', '6', '7']) {
+  for (const key of ['1', '2', '3', '4', '5', '6', '7', '8']) {
     await page.keyboard.press(key)
     await page.waitForTimeout(1800)
     // Pan with the wheel and lean, then look mid-move.
@@ -51,7 +54,7 @@ test('the bend matches the barrel exactly', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 10000 })
   await page.mouse.move(720, 450)
-  await page.keyboard.press('6')
+  await page.keyboard.press('7')
   await page.waitForTimeout(2500)
   const result = await page.evaluate(() => {
     // (A block near the rim bends letter by letter: then read a letter.)

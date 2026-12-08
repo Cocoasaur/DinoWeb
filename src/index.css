@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Seven tones on CRT glass (below). One plain face, the device's own UI
+/* Eight tones on CRT glass (below). One plain face, the device's own UI
    font (tailwind.config.js), for everything. Sizes scale with the viewport
    width so a cluster keeps its composition. */
 :root {
@@ -43,12 +43,15 @@
   color-scheme: light dark;
 }
 
-/* Seven tones, one per section, chosen in OKLCH (perceptual lightness,
+/* Eight tones, one per section, chosen in OKLCH (perceptual lightness,
    chroma, hue) so no section shouts:
    - deep fields, L ≈ .44, C ≈ .10–.12: Works blue (258°), Experience green
      (148°, the dino's), About graphite; all share one warm butter accent;
    - light fields, L ≈ .86–.90, C ≈ .06–.08: Certificates butter (92°), Craft
      rose (28°); each accent is a deep shade of its own hue;
+   - Contributions in git-scm.com's dark scheme: its charcoal (#333333),
+     its grey text, its orange (#d7834f, a hair lighter to clear AA) for headings and links, and Git's
+     own orange (#f14e32) up the days;
    - neutrals: Home's warm light grey (the portfolio's main colour), paper.
    On the board light and dark alternate like a checkerboard, so every
    neighbour contrasts. Each tone sets its own screen, ink, accent, muted and
@@ -61,6 +64,7 @@
   --screen-butter: #f0dda5;
   --screen-rose: #f9c2b9;
   --screen-paper: #f6f5f1;
+  --screen-git: #333333;
   /* Zoomed out: dark glass between the colour fields. */
   --screen-night: #0c0d10;
 }
@@ -72,6 +76,7 @@
 [data-screen='butter'] { --surface: #f0dda5; --ink: #201a09; --accent: #634900; --muted: #5d553c; --line: color-mix(in srgb, #201a09 20%, transparent); color: var(--ink); }
 [data-screen='rose'] { --surface: #f9c2b9; --ink: #271513; --accent: #7e3029; --muted: #6a4d49; --line: color-mix(in srgb, #271513 20%, transparent); color: var(--ink); }
 [data-screen='paper'] { --surface: #f6f5f1; --ink: #1f1a09; --accent: #135d27; --muted: #5c553c; --line: color-mix(in srgb, #1f1a09 20%, transparent); color: var(--ink); }
+[data-screen='git'] { --surface: #333333; --ink: #b3b1b1; --accent: #da8853; --muted: #a3a29d; --line: color-mix(in srgb, #b3b1b1 20%, transparent); color: var(--ink); }
 [data-screen='night'] { --surface: #0c0d10; --ink: #ece8dc; --accent: #f8dc86; --muted: #8d8b85; --line: color-mix(in srgb, #ece8dc 20%, transparent); color: var(--ink); }
 
 @media (max-width: 767px) {
@@ -215,7 +220,6 @@
      the underline is drawn under each). */
   :is([data-split] :is(a, button), :is(a, button)[data-split]):not(.link, [data-beam-host]):focus-visible .lens-unit { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 
-  .arrow { display: inline-block; width: 0.62em; height: 0.62em; margin-left: 0.25em; }
 }
 
 @keyframes caret { 50% { opacity: 0; } }

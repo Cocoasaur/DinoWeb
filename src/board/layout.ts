@@ -3,7 +3,7 @@
 // rather than as a grid. The hero sits at the origin: that is home.
 const COLUMNS: { x: number; start: number; keys: string[] }[] = [
   { x: -1, start: -0.15, keys: ['about', 'certificates'] },
-  { x: 0, start: 0, keys: ['intro', 'experience', 'contact'] },
+  { x: 0, start: 0, keys: ['intro', 'experience', 'contributions', 'contact'] },
   { x: 1, start: 0.2, keys: ['works', 'craft'] },
 ]
 const GAP_X = 0.12 // share of the screen width between columns

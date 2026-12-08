@@ -21,7 +21,7 @@ const STATEMENT = `A computer science student in ${CITY} who blends logic with i
 export default function About() {
   return (
     <section id="about" className="about" data-screen="graphite" data-cluster-key="about" data-cluster-name="About" aria-labelledby="about-title">
-      <p className="label" data-lens="words" data-r="scramble">[03] about</p>
+      <p className="label" data-lens="words" data-r="scramble">[04] about</p>
       <h2 id="about-title" className="about__statement display display--light" data-lens="words" data-r="lines" style={{ '--longest': longestWord(STATEMENT) }}>
         A computer science student in {CITY} who blends <em>logic</em> with <em>imagination</em> — and learns by shipping.
       </h2>
