@@ -552,25 +552,37 @@ test('every visit starts on the home screen, whatever the address says', async (
 })
 
 test('home\'s field notes are never sliced at the top while they come in', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   // While a block's entrance mask is on, it reaches above the block's top
   // (the glass bends the first line up past it, near the top of the
-  // screen): never a mask flush with the top, which cut off "species ·
-  // frontend developer" until the entrance ended.
-  const tops = await page.evaluate(() => new Promise(resolve => {
-    const seen = []
-    const t0 = performance.now()
-    const sample = () => {
-      const clip = getComputedStyle(document.querySelector('.plate__notes')).clipPath
-      if (clip && clip !== 'none') seen.push(clip)
-      if (performance.now() - t0 < 2500) requestAnimationFrame(sample)
-      else resolve(seen)
-    }
-    sample()
-  }))
-  expect(tops.filter(clip => /^inset\(0(px|%)?\s/.test(clip))).toEqual([])
+  // screen): a mask too close above cut off "species · frontend developer"
+  // until the entrance ended, first flush with the top, then (a share of a
+  // short box) on a 1440 × 820 screen. Every frame of the entrance, every
+  // word as the glass bends it stays below the mask's top (useReveals.ts
+  // TOP_BLEED: 25% of the box and 3em above it).
+  for (const viewport of [{ width: 1440, height: 820 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('./')
+    await page.waitForFunction(() => document.querySelector('.plate__notes .lens-word'), null, { polling: 16 })
+    const frames = await page.evaluate(() => new Promise(resolve => {
+      const notes = document.querySelector('.plate__notes')
+      const seen = []
+      const t0 = performance.now()
+      const sample = () => {
+        if (notes.style.clipPath) {
+          const box = notes.getBoundingClientRect()
+          const em = parseFloat(getComputedStyle(notes).fontSize)
+          const maskTop = box.top - box.height * 0.25 - em * 3
+          const highest = Math.min(...[...notes.querySelectorAll('.lens-word')].map(w => w.getBoundingClientRect().top))
+          seen.push({ maskTop, highest })
+        }
+        if (performance.now() - t0 < 6000) requestAnimationFrame(sample)
+        else resolve(seen)
+      }
+      sample()
+    }))
+    expect(frames.length).toBeGreaterThan(0)
+    for (const f of frames) expect(f.highest).toBeGreaterThan(f.maskTop)
+  }
 })
 
 test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
@@ -589,14 +601,20 @@ test('home is a field-guide plate: the dino is the menu', async ({ page }) => {
     const style = getComputedStyle(facet)
     return Number(style.opacity) === 1 && !/translate\((?!0px, 0px)/.test(facet.style.transform)
   })), { timeout: 8000 }).toBe(true)
-  // The crease pattern behind it, a leader line per callout.
-  expect(await page.locator('.plate__crease').count()).toBeGreaterThan(10)
+  // A clean plate: no crease pattern, and at rest no leader lines or pins
+  // (one per callout, waiting to be pointed at).
+  await expect(page.locator('.plate__crease')).toHaveCount(0)
   await expect(page.locator('.plate__leader')).toHaveCount(8)
-  // Pointing at a callout picks its facet out in the section's colour.
+  const shownLines = () => page.locator('.plate__callout-line').evaluateAll(lines => lines.filter(line => getComputedStyle(line).visibility === 'visible').length)
+  expect(await shownLines()).toBe(0)
+  // Pointing at a callout picks its facet out in the section's colour, and
+  // draws in that callout's leader alone.
   await page.getByRole('link', { name: /Works/ }).first().hover()
   const body = dino.locator('.dino__facet[data-name="body"]')
   await expect(body).toHaveClass(/is-active/)
   await expect(body).toHaveCSS('fill', 'rgb(38, 81, 145)')
+  await expect(page.locator('.plate__callout-line.is-active')).toHaveCSS('visibility', 'visible')
+  expect(await shownLines()).toBe(1)
   // And clicking the facet itself flies there.
   await page.mouse.move(720, 450)
   await dino.locator('.dino__hit[data-name="body"]').click({ force: true })
@@ -796,10 +814,10 @@ test('home carries DINOWEB, huge and faint behind the dino; the contact address 
     for (let i = 3; i < data.length; i += 4 * 16) if (data[i] > 0) inked++
     return inked
   }), { timeout: 5000 }).toBeGreaterThan(50)
-  // Behind the dino, and faint.
+  // Behind the dino, and faint (a backdrop: under a fifth of the ink).
   // (Past its box-less fade wrapper.)
   expect(await word.evaluate(el => Number(getComputedStyle(el.closest('.hero__word-in').parentElement).zIndex))).toBeLessThan(await page.locator('.plate__specimen').evaluate(el => Number(getComputedStyle(el).zIndex)))
-  expect(await word.evaluate(el => getComputedStyle(el).color)).toMatch(/color\(srgb .* 0\.0\d+\)|rgba\(.*, 0\.0\d+\)/)
+  expect(await word.evaluate(el => getComputedStyle(el).color)).toMatch(/color\(srgb .* 0\.[01]\d*\)|rgba\(.*, 0\.[01]\d*\)/)
   await expect(page.locator('.hero__line')).toHaveCount(0)
   await page.keyboard.press('8')
   await expect(page.locator('.contact__mail')).toBeInViewport({ timeout: 4000 })
@@ -3339,10 +3357,41 @@ test('desktop: at the foot of Certificates, Contact lies beside it: nudges sprin
 })
 
 // Edge signposts (Signposts.tsx): what lies beyond each side of the screen,
-// in the CRT's OSD lettering: there while the board is dragged, gone the
-// instant it is let go (and never while it flies or zooms); with a mouse,
-// also a side's while the pointer is near that side, and a click flies there.
-test('desktop: signposts show while the board is dragged and are gone the instant it is let go, never at rest or in a flight; near a side, that side\'s; a click flies there', async ({ page }) => {
+// in the CRT's OSD lettering: there while the board is dragged and for as
+// long as the view stays breathed out after it (coasting, easing back in),
+// gone the instant it is back to full size (and never while it flies or
+// zooms); with a mouse, also a side's while the pointer is near that side,
+// and a click flies there.
+
+// From now for `ms`, every frame: how many signposts are on, and the board's
+// scale (under 1: still breathed out). Read back with tagFrames().
+const recordTags = (page, ms = 1500) => page.evaluate(ms => {
+  const frames = []
+  window.__tagFrames = frames
+  const t0 = performance.now()
+  const tick = () => {
+    const m = getComputedStyle(document.querySelector('.lens .page')).transform.match(/matrix\(([^,]+)/)
+    frames.push({ on: document.querySelectorAll('.signpost[data-on]').length, scale: m ? Number(m[1]) : 1 })
+    if (performance.now() - t0 < ms) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}, ms)
+const tagFrames = async page => {
+  await page.waitForTimeout(1600)
+  return page.evaluate(() => window.__tagFrames)
+}
+// Let go: on in every frame the view is still breathed out (some are),
+// none once it is back at full size.
+const expectTagsWhileOut = (frames, count) => {
+  const out = frames.filter(f => f.scale < 0.995)
+  expect(out.length).toBeGreaterThan(0)
+  for (const f of out) expect(f.on).toBe(count)
+  const last = frames.at(-1)
+  expect(last.scale).toBeGreaterThan(0.995)
+  expect(last.on).toBe(0)
+}
+
+test('desktop: signposts show while the board is dragged, stay while the view is zoomed out after it, gone once back in, never at rest or in a flight; near a side, that side\'s; a click flies there', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.goto('./')
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
@@ -3368,11 +3417,13 @@ test('desktop: signposts show while the board is dragged and are gone the instan
   await page.mouse.move(W * 0.62, H / 2, { steps: 6 })
   await expect(shown).toHaveCount(3)
   expect(await post('left').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
+  // … still while the view breathes back in after it is let go, and gone
+  // the instant it is back to full size: no lingering past it, no fade.
+  await recordTags(page)
   await page.mouse.up()
-  // … and gone the instant it is let go, while the board still springs
-  // back: no lingering, no fade.
   await expect(html).not.toHaveAttribute('data-dragging', '')
-  await expect(shown).toHaveCount(0, { timeout: 300 })
+  expectTagsWhileOut(await tagFrames(page), 3)
+  await expect(shown).toHaveCount(0)
   expect(await post('left').evaluate(el => getComputedStyle(el).opacity)).toBe('0')
   // Near a side, only that side's, and it is drawn in the pixel lettering.
   await page.mouse.move(W * 0.04, H * 0.45, { steps: 4 })
@@ -3500,7 +3551,7 @@ test('a project\'s pictures and screenshots are rounded, on the board and in its
   await expect.poll(covered, { timeout: 4000 }).toBeGreaterThan(rounded + (4 - Math.PI) * r * r * 0.5)
 })
 
-test('phones: by finger the signposts show while the board is swiped, along the edge, never in the way of a tap; gone the instant the finger lifts; never at rest', async ({ browser }) => {
+test('phones: by finger the signposts show while the board is swiped, along the edge, never in the way of a tap; stay while the view is zoomed out after, gone once back in; never at rest', async ({ browser }) => {
   const context = await touchContext(browser, PHONES[0])
   const page = await context.newPage()
   await page.goto('./')
@@ -3524,10 +3575,42 @@ test('phones: by finger the signposts show while the board is swiped, along the 
   await expect(page.locator('.signpost[data-side="left"]')).toHaveAttribute('data-spine', '')
   expect(await page.locator('.signpost[data-side="down"]').evaluate(el => getComputedStyle(el).pointerEvents)).toBe('none')
   await page.waitForTimeout(150)
+  await recordTags(page)
   await touch('touchEnd', [])
-  // Let go: gone at once, while the board still glides and settles.
-  await expect(shown).toHaveCount(0, { timeout: 300 })
+  // Let go: there while the view breathes back in, gone once it is back.
+  expectTagsWhileOut(await tagFrames(page), 3)
   for (let k = 0; k < 6; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  await context.close()
+})
+
+// The same on a phone on its side (the landscape layout, resting a little
+// under full size to fit the glass: that fit is no breathing out).
+test('landscape phone: signposts show while the board is swiped and while the view is zoomed out after, never at rest', async ({ browser }) => {
+  const context = await touchContext(browser, { width: 844, height: 390 })
+  const page = await context.newPage()
+  await page.goto('./')
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  const shown = page.locator('.signpost[data-on]')
+  await expect(page.locator('.signpost[data-side="left"]')).toBeAttached({ timeout: 4000 })
+  for (let k = 0; k < 4; k++) {
+    await expect(shown).toHaveCount(0)
+    await page.waitForTimeout(250)
+  }
+  const touch = await touchOf(page)
+  await touch('touchStart', [[422, 230]])
+  for (let k = 1; k <= 8; k++) {
+    await touch('touchMove', [[422 - k * 5, 230 - k * 5]])
+    await page.waitForTimeout(16)
+  }
+  await expect(shown).toHaveCount(3)
+  await page.waitForTimeout(150)
+  await recordTags(page)
+  await touch('touchEnd', [])
+  expectTagsWhileOut(await tagFrames(page), 3)
+  for (let k = 0; k < 4; k++) {
     await expect(shown).toHaveCount(0)
     await page.waitForTimeout(250)
   }

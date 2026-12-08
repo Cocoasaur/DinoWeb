@@ -15,15 +15,22 @@ const BLEED = `${REVEAL_BLEED * -100}%`
 // glass the bend carries a block's first line up past its box, and a mask
 // flush with the box's top sliced it (home's "species · frontend developer"
 // row, cut off until its entrance ended). A mask that starts empty opens
-// from this far above the box to this far below it.
-const TOP_BLEED = '-25%'
-const SHUT = '125%' // a bottom inset that, with TOP_BLEED on top, shows nothing
+// from this far above the box to this far below it. A share of the box
+// alone fell short on a short box (that same row, sliced again on a
+// 1440 × 820 screen): the lift is the glass's, in screen terms, so the
+// bleed also reaches TOP_BLEED_EM above it. (Every inset that tweens is
+// written calc(share + em), so GSAP matches their numbers one for one.)
+const TOP_BLEED_EM = 3
+const TOP_BLEED = `calc(-25% - ${TOP_BLEED_EM}em)`
+const SHUT = `calc(125% + ${TOP_BLEED_EM}em)` // a bottom inset that, with TOP_BLEED on top, shows nothing
+/** An open bottom inset (`share` % below the box), written as SHUT is. */
+const open = (share: number) => `calc(${share}% + 0em)`
 
 // Entrances for anything marked data-r, by kind. They move the element
 // through CSS variables read by its `translate` and `scale` (sections.css),
 // because the lens owns `transform`.
 const REVEALS: Record<string, { from: gsap.TweenVars; to: gsap.TweenVars; duration: number; ease: string }> = {
-  up: { from: { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.7em' }, to: { clipPath: `inset(${TOP_BLEED} ${BLEED} -20% ${BLEED})`, '--ry': '0em' }, duration: 0.9, ease: 'power4.out' },
+  up: { from: { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.7em' }, to: { clipPath: `inset(${TOP_BLEED} ${BLEED} ${open(-20)} ${BLEED})`, '--ry': '0em' }, duration: 0.9, ease: 'power4.out' },
   rule: { from: { '--rsx': 0 }, to: { '--rsx': 1 }, duration: 1.1, ease: 'power4.inOut' },
   fade: { from: { autoAlpha: 0 }, to: { autoAlpha: 1 }, duration: 0.5, ease: 'steps(4)' },
   pop: { from: { '--rs': 0 }, to: { '--rs': 1 }, duration: 0.45, ease: 'steps(3)' },
@@ -54,7 +61,7 @@ const INSIDE: Record<string, Entrance> = {
   },
   // A block slides up out of a mask.
   lines(el, delay) {
-    return gsap.fromTo(el, { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.9em' }, { clipPath: `inset(${TOP_BLEED} ${BLEED} -25% ${BLEED})`, '--ry': '0em', duration: 1, ease: 'crt', delay, onComplete: () => { el.style.removeProperty('clip-path'); el.style.removeProperty('--ry') } })
+    return gsap.fromTo(el, { clipPath: `inset(${TOP_BLEED} ${BLEED} ${SHUT} ${BLEED})`, '--ry': '0.9em' }, { clipPath: `inset(${TOP_BLEED} ${BLEED} ${open(-25)} ${BLEED})`, '--ry': '0em', duration: 1, ease: 'crt', delay, onComplete: () => { el.style.removeProperty('clip-path'); el.style.removeProperty('--ry') } })
   },
 }
 const MAX_ANIMATED = 16

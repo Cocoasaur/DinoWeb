@@ -495,9 +495,10 @@ export function Lens({ children, hud, overlay, viewOpen = false, mode = 'page', 
       onLayout() {
         warp.current?.invalidate()
       },
-      // Moving or at rest: the signposts learn what lies beyond the screen's sides.
-      onAround(around, still) {
-        signposts.current?.show(around, still)
+      // Moving or at rest, breathed out or not: the signposts learn what lies
+      // beyond the screen's sides.
+      onAround(around, still, out) {
+        signposts.current?.show(around, still, out)
       },
     })
     board.current = camera

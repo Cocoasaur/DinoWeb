@@ -43,31 +43,3 @@ export function centroid(facet: Facet): number[] {
   const list = corners(facet)
   return [0, 1].map(axis => list.reduce((sum, point) => sum + point[axis], 0) / list.length)
 }
-
-/**
- * The crease pattern: every facet edge, extended far past both ends, as if
- * the paper were unfolded flat behind the figure. Near-duplicate lines (two
- * facets sharing an edge) are drawn once. Returns [x1, y1, x2, y2] lines.
- */
-export function creases(reach = 2400): number[][] {
-  const lines: { angle: number; offset: number; at: number[] }[] = []
-  for (const facet of FACETS) {
-    const list = corners(facet)
-    list.forEach((a, index) => {
-      const b = list[(index + 1) % list.length]
-      const dx = b[0] - a[0]
-      const dy = b[1] - a[1]
-      const length = Math.hypot(dx, dy)
-      if (length < 20) return
-      const ux = dx / length
-      const uy = dy / length
-      const angle = Math.atan2(uy, ux)
-      // The line's distance from the origin, to compare with the others.
-      const offset = a[0] * -uy + a[1] * ux
-      const same = lines.some(line => Math.abs(Math.sin(line.angle - angle)) < 0.03 && Math.abs(Math.abs(line.offset) - Math.abs(offset)) < 6)
-      if (same) return
-      lines.push({ angle, offset, at: [a[0] - ux * reach, a[1] - uy * reach, b[0] + ux * reach, b[1] + uy * reach] })
-    })
-  }
-  return lines.map(line => line.at.map(value => Math.round(value)))
-}

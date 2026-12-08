@@ -28,7 +28,7 @@ const monogram = (name: string): string => (name.match(/[A-Z]/g)?.slice(0, 2).jo
  * Tab; ← → (Home, End) move along it. On a phone the board folds into
  * PHONE_FILES files and as many ranks as it needs, still a checker.
  */
-export function Chess({ group }: { group: { title: string; skills: Skill[] } }) {
+export function Chess({ group, id, picked = true }: { group: { title: string; skills: Skill[] }; id?: string; picked?: boolean }) {
   const { skills } = group
   const [current, setCurrent] = useState(0)
   const step = (event: KeyboardEvent<HTMLLIElement>, at: number) => {
@@ -41,7 +41,7 @@ export function Chess({ group }: { group: { title: string; skills: Skill[] } }) 
     if (square instanceof HTMLElement) square.focus()
   }
   return (
-    <section className="chess__row" data-r="lines" aria-label={group.title}>
+    <section className="chess__row" id={id} data-r="lines" aria-label={group.title} data-picked={picked ? '' : undefined}>
       <p className="chess__name label" data-lens="words">
         <span className="label--ink">{group.title}</span>
         <span className="chess__count">{two(skills.length)} tools</span>

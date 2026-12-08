@@ -9,10 +9,11 @@ import { pixelRuns, PIXEL_ADVANCE, PIXEL_ROWS } from './pixelType'
 // beyond it ("◀ ABOUT"). Like an overlay scrollbar, there while it helps
 // and gone at rest:
 // - all of them show while the board is dragged (a mouse drag, a swipe),
-//   naming what is beyond as it changes, and are gone the instant the drag
-//   ends: no lingering, no fade, nothing while the board glides or snaps on
-//   by itself, flies, or zooms (zoomed, the camera names nothing around:
-//   camera.ts amongSections);
+//   naming what is beyond as it changes, and for as long as the view stays
+//   breathed out after (camera.ts PRESS_ZOOM: coasting, easing back in), on
+//   every screen; gone the instant it is back to full size: no lingering,
+//   no fade, nothing at rest, in a flight, or zoomed (zoomed, the camera
+//   names nothing around: camera.ts amongSections);
 // - with a mouse, a side's signpost also shows while the pointer is near
 //   that side of the glass (ZONE_X, ZONE_Y), and a click on it flies there
 //   (not while moving: a drag let go over one is not a click);
@@ -50,7 +51,7 @@ const CHEVRON: Record<Side, string> = { left: '◀', right: '▶', up: '▲', do
 
 /** What Lens gets: the camera's onAround goes straight to show(). */
 export interface SignpostsHandle {
-  show(around: Around | null, still: boolean): void
+  show(around: Around | null, still: boolean, out: boolean): void
 }
 
 interface Props {
@@ -173,14 +174,16 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
   const [around, setAround] = useState<Around | null>(null)
   const [near, setNear] = useState<Side | null>(null)
   const [moving, setMoving] = useState(false)
+  const [out, setOut] = useState(false)
   const [dragging, setDragging] = useState(() => document.documentElement.hasAttribute('data-dragging'))
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }))
   const [mouse] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches)
 
   useImperativeHandle(ref, () => ({
-    show(next, still) {
+    show(next, still, breathed) {
       setAround(next)
       setMoving(!!next && !still)
+      setOut(!!next && breathed)
     },
   }), [])
 
@@ -258,7 +261,7 @@ export function Signposts({ ref, hidden = false, onGo }: Props) {
       {SIDES.map(side => {
         const post = drawn[side]
         if (!post) return null
-        const on = !hidden && (dragging || near === side)
+        const on = !hidden && (dragging || out || near === side)
         return (
           <a
             key={`${side}:${post.el.id}`}

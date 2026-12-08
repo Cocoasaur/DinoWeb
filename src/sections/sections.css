@@ -71,21 +71,21 @@ em { font-style: normal; color: var(--accent); }
 
 .plate__box { position: absolute; left: calc(54% - var(--box-w) / 2); top: 2svh; width: var(--box-w); height: var(--box-h); }
 
-/* The unfolded paper: every facet edge run on across the plate. */
-.plate__folds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.plate__creases { overflow: visible; }
-.plate__crease { fill: none; stroke: var(--ink); stroke-opacity: 0.14; stroke-width: 1; stroke-dasharray: 1; }
-.plate__crease--valley { stroke-dasharray: 0.0025 0.0035; stroke-opacity: 0.2; }
-
 .plate__specimen { z-index: 2; color: var(--accent); }
 .plate__leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.plate__leader { fill: none; stroke: var(--ink); stroke-opacity: 0.5; stroke-width: 1.3; stroke-dasharray: 1; }
-.plate__pin { fill: var(--ink); }
-.plate__callout-line.is-active .plate__leader { stroke-opacity: 1; stroke-width: 2.6; animation: redraw 0.35s steps(6); }
+/* A leader and its pin only while its section is pointed at (or focused):
+   at rest the plate carries no lines. */
+.plate__callout-line { visibility: hidden; }
+.plate__callout-line.is-active { visibility: visible; }
+.plate__leader { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: 1; }
+.plate__pin { fill: var(--ink); transform-box: fill-box; transform-origin: center; }
+.plate__callout-line.is-active .plate__leader { animation: redraw 0.35s steps(6); }
+.plate__callout-line.is-active .plate__pin { animation: pin-in 0.2s steps(3); }
 @keyframes redraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pin-in { from { scale: 0; } }
 
-/* Callouts: number, name, a note; pointing floods a block of the
-   section's colour behind it, in steps, like a CRT selection. */
+/* Callouts: a name and a note; pointing floods a block of the section's
+   colour behind it, in steps, like a CRT selection. */
 .plate__callouts { z-index: 3; pointer-events: none; }
 /* Centred on its line without translate (the lens measures blocks by layout, so a
    translate would bend them as if they sat elsewhere): a zero-height row at --y. */
@@ -97,17 +97,14 @@ em { font-style: normal; color: var(--accent); }
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto;
   align-items: baseline;
   column-gap: 0.7em;
   padding: 0.4em 0.65em 0.45em;
 }
 .plate__callout--left a { justify-items: end; }
-.plate__callout--left .plate__no { order: 2; }
 
-.plate__no, .plate__name { grid-row: 1; }
-.plate__no { display: inline-flex; align-items: center; gap: 0.45em; color: var(--ink); }
-.plate__no::before { content: ''; width: 0.8em; height: 0.8em; background: var(--sec); box-shadow: inset 0 0 0 1px var(--line); }
+.plate__name { grid-row: 1; }
 .plate__name { font-size: calc(var(--t-m) * 1.45); line-height: 1; letter-spacing: -0.02em; }
 .plate__note { grid-column: 1 / -1; margin-top: 0.35em; }
 
@@ -124,7 +121,7 @@ em { font-style: normal; color: var(--accent); }
 }
 .plate__callout--left .plate__chip { clip-path: inset(0 0 0 100%); }
 .plate__callout.is-active .plate__chip { clip-path: inset(0); visibility: visible; transition: clip-path 0.28s steps(5), visibility 0s; }
-.plate__callout.is-active :is(a, .plate__no, .plate__note) { color: var(--sec-ink); }
+.plate__callout.is-active :is(a, .plate__note) { color: var(--sec-ink); }
 
 /* Field notes, top left, set in from the corner where the glass curves
    hardest; the plate's caption heads them. */
@@ -166,7 +163,7 @@ em { font-style: normal; color: var(--accent); }
    the fade, and the glass draws the word only once it has.) */
 .hero__word-in { display: block; }
 /* (Never wider than the glass shows, past its 2vw nudge: the word squeezes to fit.) */
-.hero__word { display: block; width: min(6.4em, calc(100vw - var(--glass-left, 0px) - var(--glass-right, 0px) - 6vw)); height: 0.8em; translate: 2vw 4svh; color: color-mix(in srgb, var(--ink) 8%, transparent); }
+.hero__word { display: block; width: min(6.4em, calc(100vw - var(--glass-left, 0px) - var(--glass-right, 0px) - 6vw)); height: 0.8em; translate: 2vw 4svh; color: color-mix(in srgb, var(--ink) 16%, transparent); }
 
 /* ---------- Works: the channel guide (no boxes) ---------- */
 .works { position: relative; padding: var(--margin); }
@@ -688,6 +685,11 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .chess { --phone-sq-max: 96px; --phone-tag-scale: 0.12; --chess-name-w: 9em; --sq-max: 180px; grid-column: var(--about-start) / -1; display: grid; gap: 3vw; container-type: inline-size; }
 .chess__row { --sq: min(calc((100cqw - var(--chess-name-w) - 2vw) / 8), var(--sq-max)); display: grid; grid-template-columns: var(--chess-name-w) auto; column-gap: 2vw; align-items: center; }
 .chess__name { display: grid; gap: 0.4em; }
+/* Tabs paging the toolkit one group at a time: only on a phone on its side
+   (below), where five boards in a row made About far too long. */
+.chess__tabs { display: none; }
+.chess__tab { padding: 0; border: 0; background: none; font-family: inherit; color: var(--muted); cursor: pointer; text-align: start; white-space: nowrap; }
+.chess__tab[aria-selected='true'] { color: var(--accent); }
 .chess__count { color: var(--muted); }
 .chess__board { display: grid; grid-template-columns: repeat(var(--files), var(--sq)); grid-template-rows: repeat(2, var(--sq)); margin: 0; padding: 0; list-style: none; }
 .chess__sq {
@@ -871,6 +873,9 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   .tv__tune { grid-template-columns: minmax(0, 1fr); gap: 0.8em; }
   .doc__page { width: calc((var(--safe-w) - 2 * var(--doc-room)) * var(--zoom, 1)); }
   .doc__hud { flex-wrap: wrap; justify-content: center; gap: 0.4em 1em; width: 92vw; white-space: normal; }
+  /* The close keeps to the right, under the right thumb, also when it
+     wraps onto a row of its own. */
+  :is(.cert__hud, .tv__hud) .cert__close, .doc__close { margin-left: auto; }
 
   .about__statement { font-size: 7.4vw; }
   .about__who, .about__block { display: flex; flex-direction: column; gap: 5vw; margin-top: 10vw; padding-top: 4vw; }
@@ -930,19 +935,15 @@ html { overflow-x: clip; }
   [data-layout='page'] .plate__field { position: static; order: 3; width: auto; }
   [data-layout='page'] .hero__name { order: 4; }
   [data-layout='page'] .plate__specimen { align-self: center; margin: -6vw 0; }
-  [data-layout='page'] .plate__folds, [data-layout='page'] .plate__leaders { display: none; }
+  [data-layout='page'] .plate__leaders { display: none; }
   [data-layout='page'] .plate__callouts { width: auto; height: auto; pointer-events: auto; }
   [data-layout='page'] .plate__callout { position: static; display: block; height: auto; text-align: left; border-top: 1px solid var(--line); }
   [data-layout='page'] .plate__callout:last-child { border-bottom: 1px solid var(--line); }
-  [data-layout='page'] .plate__callout a { grid-template-columns: auto auto minmax(0, 1fr); padding: 0.7em 0.2em; }
+  /* (While the glass draws the list's rules curved, its straight borders
+     step aside: these bottom ones outrank the lens's own rule for that.) */
+  .lens[data-rules][data-layout='page'] .plate__callout[data-rule] { border-color: transparent; }
+  [data-layout='page'] .plate__callout a { grid-template-columns: minmax(0, 1fr) auto; padding: 0.7em 0.2em; }
   [data-layout='page'] .plate__callout--left a { justify-items: start; }
-  [data-layout='page'] .plate__callout--left .plate__no { order: 0; }
-  /* The colour square sits right of the number, inside the number's own
-     bent piece once the lens splits it, so the two curve together and
-     never overlap. */
-  [data-layout='page'] .plate__no::before { content: none; }
-  [data-layout='page'] .plate__no:not(:has(.lens-unit))::after,
-  [data-layout='page'] .plate__no .lens-unit::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.45em; vertical-align: -0.05em; background: var(--sec); box-shadow: inset 0 0 0 1px var(--line); }
   [data-layout='page'] .plate__note { grid-column: auto; grid-row: 1; justify-self: end; margin: 0; }
   [data-layout='page'] .plate__notes { font-size: 12px; }
   [data-layout='page'] .hero__name { font-size: 15vw; align-items: start; padding-top: 50vw; }
@@ -969,10 +970,10 @@ html { overflow-x: clip; }
 /* The faint DINOWEB sits behind the dino, never under the menu. */
 [data-layout='page'] .hero__name { position: absolute; inset: auto 0 auto 0; top: calc(var(--glass-top) + var(--box-h) * 0.42); padding-top: 0; font-size: min(15vw, 120px); }
 @media (max-width: 479px) {
-  /* (1fr, not minmax(0, 1fr): a section's name is one word and can't wrap, so
-     its cell is at least as wide as the word.) */
-  [data-layout='page'] .plate__callout a { grid-template-columns: auto 1fr; row-gap: 0.15em; }
-  [data-layout='page'] .plate__note { grid-column: 2; grid-row: 2; justify-self: start; }
+  /* The note under the name. (1fr, not minmax(0, 1fr): a section's name is
+     one word and can't wrap, so its cell is at least as wide as the word.) */
+  [data-layout='page'] .plate__callout a { grid-template-columns: 1fr; row-gap: 0.15em; }
+  [data-layout='page'] .plate__note { grid-column: 1; grid-row: 2; justify-self: start; }
 }
 [data-layout='page'] .tv__title { font-size: min(10.4vw, 8.5svh, calc(var(--safe-w) * 0.86 / (var(--longest, 8) * var(--display-em-per-char)))); text-wrap: balance; }
 [data-layout='page'] :is(.works__title, .craft__title, .certs__title, .exp__title) { text-wrap: balance; }
@@ -1069,6 +1070,13 @@ html { overflow-x: clip; }
   [data-layout='page'] .works__track .work__caption { font-size: min(1.3rem, calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
   [data-layout='page'] .works__track .work__caption .label { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   [data-layout='page'] .works__all { align-self: center; }
+  /* On the board (a phone or tablet, nothing scrolls the row): the link
+     to all repositories joins the title's line, at the right, clear of the
+     section's corner where the glass bends hardest; the cards stand off
+     the title. */
+  [data-mode='board'][data-layout='page'] .works__pin { row-gap: 5svh; }
+  [data-mode='board'][data-layout='page'] .works__head { grid-column: 1; }
+  [data-mode='board'][data-layout='page'] .works__all { grid-row: 1; grid-column: 2; align-self: end; margin: 0; }
 }
 /* Reduced motion, and the board on a phone or tablet (nothing scrolls the
    page there to slide the row): nothing pins or slides; the cards stack. */
@@ -1079,7 +1087,10 @@ html { overflow-x: clip; }
   [data-layout='page'] .works__track .work { flex-basis: auto; }
   [data-layout='page'] .works__progress { display: none; }
 }
-[data-mode='board'][data-layout='page'] .works { height: auto; padding-block: var(--margin); }
+/* (Room under the link to all repositories, so the glass's bend near the
+   section's edge never carries it off the field, zoomed out included.) */
+[data-mode='board'][data-layout='page'] .works { height: auto; padding-block: var(--margin) calc(var(--margin) * 2.2); }
+[data-mode='board'][data-layout='page'] .works__all { margin-top: 1.2em; }
 [data-mode='board'][data-layout='page'] .works__pin { position: static; height: auto; margin-inline: 0; padding: 0; overflow-x: visible; }
 [data-mode='board'][data-layout='page'] .works__track { flex-direction: column; width: auto; gap: 10vw; padding-inline: 0; animation: none; translate: none; }
 [data-mode='board'][data-layout='page'] .works__track .work { flex-basis: auto; }
@@ -1099,7 +1110,7 @@ html { overflow-x: clip; }
   .type-caret, .tv__notes .tv__more { animation: none !important; }
   .tv__media, .tv__notes, .tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { transition: none; }
   .tv__lightbox > :not(.tv__stage) { animation: none; }
-  .work:hover .work__sweep, .plate__callout-line.is-active .plate__leader { animation: none; }
+  .work:hover .work__sweep, .plate__callout-line.is-active :is(.plate__leader, .plate__pin) { animation: none; }
 }
 
 /* Touch: every small control (the views' keys, closes and channels, the
@@ -1273,11 +1284,27 @@ html { overflow-x: clip; }
   [data-layout='page'] .tv__foot .tv__tune { grid-template-columns: minmax(0, 1fr); gap: 0; }
   /* Home: the dino beside the menu, not above it (above, the menu fell
      below the screen). */
-  [data-layout='page'] .plate { --box-w: min(34vw, 66svh * 577 / 683, 100cqw); display: grid; grid-template-columns: var(--box-w) minmax(0, 1fr); column-gap: 5vw; row-gap: 4svh; align-items: center; }
-  [data-layout='page'] .plate__specimen { grid-area: 1 / 1; margin: 0; }
+  /* --word-w: DINOWEB's width, the dino's column: about 1.65 the dino, as
+     on the desktop plate, so the word shows past it on both sides. */
+  [data-layout='page'] .plate { --box-w: min(26vw, 56svh * 577 / 683, 100cqw); --word-w: calc(var(--box-w) * 1.65); display: grid; grid-template-columns: var(--word-w) minmax(0, 1fr); column-gap: 4vw; row-gap: 4svh; align-items: center; }
+  [data-layout='page'] .plate__specimen { grid-area: 1 / 1; justify-self: center; margin: 0; }
   [data-layout='page'] .plate__callouts { grid-area: 1 / 2; }
+  /* DINOWEB behind the dino as everywhere else, faint grey, across the
+     dino's column (the stacked page's placement would sit under the menu
+     here). The field notes below both. */
+  [data-layout='page'] .hero__name { position: static; inset: auto; grid-area: 1 / 1; padding: 0; font-size: calc(var(--word-w) / 6.4); place-items: center; }
+  [data-layout='page'] .hero__word { width: var(--word-w); translate: 0 4svh; }
   [data-layout='page'] .plate__field { grid-column: 1 / -1; }
-  /* (The menu's notes would crowd its names in these narrower columns, and
-     the faint DINOWEB would sit under the menu: both stay out.) */
-  [data-layout='page'] .plate__note, [data-layout='page'] .hero__word { display: none; }
+  /* (The menu's notes would crowd its names in these narrower columns.) */
+  [data-layout='page'] .plate__note { display: none; }
+  /* About: the toolkit one group at a time, picked by its tabs. */
+  /* (The tabs take the toolkit's whole width, under its heading, so they
+     fit one line.) */
+  [data-layout='page'] :is(.about__toolhead, .chess) { grid-column: 1 / -1; }
+  [data-layout='page'] .chess__tabs { display: flex; flex-wrap: wrap; gap: 0 1.6em; }
+  [data-layout='page'] .chess__tab { min-height: 44px; }
+  [data-layout='page'] .chess__row:not([data-picked]) { display: none; }
+  /* (The board right under its tabs: its tab names it already.) */
+  [data-layout='page'] .chess__row { grid-template-columns: minmax(0, 1fr); }
+  [data-layout='page'] .chess__name { display: none; }
 }

@@ -1,10 +1,7 @@
-import { memo, useEffect, useRef, useState } from 'react'
-import { gsap } from '../motion/gsap'
-import { useEnter } from '../hooks/useEnter'
-import { useReducedMotion } from '../hooks/useReducedMotion'
+import { useEffect, useRef, useState } from 'react'
 import { useMode } from '../board/useMode'
 import { Dino, type DinoLink } from '../ui/Dino'
-import { FACETS, VIEW, creases } from '../ui/dino-shape'
+import { FACETS, VIEW } from '../ui/dino-shape'
 import { LocalClock } from '../components/LocalClock'
 import { PROFILE, MANIFESTO } from '../content/profile'
 import { PROJECTS } from '../content/projects'
@@ -44,7 +41,6 @@ const CALLOUTS: Callout[] = [
 const EVERYTHING: Callout = { id: 'overview', name: 'Everything', note: 'the whole board · m', facet: 'leg', color: 'url(#dino-all)', ink: '#1f1a09', bg: 'linear-gradient(135deg, #265191 0 25%, #f9c2b9 25% 50%, #f0dda5 50% 75%, #276434 75%)', at: [500, 330], side: 'right' }
 
 const PINS = Object.fromEntries(FACETS.map(facet => [facet.name, facet.pin]))
-const CREASES = creases()
 
 // A point in the dino's units as a share of its drawing's box.
 const left = (x: number): string => `${((x - VIEW.x) / VIEW.w) * 100}%`
@@ -57,34 +53,18 @@ function leader({ facet, at, side }: Callout): string {
   return `M${px} ${py} L${knee} ${at[1]} L${at[0]} ${at[1]}`
 }
 
-// The unfolded paper behind the dino. It never changes, so hovering the
-// plate never draws it again.
-const Creases = memo(function Creases() {
-  return (
-    <div className="plate__folds" aria-hidden="true">
-      {/* (data-lens-lines: the glass fringes each crease where it crosses the edge band.) */}
-      <svg className="plate__box plate__creases" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} data-lens-lines="">
-        {CREASES.map(([x1, y1, x2, y2], index) => (
-          <line key={`${x1},${y1},${x2},${y2}`} className={`plate__crease${index % 3 === 1 ? ' plate__crease--valley' : ''}`} x1={x1} y1={y1} x2={x2} y2={y2} pathLength="1" />
-        ))}
-      </svg>
-    </div>
-  )
-})
-
 /**
  * Home is a plate from a field guide: Fig. 01, the specimen. The origami
- * dino stands huge over the unfolded crease pattern it was folded from,
- * and its facets are the way in: each carries a section, named by a callout
- * in the section's colour. Pointing at a callout or a facet picks that part
- * out (it floods with colour and steps out of the figure); clicking goes
- * there. Field notes, top left; DINOWEB, huge and faint, behind the dino.
+ * dino stands huge on a clean plate, and its facets are the way in: each
+ * carries a section, named around it. Pointing at a name or a facet picks
+ * that part out (it floods with the section's colour and steps out of the
+ * figure) and draws in the one leader line between them; at rest there are
+ * no lines. Clicking goes there. Field notes, top left; DINOWEB, huge and
+ * faint, behind the dino.
  */
 export default function Hero() {
   const board = useMode() === 'board'
-  const reducedMotion = useReducedMotion()
   const [active, setActive] = useState<string | null>(null)
-  const plate = useRef<HTMLDivElement>(null)
   const callouts = board ? [...CALLOUTS, EVERYTHING] : CALLOUTS
   const links: Record<string, DinoLink> = Object.fromEntries(callouts.map(item => [item.facet, { id: item.id, href: `#${item.id}`, color: item.color, ink: item.ink }]))
   const hover = (id: string) => ({
@@ -94,23 +74,9 @@ export default function Hero() {
     onBlur: () => setActive(null),
   })
 
-  // The plate draws itself: creases first, then the leaders, out from the dino.
-  useEnter(plate, () => {
-    if (reducedMotion) return undefined
-    const el = plate.current
-    if (!el) return undefined
-    const tl = gsap.timeline()
-    tl.fromTo(el.querySelectorAll('.plate__crease'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, ease: 'power3.inOut', stagger: { each: 0.03, from: 'random' }, clearProps: 'stroke-dashoffset' }, 0.2)
-    tl.fromTo(el.querySelectorAll('.plate__leader'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: 'steps(10)', stagger: 0.08, clearProps: 'stroke-dashoffset' }, 1.5)
-    tl.fromTo(el.querySelectorAll('.plate__pin'), { scale: 0 }, { scale: 1, transformOrigin: '50% 50%', duration: 0.25, ease: 'steps(3)', stagger: 0.08 }, 1.4)
-    return () => tl.kill()
-  })
-
   return (
     <section id="top" className="hero" data-screen="grey" data-cluster-key="intro" data-cluster-name="Home">
-      <div ref={plate} className="hero__inner plate" data-lens-frame="">
-        <Creases />
-
+      <div className="hero__inner plate" data-lens-frame="">
         <div className="plate__field">
 
           <dl className="plate__notes" data-lens="words" data-r="lines" data-delay="0.2">
@@ -143,11 +109,13 @@ export default function Hero() {
               <li
                 key={item.id}
                 className={`plate__callout plate__callout--${item.side}${active === item.id ? ' is-active' : ''}`}
+                // (Its rules, on the scrolling page's list, curve with the glass;
+                // on the board a callout has none, so none is drawn.)
+                data-rule="top bottom"
                 style={{ '--x': left(item.at[0]), '--y': top(item.at[1]), '--sec': item.bg ?? item.color, '--sec-ink': item.ink }}
               >
                 <a href={`#${item.id}`} {...hover(item.id)} data-lens="words" aria-label={`${item.name}, ${item.note}`}>
                   <span className="plate__chip" aria-hidden="true" />
-                  <span className="plate__no label">{two(index + 1)}</span>
                   <span className="plate__name display" data-r="scramble" data-delay={0.9 + index * 0.06}>{item.name}</span>
                   <span className="plate__note label">{item.note}</span>
                 </a>
