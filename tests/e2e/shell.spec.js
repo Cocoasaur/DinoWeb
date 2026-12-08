@@ -909,6 +909,45 @@ test('a loading screen tunes in, then gets out of the way', async ({ page }) => 
   await expect(page.locator('.plate__specimen')).toBeVisible()
 })
 
+// The loading screen holds for every picture on the board (preload.ts), and
+// the glass makes their textures behind it (pictures.ts lens:prepare): a
+// works card showed black until its picture had been fetched, decoded and
+// drawn. Only the views' own pictures follow it.
+test('the loading screen lifts with every picture on the board in, and a works card is its picture at once, never black', async ({ page }) => {
+  await page.setViewportSize(sizes[0])
+  await page.goto('./')
+  await page.waitForFunction(() => window.__booted, null, { polling: 16, timeout: 25000 })
+  const missing = await page.evaluate(() => {
+    const fetched = new Set(performance.getEntriesByType('resource').filter(entry => entry.responseEnd > 0).map(entry => entry.name))
+    const wanted = [
+      ...[...document.querySelectorAll('[data-first]')].map(el => el.dataset.first),
+      ...[...document.querySelectorAll('.chess img, .certs__card img')].map(img => img.getAttribute('src')),
+    ].filter(Boolean).map(src => new URL(src, document.baseURI).href)
+    return { count: wanted.length, missing: wanted.filter(url => !fetched.has(url)) }
+  })
+  expect(missing.count).toBeGreaterThan(20)
+  expect(missing.missing).toEqual([])
+  // Straight to Works: the DinoWeb card (a light screen) is drawn as soon as
+  // it is in sight, mid-flight, not a black box fading into a picture.
+  await page.locator('.plate__callout a[href="#works"]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-flying', '')
+  const card = page.locator('.work').nth(1).locator('[data-bent]')
+  await expect(card).toBeInViewport({ ratio: 1, timeout: 4000 })
+  const box = await card.boundingBox()
+  const shot = await page.screenshot({ clip: { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3, width: box.width * 0.4, height: box.height * 0.4 } })
+  const light = await page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')
+    context.drawImage(bitmap, 0, 0)
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    let sum = 0
+    for (let i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3
+    return sum / (data.length / 4)
+  }, [...shot])
+  expect(light).toBeGreaterThan(140)
+})
+
 test('on a slow line the loading screen says so, and still opens', async ({ page }) => {
   await page.setViewportSize(sizes[0])
   await page.route('**/assets/*.js', async route => {
@@ -1834,20 +1873,23 @@ test('when the site keeps failing to arrive, the loading screen retries quietly 
 })
 
 for (const [name, viewport] of [['board', { width: 1600, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-  test(`the loading screen waits only for the code, styles and fonts; the pictures and views follow behind it (${name})`, async ({ page }) => {
+  test(`the loading screen waits for the code, styles, fonts and the board's pictures; the views follow behind it (${name})`, async ({ page }) => {
     test.setTimeout(60000 * (process.env.CI ? 3 : 1))
     await page.setViewportSize(viewport)
-    // No picture holds it up (home shows none; the tab's icon aside): every
-    // picture is held back until the screen has gone, and it goes anyway.
-    // (Not "none was asked for": on a phone the sections are all in by then,
-    // and the browser may start on lazy pictures within its reach.)
+    // Every picture held back: the screen stays (the board's pictures are
+    // what it waits for: preload.ts), well short of its 20 s ceiling …
     const held = []
     await page.route(/\/assets\/.*\.(jpg|png|webp|avif)(\?|$)/, route => { held.push(route) })
     await page.goto('./')
-    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await page.waitForTimeout(4000)
+    expect(await page.evaluate(() => Boolean(window.__booted))).toBe(false)
+    await expect(page.locator('#boot')).toHaveCount(1)
+    // … and goes once they arrive.
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     for (const route of held) await route.continue().catch(() => {})
-    // Behind it, in the background: every view's code, and every picture.
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    // Behind it, in the background: every view's code, and every picture
+    // (the views' own: a project's other screens, the résumé's pages).
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\/(ProjectView|CertView|DocView)-[^/]*\.js$/.test(url)).length), { timeout: 15000 }).toBe(3)
     await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(entry => /\.jpg(\?|$)/.test(entry.name)).length), { timeout: 30000 }).toBeGreaterThan(40)
     // And a picture the camera comes to is there.

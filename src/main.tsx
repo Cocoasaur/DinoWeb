@@ -2,9 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
-import { signalBooted, report, whenAppReady } from './boot'
+import { signalBooted, report, whenAppReady, whenAllMounted } from './boot'
 import { glassInsets } from './lens/glass'
-import { preloadCritical, preloadRest } from './preload'
+import { preloadCritical, preloadRest, prepareGlass } from './preload'
 
 // Every visit starts on the home screen: no jump to an address's #section,
 // no scroll position carried over from the last visit.
@@ -25,11 +25,13 @@ if (!__MAINTENANCE__) {
       <App />
     </StrictMode>,
   )
-  // The loading screen lifts once the stylesheet and fonts are in
-  // (preload.ts) and home is mounted; the other sections, the pictures and
-  // the views' code arrive in the background after.
+  // The loading screen lifts once the stylesheet, the fonts and the board's
+  // pictures are in (preload.ts), every section is mounted and the glass
+  // has made every picture's texture; the views' code and their pictures
+  // arrive in the background after.
   const views = [() => import('./sections/ProjectView'), () => import('./sections/CertView'), () => import('./sections/DocView')]
-  signalBooted(Promise.all([preloadCritical({ progress: report }), whenAppReady()])).then(() => {
+  const board = Promise.all([preloadCritical({ progress: report }), whenAppReady(), whenAllMounted()]).then(prepareGlass)
+  signalBooted(board).then(() => {
     preloadRest({ views })
   })
 }

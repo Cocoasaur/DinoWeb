@@ -1,13 +1,17 @@
-// What the site loads, and when. The loading screen holds only for what the
-// first screen needs: the code, the stylesheet and the fonts (home shows no
-// pictures). Every picture and the full-screen views' code follow at once
-// behind it, in the background, in the order a visitor reaches them; a
-// picture the camera arrives at first loads then, and fades in on the glass.
-// (Holding the screen for all of it, ~5 MB, kept a phone on a slow line
-// waiting seconds for a home screen that needs none of it.) The list of
-// pictures comes with the later sections' content (content/pictures.js).
+// What the site loads, and when. The loading screen holds for the code, the
+// stylesheet and the fonts, and for every picture on the board (works'
+// cards, portrait, toolkit icons, certificates: ~2 MB), fetched, decoded and
+// made into the glass's textures (prepareGlass), so nothing on the board is
+// ever seen arriving: a card showed black until its picture was drawn. Only
+// what the full-screen views show (a project's other screens, the résumé's
+// pages: ~4 MB more) and the views' code follow behind it. (Holding for
+// those too kept a phone on a slow line waiting many seconds; boot.ts's
+// ceiling still opens the site if anything stalls.) On a data saver or a
+// 2G line the screen holds for the code alone, as before. The lists of
+// pictures come with the later sections' content (content/pictures.ts).
 
-// How many pictures load at once in the background.
+// How many pictures load at once: behind the loading screen, and after it.
+const PRELOAD_PARALLEL_BOOT = 6
 const PRELOAD_PARALLEL = 4
 
 // What has been fetched (or tried) already, so nothing is fetched twice.
@@ -37,15 +41,42 @@ function load(url: string, priority: 'high' | 'low' | 'auto'): Promise<void> {
 const idle = () => new Promise<void>(resolve => (window.requestIdleCallback ? window.requestIdleCallback(() => resolve(), { timeout: 2000 }) : setTimeout(resolve, 120)))
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
+// A visitor who asked to save data, or on a 2G line: no pictures held for.
+function frugal(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  return !!connection && (connection.saveData === true || /(^|-)2g$/.test(connection.effectiveType ?? ''))
+}
+
 /**
- * What the loading screen waits for: the stylesheet and the fonts,
- * reporting `progress(0…1)` as they land.
+ * What the loading screen waits for: the stylesheet, the fonts and every
+ * picture on the board, fetched and decoded, reporting `progress(0…1)` as
+ * they land. (Their textures: prepareGlass, once every section is in.)
  */
 export async function preloadCritical({ progress = () => {} }: { progress?: (fraction: number) => void } = {}): Promise<void> {
   const fonts = document.fonts?.ready ?? Promise.resolve()
+  const pictures = frugal() ? [] : (await import('./content/pictures')).onBoard()
+  const total = 2 + pictures.length
   let done = 0
-  const step = () => progress(++done / 2)
-  await Promise.all([styles().then(step), fonts.then(step)])
+  const step = () => progress(++done / total)
+  const queue = [...pictures]
+  const worker = async () => {
+    while (queue.length) await load(queue.shift()!, 'auto').then(step)
+  }
+  await Promise.all([styles().then(step), fonts.then(step), ...Array.from({ length: PRELOAD_PARALLEL_BOOT }, worker)])
+}
+
+/**
+ * The glass makes the textures of every picture on it that has loaded
+ * (pictures.ts answers `lens:prepare`), and this resolves once they are all
+ * made: ask once every section is in. At once where nothing answers (no
+ * glass, or pictures drawn by the page itself).
+ */
+export function prepareGlass(): Promise<void> {
+  return new Promise(resolve => {
+    const detail = { handled: false, done: () => resolve() }
+    window.dispatchEvent(new CustomEvent('lens:prepare', { detail }))
+    if (!detail.handled) resolve()
+  })
 }
 
 // The site's stylesheet, which loads alongside the first paint (vite.config.js:

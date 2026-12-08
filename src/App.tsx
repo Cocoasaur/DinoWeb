@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Lens, type LensCamera } from './lens/Lens'
-import { markAppReady } from './boot'
+import { markAppReady, markAllMounted } from './boot'
 import './ui/cursors'
 import { useReveals } from './hooks/useReveals'
 import { useReducedMotion } from './hooks/useReducedMotion'
@@ -166,7 +166,10 @@ export default function App() {
     // (All in, the last section drawn (its code may still be on its way):
     // the loading screen, long since lifted, may leave the page.)
     const settle = () => {
-      if (document.getElementById('contact')) window.__boot?.settled?.()
+      if (document.getElementById('contact')) {
+        markAllMounted()
+        window.__boot?.settled?.()
+      }
       else id = later(settle, { timeout: 120 })
     }
     let id = later(() => {

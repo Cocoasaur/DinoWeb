@@ -46,6 +46,8 @@ interface Picture {
   sweepAt: number
   pointed: boolean
   since: number
+  /** Seen on screen before its picture was ready (a placeholder or nothing): it fades in when it comes. */
+  waited: boolean
   // An element it changes channel with (data-bent-channel), and that
   // element's box in the frame: clipped and brightened with it, as told by
   // data-channel on it, or else on the element round it marked
@@ -224,7 +226,7 @@ const SWEEP_TO = 1.1
 const SWEEP_HEIGHT = 0.18
 const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2)
 
-const FADE_IN = 0.4 // seconds: a plain picture fading in as its card is revealed
+const FADE_IN = 0.4 // seconds: a plain picture fading in as its card is revealed, or as it arrives while seen
 // A picture still loading: the faint dark box it had.
 const PLACEHOLDER: [number, number, number, number] = [0, 0, 0, 0.1]
 const TEXTURE_SCALE = 2 // a texture is at most this many times its box on screen
@@ -269,6 +271,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   let lastTick = 0
   const textures = new Map<string, Texture>() // source key -> { texture, width, height }
   const loading = new Set<string>()
+  let preparing: (() => void) | null = null // resolves the loading screen's wait (prepare, below)
 
   // Pictures are decoded and scaled in a worker (textureWorker.js): only the
   // upload to the GPU is left to the main thread. (None where workers can't
@@ -300,9 +303,11 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   // only its address (`url`).
   function imageTexture(img: HTMLImageElement | null, boxWidth: number, url: string | null = null): Texture | null {
     const key = url ?? (img ? img.currentSrc || img.src : '')
-    if (!key || (!url && (!img?.complete || !img.naturalWidth))) return null
+    if (!key) return null
+    // (Made ahead by address: there even before the element has loaded.)
     const known = textures.get(key)
     if (known) return known
+    if (!url && (!img?.complete || !img.naturalWidth)) return null
     if (loading.has(key)) return null
     loading.add(key)
     const upload = (source: ImageBitmap | HTMLImageElement, width: number, height: number) => {
@@ -321,12 +326,14 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       loading.delete(key)
       if ('close' in source) source.close()
       dirty = true
+      prepared()
     }
     // (Without a worker, or if it failed: from the element on this thread;
     // made ahead, there is none yet, so it waits to be drawn.)
     const here = () => {
       if (!img?.naturalWidth) {
         loading.delete(key)
+        prepared()
         return
       }
       const done = (source: ImageBitmap | HTMLImageElement) => upload(source, img.naturalWidth, img.naturalHeight)
@@ -350,13 +357,44 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
     const src = img?.getAttribute('src') || el.dataset.first
     return src ? new URL(src, document.baseURI).href : null
   }
+  const loaded = new Set<string>() // addresses the loader has brought in
   const warm = (event: Event) => {
-    if (!worker) return
     const url = new URL((event as CustomEvent<{ url: string }>).detail.url, document.baseURI).href
+    loaded.add(url)
+    if (!worker) return
     const picture = pictures.find(one => addressOf(one.el) === url)
     if (picture?.w) imageTexture(null, picture.w, url)
   }
   window.addEventListener('picture:loaded', warm)
+
+  // Behind the loading screen, once every section is in (preload.ts
+  // prepareGlass): every picture on the glass whose file has loaded gets its
+  // texture now, and the screen lifts once all are made, so none is seen
+  // arriving (a card showed black until it was). Some arrived before their
+  // section was there to measure them: warm() could not make those.
+  function prepared() {
+    if (preparing && !loading.size) {
+      const done = preparing
+      preparing = null
+      done()
+    }
+  }
+  const prepare = (event: Event) => {
+    const detail = (event as CustomEvent<{ handled: boolean; done: () => void }>).detail
+    detail.handled = true
+    if (!worker || !on) {
+      detail.done()
+      return
+    }
+    measure()
+    preparing = detail.done
+    for (const picture of pictures) {
+      const url = addressOf(picture.el)
+      if (url && picture.w && loaded.has(url)) imageTexture(null, picture.w, url)
+    }
+    prepared()
+  }
+  window.addEventListener('lens:prepare', prepare)
   // Textures asked for ahead, for pictures not on the page yet (another page
   // of certificates, opening as a page turns): by address, at a width.
   const warmAhead = (event: Event) => {
@@ -424,6 +462,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
         sweepAt: before.get(el)?.sweepAt ?? 0,
         pointed: before.get(el)?.pointed ?? false,
         since: before.get(el)?.since ?? 0, // when it was first drawn (plain pictures fade in)
+        waited: before.get(el)?.waited ?? false,
         channel,
         tuner: channel?.closest<HTMLElement>('[data-bent-tuner]') ?? channel,
         channelBox: channel && channelPlace ? { x: channelPlace.x, y: channelPlace.y, w: channel.offsetWidth, h: channel.offsetHeight } : null,
@@ -438,6 +477,10 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
   function source(picture: Picture): Texture | null {
     const { el } = picture
     if (el.classList.contains('pm')) {
+      // (Made ahead by address, behind the loading screen: shown at once,
+      // before its element has even asked for its file.)
+      const ahead = el.dataset.first ? textures.get(new URL(el.dataset.first, document.baseURI).href) : undefined
+      if (ahead) return ahead
       if (el.dataset.state !== 'sharp') return FILL
       return imageTexture(el.querySelector('img'), picture.w) ?? FILL
     }
@@ -489,6 +532,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       const maxY = Math.max(...points.map(([, y]) => y)) + pad
       if (maxX + grow < 0 || maxY + grow < 0 || minX - grow > g.width || minY - grow > g.height) continue
       const texture = source(picture)
+      if (!texture || texture.fill) picture.waited = true
       if (!texture) continue
       // Its tone eases towards rest or pointed-at, as the CSS transition did.
       const pointedNow = Boolean(picture.host?.matches(':hover, :focus-within'))
@@ -521,6 +565,10 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       }
       let opacity = 1
       if (!texture.fill) {
+        // (Ready before it was ever in sight, as behind the loading screen:
+        // there at once. Only a picture arriving while seen fades in, or
+        // one whose card makes an entrance (its gate), with the entrance.)
+        if (!picture.since && !picture.waited && !picture.gate) picture.since = now - FADE_IN * 1000
         picture.since ||= now
         opacity = Math.min(1, (now - picture.since) / 1000 / FADE_IN)
         if (opacity < 1) dirty = true
@@ -675,6 +723,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       worker?.terminate()
       window.removeEventListener('picture:loaded', warm)
       window.removeEventListener('lens:warm', warmAhead)
+      window.removeEventListener('lens:prepare', prepare)
       root.removeEventListener('pointerover', poke)
       root.removeEventListener('pointerout', poke)
       root.removeEventListener('focusin', poke)

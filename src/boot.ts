@@ -51,3 +51,13 @@ export function markAppReady(): void {
 }
 /** Resolves once home is in. */
 export const whenAppReady = (): Promise<void> => appMounted
+
+// Every section is in (App.tsx), so the glass can measure every picture.
+let allIn: () => void = () => {}
+const allMounted = new Promise<void>(resolve => { allIn = resolve })
+/** App calls this once every section is in (only the first counts). */
+export function markAllMounted(): void {
+  allIn()
+}
+/** Resolves once every section is in. */
+export const whenAllMounted = (): Promise<void> => allMounted
