@@ -182,7 +182,10 @@ export default function Certificates({ onOpen }: { onOpen?: (index: number, from
             return (
               <figure key={item.image} className="certs__card" data-cert={index} data-r="pop" data-shown={turned ? '' : undefined} data-bent-channel="">
                 <button type="button" className="certs__open" data-lens="" onClick={event => onOpen?.(index, event.currentTarget)} aria-label={`View the ${item.title} certificate`} data-cursor="plus">
-                  <img src={item.image} alt={`${item.title} certificate from ${item.issuer}`} loading="lazy" draggable={false} data-bent="cert" />
+                  {/* (Not lazy: the loading screen has fetched every
+                      certificate already (preload.ts), so a page turned to
+                      takes its pictures from the cache at once.) */}
+                  <img src={item.image} alt={`${item.title} certificate from ${item.issuer}`} draggable={false} data-bent="cert" />
                 </button>
                 <figcaption data-lens="words">
                   <span className="label">{item.date}</span>
