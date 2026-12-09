@@ -36,16 +36,22 @@ export function takeFreshSplits(): Element[] {
 
 /**
  * Splits every not-yet-split `[data-lens="words"]` block in `root` (or
- * `root` itself) into bend units, each marked `.lens-unit`. Idempotent.
+ * `root` itself) into bend units, each marked `.lens-unit`, and returns how
+ * many it split. Idempotent. A block that isn't drawn (it, or a section
+ * around it, display: none: as React keeps a section while a lazy one
+ * beside it loads) is left for later: split then, whatever in it has no box
+ * (a caret) would never become a unit.
  */
-export function splitUnits(root: Element): void {
+export function splitUnits(root: Element): number {
   // Innermost first: a block may hold words blocks of its own (text React
   // replaces, keyed so it arrives as a new element to split).
   const blocks = [...root.querySelectorAll('[data-lens="words"]')].reverse()
   if (root.matches('[data-lens="words"]')) blocks.push(root)
+  let split = 0
   for (const block of blocks) {
-    if (block.hasAttribute('data-split') || !block.isConnected) continue
+    if (block.hasAttribute('data-split') || !block.isConnected || !block.getClientRects().length) continue
     block.setAttribute('data-split', '')
+    split++
     noteSplit(block)
     const displays = block.matches(DISPLAY)
       ? [block]
@@ -72,6 +78,7 @@ export function splitUnits(root: Element): void {
       el.classList.add('lens-unit')
     }
   }
+  return split
 }
 
 /** The units of a split block, outermost only. */

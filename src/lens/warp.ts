@@ -4,6 +4,7 @@ import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS, ty
 import { createGL, mark, rgbOf, type Band, type GLContext } from './gl'
 import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
+import type { PrepareDetail } from '../preload'
 // The glass itself, ntch's (glass.js).
 import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
 
@@ -621,11 +622,15 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     if (enabled && !ahead && root.querySelector('[data-lens="words"]:not([data-split])')) ahead = idle(splitAhead, { timeout: 1500 })
   }
 
-  // Every text block split into its bend pieces ahead of need, a few per
-  // idle moment: split the first time it neared the rim, mid-scroll, the
-  // page split some seventy blocks (about 900 pieces) and measured each,
-  // in the middle of frames, all the way down on a first scroll. Then the
-  // pieces are measured with the next layout read (measure()).
+  // Every text block split into its bend pieces ahead of need: split the
+  // first time it neared the rim, mid-scroll, the page split some seventy
+  // blocks (about 900 pieces) and measured each, in the middle of frames,
+  // all the way down on a first scroll. The board's are split behind the
+  // loading screen (prepare, below); what arrives after it (a page of
+  // certificates, text React replaces) a few per idle moment. (Idle moments
+  // alone were too few: the glass draws every frame, so a block came every
+  // second and a half and the board took minutes.) Then the pieces are
+  // measured with the next layout read (measure()).
   type Idle = (callback: (deadline: IdleDeadline) => void, options?: IdleRequestOptions) => number
   const idle: Idle = window.requestIdleCallback ? (callback, options) => window.requestIdleCallback(callback, options) : callback => window.setTimeout(() => callback({ timeRemaining: () => 8, didTimeout: false }), 60)
   const cancelIdle = (id: number) => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
@@ -639,11 +644,36 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
         ahead = idle(splitAhead, { timeout: 1500 })
         break
       }
-      splitUnits(el)
-      split = true
+      // (One not drawn yet stays for later, and costs no turn.)
+      if (splitUnits(el)) split = true
     }
     if (split) dirty = true
   }
+  // Behind the loading screen (preload.ts prepareGlass): every text block
+  // on the board split now, a slice at a time so the screen's own frames
+  // (and a phone's main thread) are never held long, and the screen lifts
+  // once all are.
+  const PREPARE_SLICE_MS = 8
+  const prepare = (event: Event) => {
+    if (!enabled) return
+    ;(event as CustomEvent<PrepareDetail>).detail.waits.push(new Promise(resolve => {
+      const slice = () => {
+        const until = performance.now() + PREPARE_SLICE_MS
+        for (const el of root.querySelectorAll('[data-lens="words"]:not([data-split])')) {
+          if (performance.now() > until) {
+            dirty = true
+            window.setTimeout(slice, 0)
+            return
+          }
+          splitUnits(el)
+        }
+        dirty = true
+        resolve()
+      }
+      slice()
+    }))
+  }
+  window.addEventListener('lens:prepare', prepare)
 
   // What takes the colour fringe without being bent: elements marked
   // data-lens-fringe (the views' static) as a drop-shadow pair, and line
@@ -1551,6 +1581,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       window.visualViewport?.removeEventListener('resize', onResize)
       resizes.disconnect()
       document.removeEventListener('lens:measure', invalidate)
+      window.removeEventListener('lens:prepare', prepare)
       mutations.disconnect()
       reveals.disconnect()
       for (const item of items) reset(item)

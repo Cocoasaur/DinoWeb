@@ -65,18 +65,22 @@ export async function preloadCritical({ progress = () => {} }: { progress?: (fra
   await Promise.all([styles().then(step), fonts.then(step), ...Array.from({ length: PRELOAD_PARALLEL_BOOT }, worker)])
 }
 
+/** What `lens:prepare` carries: each listener adds what the screen waits for. */
+export interface PrepareDetail {
+  waits: Promise<void>[]
+}
+
 /**
- * The glass makes the textures of every picture on it that has loaded
- * (pictures.ts answers `lens:prepare`), and this resolves once they are all
- * made: ask once every section is in. At once where nothing answers (no
- * glass, or pictures drawn by the page itself).
+ * The glass gets the board ready behind the loading screen: it makes the
+ * textures of every picture on it that has loaded (pictures.ts) and splits
+ * every text block into its bent pieces (warp.ts), each answering
+ * `lens:prepare`. Resolves once all of it is done: ask once every section is
+ * in. At once where nothing answers (no glass).
  */
-export function prepareGlass(): Promise<void> {
-  return new Promise(resolve => {
-    const detail = { handled: false, done: () => resolve() }
-    window.dispatchEvent(new CustomEvent('lens:prepare', { detail }))
-    if (!detail.handled) resolve()
-  })
+export async function prepareGlass(): Promise<void> {
+  const detail: PrepareDetail = { waits: [] }
+  window.dispatchEvent(new CustomEvent('lens:prepare', { detail }))
+  await Promise.all(detail.waits)
 }
 
 // The site's stylesheet, which loads alongside the first paint (vite.config.js:

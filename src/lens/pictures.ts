@@ -13,6 +13,7 @@ import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LIT
 
 export { aspectOf }
 import type { Pose } from './flight'
+import type { PrepareDetail } from '../preload'
 
 /** The glass on screen, as the lens measures it (warp.ts; bend reads the rest). */
 export interface GlassView { left: number; top: number; width: number; height: number }
@@ -380,14 +381,9 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
     }
   }
   const prepare = (event: Event) => {
-    const detail = (event as CustomEvent<{ handled: boolean; done: () => void }>).detail
-    detail.handled = true
-    if (!worker || !on) {
-      detail.done()
-      return
-    }
+    if (!worker || !on) return
     measure()
-    preparing = detail.done
+    ;(event as CustomEvent<PrepareDetail>).detail.waits.push(new Promise(resolve => { preparing = resolve }))
     for (const picture of pictures) {
       const url = addressOf(picture.el)
       if (url && picture.w && loaded.has(url)) imageTexture(null, picture.w, url)

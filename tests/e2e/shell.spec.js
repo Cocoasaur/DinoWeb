@@ -927,6 +927,23 @@ test('the loading screen lifts with every picture on the board in, and a works c
   })
   expect(missing.count).toBeGreaterThan(20)
   expect(missing.missing).toEqual([])
+  // And every text block drawn on the board is in its bent pieces already
+  // (a block split later is seen flat, then bent), the availability line's
+  // caret one of them. (One not drawn at this size, the toolkit's tabs,
+  // waits until it is.)
+  const unsplit = await page.evaluate(() => {
+    const drawn = [...document.querySelectorAll('[data-lens="words"]')].filter(el => el.getClientRects().length)
+    return {
+      glass: Boolean(document.querySelector('.lens[data-mode="board"]')),
+      total: drawn.length,
+      left: drawn.filter(el => !el.hasAttribute('data-split')).map(el => el.textContent.trim().slice(0, 40)),
+      caret: document.querySelector('.about__open .type-caret').classList.contains('lens-unit'),
+    }
+  })
+  expect(unsplit.caret).toBe(true)
+  expect(unsplit.glass).toBe(true)
+  expect(unsplit.total).toBeGreaterThan(40)
+  expect(unsplit.left).toEqual([])
   // Straight to Works: the DinoWeb card (a light screen) is drawn as soon as
   // it is in sight, mid-flight, not a black box fading into a picture.
   await page.locator('.plate__callout a[href="#works"]').click()
@@ -2922,8 +2939,9 @@ for (const size of PHONES) {
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
-    // (Text is split into its bend pieces ahead, at idle: none is split while moving.)
-    await expect.poll(() => page.locator('[data-lens="words"]:not([data-split])').count(), { timeout: 8000 }).toBe(0)
+    // (Text is split into its bend pieces ahead, behind the loading screen:
+    // none is split while moving. Text not drawn at this size waits until it is.)
+    await expect.poll(() => page.locator('[data-lens="words"]:not([data-split])').evaluateAll(list => list.filter(el => el.getClientRects().length).length), { timeout: 8000 }).toBe(0)
     const units = await page.locator('.lens-unit').count()
     await bring(page, page.locator('.contact__foot'), { fly: false })
     await page.waitForTimeout(600)
