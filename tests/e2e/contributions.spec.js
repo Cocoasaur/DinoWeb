@@ -162,6 +162,10 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'tablet'
     const page = await context.newPage()
     await page.goto('./')
     await expect(page.locator('#contributions .gh__total')).toHaveText(totalText(YEAR), { timeout: 25000 })
+    // (Measured once every section is in: until then React may hide the ones
+    // already there, display: none, while the next one arrives.)
+    await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+    await expect.poll(() => page.locator('.gh__canvas').evaluate(el => el.clientWidth), { timeout: 4000 }).toBeGreaterThan(0)
     const shape = await page.locator('.gh__canvas').evaluate(el => ({ w: el.clientWidth, h: el.clientHeight }))
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)
