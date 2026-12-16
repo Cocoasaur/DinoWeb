@@ -33,13 +33,13 @@ jobs:
         form: [mobile, desktop]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
-      - uses: treosh/lighthouse-ci-action@v12
+      - uses: treosh/lighthouse-ci-action@v13
         with:
           configPath: .github/lighthouse/${{ matrix.form }}.json
           uploadArtifacts: true
@@ -63,7 +63,7 @@ jobs:
         run: |
           jq --arg url "$SITE_URL" 'del(.ci.collect.startServerCommand, .ci.collect.startServerReadyPattern) | .ci.collect.url = [$url]' \
             .github/lighthouse/${{ matrix.form }}.json > lighthouse-live.json
-      - uses: treosh/lighthouse-ci-action@v12
+      - uses: treosh/lighthouse-ci-action@v13
         with:
           configPath: lighthouse-live.json
           uploadArtifacts: true
