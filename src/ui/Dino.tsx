@@ -21,6 +21,7 @@ const OFFSETS: Record<string, [number, number]> = Object.fromEntries(FACETS.map(
 // common reach its seams barely open: it goes nearly twice as far.
 const SPREAD: Record<string, number> = { snout: 1.9 }
 const NECK = '264px 268px' // where the head turns
+const TAP_HOLD = 600 // ms a tapped facet stays stepped out (most of the flight away: motion/pace.ts)
 const FEET = '228px 520px' // where the whole dino leans from
 
 const lighter = (hex: string): string => {
@@ -222,6 +223,15 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
     })
   }, [active, reducedMotion])
 
+  // A tap has no hover to step its facet out with, and a finger lifting
+  // counts as leaving: the facet tapped is held out while the board leaves.
+  const held = useRef(0)
+  useEffect(() => () => window.clearTimeout(held.current), [])
+  const hold = (id: string) => {
+    window.clearTimeout(held.current)
+    onActive?.(id)
+    held.current = window.setTimeout(() => onActive?.(null), TAP_HOLD)
+  }
   // A click flashes the chosen facet on its way out.
   const flash = (name: string) => {
     if (reducedMotion) return
@@ -280,7 +290,10 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
           {linked.map(item => {
             const link = links[item.name]
             return (
-              <a key={item.name} href={link.href} tabIndex={-1} aria-hidden="true" onPointerEnter={() => onActive?.(link.id)} onClick={() => flash(item.name)}>
+              <a key={item.name} href={link.href} tabIndex={-1} aria-hidden="true" onPointerEnter={() => onActive?.(link.id)} onClick={event => {
+                if ((event.nativeEvent as PointerEvent).pointerType === 'touch') hold(link.id)
+                flash(item.name)
+              }}>
                 <polygon className="dino__hit" points={item.points} data-name={item.name} />
               </a>
             )

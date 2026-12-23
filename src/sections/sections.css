@@ -709,9 +709,9 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .chess__mono { font-size: calc(var(--sq) * 0.3); line-height: 1; letter-spacing: -0.02em; color: #202226; }
 /* The tool's name in the corner, like a board's coordinates. */
 .chess__tag { position: absolute; left: 7%; right: 7%; bottom: 5%; overflow: hidden; font-size: clamp(8px, calc(var(--sq) * 0.085), 14px); text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, #202226 55%, transparent); }
-.chess__sq:hover, .chess__sq:focus-visible { background: var(--accent); }
-.chess__sq:hover .chess__piece, .chess__sq:focus-visible .chess__piece { translate: 0 -6%; scale: 1.1; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.28)); }
-.chess__sq:hover .chess__tag, .chess__sq:focus-visible .chess__tag { color: #202226; }
+.chess__sq:is(:hover, :focus-visible, [data-up]) { background: var(--accent); }
+.chess__sq:is(:hover, :focus-visible, [data-up]) .chess__piece { translate: 0 -6%; scale: 1.1; filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.28)); }
+.chess__sq:is(:hover, :focus-visible, [data-up]) .chess__tag { color: #202226; }
 
 .about__school li { display: grid; grid-template-columns: 11em minmax(0, 1fr) minmax(0, 1fr); gap: 2em; padding: max(0.9em, var(--rule-gap)) 0; border-bottom: 1px solid var(--line); }
 .about__muted { color: var(--muted); }
@@ -893,7 +893,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   .chess__board { --sq: min(calc(100cqw / var(--phone-files)), var(--phone-sq-max)); grid-template-columns: repeat(var(--phone-files), var(--sq)); grid-template-rows: repeat(var(--ranks-m), var(--sq)); }
   .chess__sq { grid-column: var(--col-m); grid-row: var(--row-m); }
   .chess__piece { width: 46%; height: 46%; translate: 0 -18%; }
-  .chess__sq:hover .chess__piece, .chess__sq:focus-visible .chess__piece { translate: 0 -24%; }
+  .chess__sq:is(:hover, :focus-visible, [data-up]) .chess__piece { translate: 0 -24%; }
   /* (A long name takes two lines rather than an ellipsis.) */
   .chess__tag { left: 4%; right: 4%; bottom: 5%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: clamp(8px, calc(var(--sq) * var(--phone-tag-scale)), 11px); line-height: 1.1; letter-spacing: 0.01em; text-align: center; white-space: normal; }
   .chess__name { grid-auto-flow: column; justify-content: space-between; }

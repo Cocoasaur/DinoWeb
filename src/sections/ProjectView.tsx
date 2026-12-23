@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { gsap } from '../motion/gsap'
+import { CLOSE, OPEN, OPEN_HOLD, flightEase } from '../motion/pace'
 import { typeText, hideText, showText, type TextEl } from '../motion/text'
 import { splitUnits } from '../lens/units'
 import { scrollType } from '../motion/scrollType'
@@ -26,11 +27,9 @@ const ZOOMS = [1, 1.5, 2, 3]
 // The view bends a little less than the board (its data-lens-amount).
 const AMOUNT = 0.7
 // Opening: the camera zooms in on the card (App) while its screenshot rides
-// it for the first HOLD of the time, then grows into the album's picture on
-// the left. Closing: back onto the card as the camera zooms out.
-const OPEN = 1.15
-const HOLD = 0.35
-const CLOSE = 1
+// it for the first OPEN_HOLD of the time, then grows into the album's
+// picture on the left. Closing: back onto the card as the camera zooms out,
+// from wherever it had got to. (Timings: motion/pace.ts.)
 // A screenshot enlarging or going back into the album.
 const SHOT = 0.6
 const shotEase = gsap.parseEase('power3.inOut')
@@ -118,6 +117,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   const canvas = useRef<HTMLCanvasElement>(null)
   const flight = useRef<Flight | null>(null)
   const tween = useRef<gsap.core.Tween | null>(null)
+  // How far in the flight has got (its size, the view's light): 1 once here.
+  const reached = useRef({ grown: 1, shown: 1 })
   const lifted = useRef<Element | null>(null)
   const intro = useRef<gsap.core.Timeline | null>(null)
   const rail = useRef<HTMLDivElement>(null)
@@ -308,9 +309,10 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     const draw = () => {
       const a = onCard(from)
       const b = inView(picture.current!, AMOUNT)
-      const q = ease(clamp01((state.t - HOLD) / (1 - HOLD)))
+      const q = ease(clamp01((state.t - OPEN_HOLD) / (1 - OPEN_HOLD)))
       if (a) renderer.draw([{ img: from, ...between(a, b, q), opacity: 1 }])
-      el.style.setProperty('--arrive', clamp01((state.t - 0.45) / 0.55).toFixed(3))
+      reached.current = { grown: q, shown: clamp01((state.t - 0.45) / 0.55) }
+      el.style.setProperty('--arrive', reached.current.shown.toFixed(3))
     }
     draw()
     let cancel = () => {}
@@ -513,6 +515,8 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     leaving.current = true
     tween.current?.kill()
     onClose()
+    // (The board under it is live again: nothing here takes a press now.)
+    if (root.current) root.current.inert = true
     const shown = picture.current?.querySelector<HTMLImageElement>('.bent__source') ?? null
     const img = cardOf(project.slug)
     // (Closed the moment it was tuned in, neither the view's picture nor
@@ -555,11 +559,13 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
     const view = inView(picture.current, AMOUNT)
     lift(card)
     const state = { t: 0 }
+    // (Called off on its way in, it turns round where it is.)
+    const { grown, shown: lit } = reached.current
     const draw = () => {
       const a = onCard(card as HTMLImageElement, source)
-      const q = 1 - ease(state.t)
+      const q = grown * (1 - flightEase(state.t))
       if (a) renderer.draw([{ img: source, ...between(a, view, q), opacity: 1 }])
-      el.style.setProperty('--arrive', (1 - clamp01(state.t / 0.6)).toFixed(3))
+      el.style.setProperty('--arrive', (lit * (1 - clamp01(state.t / 0.6))).toFixed(3))
     }
     draw()
     el.setAttribute('data-flying', '')
@@ -616,6 +622,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   // moment it appears must not be missed.)
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (leaving.current) return
       if (event.key === 'Escape') {
         if (zoomed && bigZoom > 0) zoomTo(0)
         else if (zoomed) shrink()

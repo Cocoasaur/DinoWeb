@@ -7,6 +7,8 @@ const test = base.extend(stubFixtures)
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
 
+// (Drawn by the CPU, a dense screen takes its time.)
+test.describe.configure({ timeout: process.env.CI ? 180_000 : 90_000 })
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ }

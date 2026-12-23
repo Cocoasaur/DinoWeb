@@ -27,6 +27,8 @@ html[data-dom-cursor], html[data-dom-cursor] * { cursor: none !important; }
   will-change: transform;
 }
 .cursor[data-shown] { visibility: visible; }
+/* Pressed: one cursor pixel (Cursor.tsx SCALE) down. */
+.cursor[data-down] { translate: 0 2px; }
 /* White with a black outline, the same in every section. */
 .cursor__outline { fill: #000; }
 .cursor__fill { fill: #fff; }

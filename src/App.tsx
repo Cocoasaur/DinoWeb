@@ -32,6 +32,7 @@ const About = later('About')
 const Certificates = later('Certificates')
 const Craft = later('Craft')
 const Contact = later('Contact')
+import { ZOOM_IN, ZOOM_OUT } from './motion/pace'
 import './sections/sections.css'
 
 /**
@@ -42,12 +43,13 @@ import './sections/sections.css'
  * full screen on the CRT, as a channel (ProjectView); a document (the
  * résumé, the CV) cuts in through static.
  */
-// The zoom in on what is opened, and how long before it lands the static
-// cut begins (so the cut peaks as the zoom arrives).
-const ZOOM = 0.9
+// How long before the zoom in on a document lands its static cut begins (so
+// the cut peaks as the zoom arrives).
 const CUT_LEAD = 0.16
 
-type Opened = { index: number; from: HTMLImageElement | null }
+// (`turn`: which opening this is, so a view still flying home never closes
+// the one opened after it.)
+type Opened = { index: number; from: HTMLImageElement | null; turn: number }
 
 export default function App() {
   const content = useRef<HTMLDivElement>(null)
@@ -60,6 +62,10 @@ export default function App() {
   const [channel, setChannel] = useState<Opened | null>(null)
   const [cert, setCert] = useState<Opened | null>(null)
   const [doc, setDoc] = useState<{ id: string } | null>(null)
+  // A project or a certificate on its way home: the board is live again
+  // under it, so the next click or drag needn't wait for it to land.
+  const [closing, setClosing] = useState(false)
+  const turn = useRef(0)
   const opener = useRef<Element | null>(null)
   // Focus back to what opened a view, as it closes (the board doesn't follow
   // it; the phone's page zoom has nothing to follow).
@@ -78,13 +84,40 @@ export default function App() {
       return
     }
     busy.current = true
-    const cut = () => screen.current?.cut(() => {
-      show()
+    // (Until the document is on, Esc or a press anywhere else calls it off,
+    // and the board flies back.)
+    let timer = 0
+    let off = false
+    const done = () => {
+      off = true
       busy.current = false
+      window.clearTimeout(timer)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('pointerdown', press, true)
+    }
+    const callOff = () => {
+      done()
+      camera.current?.release({ duration: ZOOM_OUT })
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      callOff()
+    }
+    const press = (event: PointerEvent) => {
+      // (The second press of a double click is not a change of mind.)
+      if (!(event.target instanceof Node && el?.contains(event.target))) callOff()
+    }
+    const cut = () => screen.current?.cut(() => {
+      if (off) return
+      done()
+      show()
     })
     if (camera.current && el) {
-      camera.current.focusOn(el, { duration: ZOOM })
-      window.setTimeout(cut, (ZOOM - CUT_LEAD) * 1000)
+      window.addEventListener('keydown', key, true)
+      window.addEventListener('pointerdown', press, true)
+      camera.current.focusOn(el, { duration: ZOOM_IN })
+      timer = window.setTimeout(cut, (ZOOM_IN - CUT_LEAD) * 1000)
     } else cut()
   }, [reducedMotion])
 
@@ -92,7 +125,7 @@ export default function App() {
   const leave = useCallback((hide: () => void) => {
     const back = () => {
       hide()
-      camera.current?.release({ duration: reducedMotion ? 0 : ZOOM })
+      camera.current?.release({ duration: reducedMotion ? 0 : ZOOM_OUT })
       giveBack(opener.current)
     }
     if (reducedMotion) back()
@@ -106,13 +139,19 @@ export default function App() {
     loadProject()
     if (busy.current) return
     opener.current = el ?? document.activeElement
-    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
-    setChannel({ index, from: el?.querySelector<HTMLImageElement>('[data-bent] img') ?? null })
+    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM_IN })
+    setClosing(false)
+    setCert(null)
+    setChannel({ index, from: el?.querySelector<HTMLImageElement>('[data-bent] img') ?? null, turn: ++turn.current })
   }, [reducedMotion])
   // (Tuned in, ↑ ↓: no card to fly from.)
-  const tune = useCallback((index: number) => setChannel({ index, from: null }), [])
-  const closedChannel = useCallback(() => {
+  const tune = useCallback((index: number) => setChannel({ index, from: null, turn: ++turn.current }), [])
+  // A view has landed on its card. (Not if another was opened meanwhile.)
+  const closed = useCallback((which: number) => {
+    if (which !== turn.current) return
     setChannel(null)
+    setCert(null)
+    setClosing(false)
     // (Once the board is no longer inert.)
     requestAnimationFrame(() => giveBack(opener.current))
   }, [])
@@ -120,23 +159,23 @@ export default function App() {
     loadCert()
     if (busy.current) return
     opener.current = el ?? document.activeElement
-    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM })
-    setCert({ index, from: el?.querySelector('img') ?? null })
+    if (camera.current && el && !reducedMotion) camera.current.focusOn(el, { duration: ZOOM_IN })
+    setClosing(false)
+    setChannel(null)
+    setCert({ index, from: el?.querySelector('img') ?? null, turn: ++turn.current })
   }, [reducedMotion])
-  const release = useCallback(() => camera.current?.release({ duration: reducedMotion ? 0 : ZOOM }), [reducedMotion])
-  const closedCert = useCallback(() => {
-    setCert(null)
-    // (Once the board is no longer inert.)
-    requestAnimationFrame(() => giveBack(opener.current))
-  }, [])
+  const release = useCallback(() => {
+    setClosing(true)
+    camera.current?.release({ duration: reducedMotion ? 0 : ZOOM_OUT })
+  }, [reducedMotion])
   const openDoc = useCallback((id: string, el?: Element | null) => {
     loadDoc()
     enter(el, () => setDoc({ id }))
   }, [enter])
   const closeDoc = useCallback(() => leave(() => setDoc(null)), [leave])
   const view = channel
-    ? <ProjectView key={channel.index} {...channel} onClose={release} onClosed={closedChannel} onTune={tune} />
-    : cert ? <CertView {...cert} onClose={release} onClosed={closedCert} />
+    ? <ProjectView key={channel.turn} index={channel.index} from={channel.from} onClose={release} onClosed={() => closed(channel.turn)} onTune={tune} />
+    : cert ? <CertView key={cert.turn} index={cert.index} from={cert.from} onClose={release} onClosed={() => closed(cert.turn)} />
       : doc && <DocView {...doc} onClose={closeDoc} />
   const overlay = <><Suspense fallback={null}>{view}</Suspense><ScreenStatic ref={screen} /></>
 
@@ -191,9 +230,9 @@ export default function App() {
         layout={layout}
         cameraRef={camera}
         overlay={overlay}
-        viewOpen={Boolean(view)}
+        viewOpen={Boolean(view) && !closing}
       >
-        <div ref={content} inert={Boolean(channel || cert || doc)}>
+        <div ref={content} inert={Boolean((channel || cert) && !closing) || Boolean(doc)}>
           <main>
             <Hero />
             <Suspense fallback={null}>

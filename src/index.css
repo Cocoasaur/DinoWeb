@@ -222,8 +222,23 @@
 
 }
 
+/* Pressed (motion/text.ts startPressEffects): the whole of it lit at once,
+   brighter than pointed at, and a pixel lower. By `translate` on its
+   pieces: the lens owns their transform, and nothing is laid out again. */
+[data-pressed] .beam, .beam[data-pressed] {
+  color: color-mix(in srgb, var(--accent) 72%, #fff);
+  translate: 0 1px;
+  transition: none;
+}
+/* (Lit in its own hue: mixed with white, the dark accents of the pale
+   screens only looked faded, as if the link were off.) */
+@supports (color: oklch(from red l c h)) {
+  [data-pressed] .beam, .beam[data-pressed] { color: oklch(from var(--accent) calc(l + 0.2) calc(c * 1.25) h); }
+}
+
 @keyframes caret { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .beam, [data-lit] .beam, .beam[data-lit] { transition: none; }
+  [data-pressed] .beam, .beam[data-pressed] { translate: none; }
 }

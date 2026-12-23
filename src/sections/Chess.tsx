@@ -31,6 +31,9 @@ const monogram = (name: string): string => (name.match(/[A-Z]/g)?.slice(0, 2).jo
 export function Chess({ group, id, picked = true }: { group: { title: string; skills: Skill[] }; id?: string; picked?: boolean }) {
   const { skills } = group
   const [current, setCurrent] = useState(0)
+  // The square a finger tapped: lifted as if pointed at, until another is
+  // tapped or the finger goes elsewhere. (No hover to do it with.)
+  const [up, setUp] = useState<number | null>(null)
   const step = (event: KeyboardEvent<HTMLLIElement>, at: number) => {
     const to = ({ ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: skills.length - 1 } as Record<string, number | undefined>)[event.key]
     if (to === undefined) return
@@ -55,7 +58,14 @@ export function Chess({ group, id, picked = true }: { group: { title: string; sk
             style={place(at)}
             tabIndex={current === at ? 0 : -1}
             aria-label={skill.name}
+            data-up={up === at ? '' : undefined}
             onFocus={() => setCurrent(at)}
+            onBlur={() => setUp(null)}
+            onClick={event => {
+              if ((event.nativeEvent as globalThis.PointerEvent).pointerType === 'mouse') return
+              event.currentTarget.focus({ preventScroll: true })
+              setUp(at)
+            }}
             onKeyDown={event => step(event, at)}
           >
             <span className="chess__piece" aria-hidden="true">
