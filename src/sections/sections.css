@@ -218,6 +218,14 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .work__caption { position: relative; margin-top: -0.62em; padding-left: 0.6vw; font-size: clamp(30px, 4.6vw, 104px); pointer-events: none; }
 /* The channel tag sits on a chip of the section's colour, so it reads over any screenshot. */
 .work__caption .label { display: block; width: fit-content; margin: 0 0 0.3em 0.15em; padding: 0.3em 0.6em; font-size: var(--t-s); color: var(--accent); background: var(--surface); }
+/* (Split for the lens, its words carry the chip between them, each its own
+   length of it reaching under the next: bent with them, it bows as one. A
+   flat box behind bent words stuck out from under them by up to 4 px.) */
+.work__caption .label[data-split] { background: none; }
+.work__caption .label .lens-unit { position: relative; }
+.work__caption .label .lens-unit::before { content: ''; position: absolute; z-index: -1; inset: -0.3em -0.2em; background: var(--surface); }
+.work__caption .label .lens-unit:first-child::before { left: -0.6em; }
+.work__caption .label .lens-unit:last-child::before { right: -0.6em; }
 .work__title { font-size: 1em; line-height: 0.92; min-height: 0.92em; }
 .work:hover .work__title { color: var(--accent); }
 
@@ -770,7 +778,9 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 .gh__fade { display: block; }
 .gh__canvas { display: block; width: 100%; height: 12em; }
 .gh__foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.6em 2.4em; margin-top: 1.6vw; padding-top: max(1em, var(--rule-gap)); border-top: 1px solid var(--line); }
-.gh__readout { margin: 0; color: var(--ink); }
+/* (As wide as its longest line whatever it says, so pointing along the days
+   moves nothing around it and nothing is measured again.) */
+.gh__readout { flex: 1 1 24em; margin: 0; color: var(--ink); }
 .gh__retry { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
 .gh__profile { color: var(--ink); }
 @media (max-width: 767px) {
@@ -1161,7 +1171,9 @@ html { overflow-x: clip; }
 /* ---------- The scrolling page: room to breathe ---------- */
 /* Phones and tablets: every section's label sits well clear of the divider
    above it, and its last line well clear of the one below. */
-[data-layout='page'] { --section-gap: clamp(48px, 12vw, 112px); }
+/* (At least 60 px: a phone's rounder glass draws a section's first line up
+   towards the rim, and 48 left it close under it.) */
+[data-layout='page'] { --section-gap: clamp(60px, 12vw, 112px); }
 [data-layout='page'] :is(.exp, .gh, .about, .certs, .craft) { padding-top: var(--section-gap); padding-bottom: var(--section-gap); }
 @media (min-height: 521px) {
   [data-layout='page'] .works__pin { padding-top: calc(var(--section-gap) * 0.5 + var(--glass-top)); padding-bottom: calc(var(--section-gap) * 0.5 + var(--glass-bottom)); }
@@ -1249,8 +1261,10 @@ html { overflow-x: clip; }
      line clear of the band where lines type out, scrollType EDGE.) */
   height: calc(100% + 2svh);
   max-height: none;
-  margin: -2svh -4vw 0;
-  padding: 3.6svh 4vw 4svh;
+  /* (Twice the room on the left, where every line starts: a phone's glass is
+     rounder, and carried first letters past the box.) */
+  margin: -2svh -4vw 0 -8vw;
+  padding: 3.6svh 4vw 4svh 8vw;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;

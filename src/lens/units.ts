@@ -10,8 +10,9 @@ import { splitChars } from '../motion/text'
 // Display type bends letter by letter (it is big enough to show the curve
 // within a word), as does text typed letter by letter (data-lens-chars).
 const DISPLAY = '[data-r="chars"], .display, [data-lens-chars]'
-// Text that React rewrites live (a clock, a count) stays whole. (Text that
-// types itself in splits like any other: the typing shows its pieces in turn.)
+// A few letters that React rewrites live (a clock, a count) stay whole; a
+// line of them is a LiveText. (Text that types itself in splits like any
+// other: the typing shows its pieces in turn.)
 const WHOLE = '[data-lens-whole]'
 
 // Blocks split since the warp last looked (warp.ts: its mutation observer
@@ -31,6 +32,25 @@ export function noteSplit(block: Element): void {
 export function takeFreshSplits(): Element[] {
   const blocks = [...fresh]
   fresh.clear()
+  return blocks
+}
+
+// Blocks whose words were changed where they stand (LiveText.tsx): the same
+// pieces with new text in them, so only they are measured again.
+const changed = new Set<Element>()
+
+/** Notes that the words of `block`, split already, have changed. */
+export function reword(block: Element): void {
+  if (changed.size > FRESH_MAX) changed.clear()
+  changed.add(block)
+  noteSplit(block)
+}
+
+/** The blocks reworded since the last call (and forgets them). */
+export function takeReworded(): Element[] {
+  if (!changed.size) return []
+  const blocks = [...changed]
+  changed.clear()
   return blocks
 }
 

@@ -6,7 +6,7 @@ import { useParallax } from '../hooks/useParallax'
 import { useZoomGestures } from '../hooks/useZoomGestures'
 import { BentImage } from '../ui/BentImage'
 import { createFlight } from '../lens/pictures'
-import { flatRect, K, FIT } from '../lens/warp'
+import { flatRect } from '../lens/warp'
 import { onCard, inView as inViewAt, between, clamp01, whenDrawn as whenDrawnIn } from '../lens/flight'
 import { TRAINING } from '../content/experience'
 import { two } from '../ui/format'
@@ -95,7 +95,7 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
   useLayoutEffect(() => {
     const el = root.current!
     close.current?.focus({ preventScroll: true })
-    const renderer = reducedMotion || !from || !canvas.current ? null : createFlight(canvas.current, { k: K, fit: FIT })
+    const renderer = reducedMotion || !from || !canvas.current ? null : createFlight(canvas.current)
     flight.current = renderer
     if (!renderer || !from) {
       // (No WebGL: the flat picture still zooms out of its card.)

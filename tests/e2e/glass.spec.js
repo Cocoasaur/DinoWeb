@@ -1,27 +1,29 @@
+import { readFileSync } from 'node:fs'
 import { expect, test as base } from '@playwright/test'
 import { stubFixtures } from './github-stub.js'
 
 const test = base.extend(stubFixtures)
-import { EDGE_FRINGE, lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
+import { CURVATURE, EDGE_FRINGE, curvatureFor, lensGeometry, warpPoint, bend, glassInsets, rimOutline, edgeBand, edgeFringe, outlineFringe, K, FIT, EDGE_STEPS, EDGE_FRINGE_DEPTH, EDGE_FRINGE_MAX_PX, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH } from '../../src/lens/glass.js'
 
 // ntch.design's CRT shader, transcribed: a screen uv shows the page at warped.
-function ntch(uv, width, height) {
+function ntch(uv, width, height, curvature = 0.25) {
   const a = width / height
   const len = Math.hypot(a, 1) / Math.SQRT2
   const aspect = [a / len, 1 / len]
   const c = [(uv[0] * 2 - 1) * aspect[0], (uv[1] * 2 - 1) * aspect[1]]
   const r2 = c[0] * c[0] + c[1] * c[1]
-  const f = (1 + 0.25 * 0.35 * r2) * (1 / (1 + 0.7 * 0.25))
+  const f = (1 + curvature * 0.35 * r2) * (1 / (1 + 0.7 * curvature))
   return [(c[0] * f / aspect[0]) * 0.5 + 0.5, (c[1] * f / aspect[1]) * 0.5 + 0.5]
 }
 
 test('the glass is ntch\'s barrel, exactly', () => {
   expect(K).toBeCloseTo(0.0875, 6)
   expect(FIT).toBeCloseTo(1 / 1.175, 6)
-  for (const [width, height] of [[1440, 900], [2000, 1040], [2560, 1600], [390, 844]]) {
+  // (A phone's and a tablet's are the same glass, rounder.)
+  for (const [width, height, curvature] of [[1440, 900, 0.25], [2000, 1040, 0.25], [2560, 1600, 0.25], [390, 844, 0.45], [820, 1180, 0.35]]) {
     const g = lensGeometry({ left: 0, top: 0, width, height })
     for (const [u, v] of [[0.5, 0.5], [0.1, 0.2], [0.9, 0.5], [0.5, 0.05], [0.02, 0.97], [0.7, 0.3]]) {
-      const [wx, wy] = ntch([u, v], width, height)
+      const [wx, wy] = ntch([u, v], width, height, curvature)
       const [px, py] = warpPoint(g, u * width, v * height)
       expect(px).toBeCloseTo(wx * width, 6)
       expect(py).toBeCloseTo(wy * height, 6)
@@ -30,6 +32,21 @@ test('the glass is ntch\'s barrel, exactly', () => {
       expect(Math.abs(sx - u * width) + Math.abs(sy - v * height)).toBeLessThan(1e-6)
     }
   }
+})
+
+test('rounder the narrower the screen, with no jump at any width, and a laptop\'s as it was', () => {
+  for (const width of [320, 390, 480]) expect(curvatureFor(width)).toBe(0.45)
+  expect(curvatureFor(820)).toBeCloseTo(0.35, 6)
+  for (const width of [1180, 1280, 1440, 1536, 2560]) expect(curvatureFor(width)).toBe(CURVATURE)
+  for (let width = 300; width < 1400; width++) {
+    const step = curvatureFor(width) - curvatureFor(width + 1)
+    expect(step).toBeGreaterThanOrEqual(0)
+    expect(step).toBeLessThan(0.001)
+  }
+  // The loading screen is drawn before any script loads, through its own copy.
+  const copy = readFileSync(new URL('../../index.html', import.meta.url), 'utf8').match(/function curvature\(width\) \{[^}]+\}/)[0]
+  const boot = new Function(`${copy}; return curvature`)()
+  for (let width = 300; width < 1400; width += 7) expect(boot(width)).toBeCloseTo(curvatureFor(width), 9)
 })
 
 test('round, magnified in the middle, the corners on the corners', () => {

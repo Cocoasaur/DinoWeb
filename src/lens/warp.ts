@@ -3,12 +3,13 @@ import { createPictures, type Origin, type Pictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS, type Field, type Surface } from './surface'
 import { createGL, mark, rgbOf, type Band, type GLContext } from './gl'
 import { frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, surfaceScale, touchOnly, writeSessionNumber } from './quality'
-import { splitUnits, unitsOf, takeFreshSplits } from './units'
+import { splitUnits, unitsOf, takeFreshSplits, takeReworded } from './units'
+import { bowsIn, drawBow, flattenBow, type Bow } from './bow'
 import type { PrepareDetail } from '../preload'
 // The glass itself, ntch's (glass.js).
-import { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
+import { CURVATURE, barrelFor, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms, EDGE_FRINGE, edgeBand, edgeFringe, outlineFringe, EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, EDGE_FRINGE_SMEAR, EDGE_FRINGE_LITE, EDGE_FRINGE_DEPTH, MOBILE_EDGE_FRINGE, MOBILE_EDGE_FRINGE_SCALE, MOBILE_EDGE_FRINGE_DEPTH, FRINGE_COLOURS } from './glass'
 
-export { CURVATURE, K, FIT, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms }
+export { CURVATURE, barrelFor, lensGeometry, warpPoint, bend, rimThickness, glassInsets, glassUniforms }
 
 /** A box on screen (viewport px). */
 export type Rect = { left: number; top: number; width: number; height: number }
@@ -16,7 +17,7 @@ type Point = { x: number; y: number }
 /** A box in its frame, by layout. */
 type Place = Point & { w: number; h: number }
 /** The glass, in the terms the warp is written in (glass.js lensGeometry). */
-export interface Glass extends Rect { cx: number; cy: number; hw: number; hh: number; ax: number; ay: number; diag2: number }
+export interface Glass extends Rect { cx: number; cy: number; hw: number; hh: number; ax: number; ay: number; diag2: number; k: number; fit: number }
 /** A frame the lens places blocks in; a zoomed one says how much (the board's world). */
 export type Frame = HTMLElement & { lensScale?: number; lensOrigin?: Origin }
 /** The barrel's local mapping for a box (mapping()). */
@@ -28,8 +29,10 @@ type Fringeable = { sharp: boolean; fringing: boolean; shapes: boolean; shape: b
 /** A block or piece whose fringe is written as --lens-fringe. */
 type Fringed = { el: HTMLElement | SVGElement; fringe: string }
 /** A text block's piece (units.ts), with its flat place in the frame. */
-interface Unit extends Place, Fringed { el: HTMLElement; swipe: Element | null; key: string; written: boolean }
-/** A swiping line's box, bent as one for the whole line (liftOf). */
+interface Unit extends Place, Fringed { el: HTMLElement; swipe: Element | null; key: string; at: Six; written: boolean }
+/** A CSS matrix's six numbers. */
+type Six = readonly [number, number, number, number, number, number]
+/** A box bent as one, which its pieces bend from (liftOf). */
 type Lift = { a: number; b: number; c: number; d: number; tx: number; ty: number; cx: number; cy: number }
 /** A [data-lens] block. */
 interface Item extends Place, Fringeable, Fringed {
@@ -45,6 +48,10 @@ interface Item extends Place, Fringeable, Fringed {
   written: boolean
   pieces: boolean
   lift?: Lift | null
+  /** Its hairline or its box is traced from where the page shows it (a view's: drawRules, drawBoxes), so it never takes a bend of its own. */
+  traced: boolean
+  /** Line art in it (bow.ts). */
+  bows: Bow[]
 }
 /** A section's colour field (the surface draws it). */
 interface Area extends Place { el: HTMLElement; frame: Frame; rgb: number[]; mark: number }
@@ -125,13 +132,22 @@ const PIECES_LEAVE = 0.35
 // line arcs with the bulge there as well. (Only blocks that stray from one
 // bend are split, near the rim.)
 const PAGE_PIECES = true
-// ...at rest. While the page scrolls it is calm: each block bends whole,
-// still with the glass (the bulge stays), and its words arc again in the
-// exact pass once it rests (SETTLE_MS). Moving every word every scroll frame
-// was the main cost of scrolling on a phone, and judging it by frame times
-// first left a phone janking for its first seconds of every visit.
-// sessionStorage 'lens-calm-pin' 'off' moves the words while scrolling
-// anyway (and 'on' keeps the default), for checking either way.
+// ...and by finger they are carried: rewriting every word every frame was
+// the main cost of moving on a phone, so the block takes its own bend each
+// frame (one cheap write, its words riding on it, arcs and all), and its
+// words are written again only once one of them lies CARRY_SLIP px off the
+// true curve: all of them then, since a block is painted again whole however
+// few of its words moved. About CARRY_CHECKS words are looked at per frame,
+// block by block in turn; at rest (SETTLE_MS) every one is exact. (Until 2026-12-23 blocks went stiff
+// while a finger dragged the board, and their words arced again at rest.)
+const CARRY_SLIP = 0.5
+const CARRY_CHECKS = 48
+// Line art (bow.ts) is traced again while it moves only once it is this far
+// (px) from the glass's true curve; at rest it is exact.
+const BOW_SLIP = 0.2
+const BOW_SLIP_RESTING = 0.02
+// sessionStorage 'lens-calm-pin', for checking: 'on' bends blocks whole while
+// moving (the old calm), 'off' writes every word every frame.
 function calmPin() {
   try {
     const pin = sessionStorage.getItem('lens-calm-pin')
@@ -361,9 +377,18 @@ function mapping(g: Glass, left: number, top: number, w: number, h: number, amou
   const xy = w ? (ry - ly) / w : 0
   const yx = h ? (bx - tx) / h : 0
   const yy = h ? (by - ty) / h : 1
-  const matrix = `matrix(${round(xx, 4)},${round(xy, 4)},${round(yx, 4)},${round(yy, 4)},${round((cx - midX) / scale, 1)},${round((cy - midY) / scale, 1)})`
-  return { matrix, cx, cy, xx, xy, yx, yy, midX, midY, amount }
+  return { cx, cy, xx, xy, yx, yy, midX, midY, amount, scale }
 }
+
+/** A mapping as a CSS matrix's numbers. */
+const sixOf = (m: Mapping): Six => [m.xx, m.xy, m.yx, m.yy, (m.cx - m.midX) / m.scale, (m.cy - m.midY) / m.scale]
+const cssOf = ([a, b, c, d, e, f]: Six): string => `matrix(${round(a, 4)},${round(b, 4)},${round(c, 4)},${round(d, 4)},${round(e, 1)},${round(f, 1)})`
+const FLAT: Six = [1, 0, 0, 1, 0, 0]
+// The furthest any corner of a `w` × `h` box moves between two bends of it.
+const slipOf = (p: Six, q: Six, w: number, h: number): number => Math.max(
+  Math.abs(p[0] - q[0]) * w / 2 + Math.abs(p[2] - q[2]) * h / 2 + Math.abs(p[4] - q[4]),
+  Math.abs(p[1] - q[1]) * w / 2 + Math.abs(p[3] - q[3]) * h / 2 + Math.abs(p[5] - q[5]),
+)
 
 /**
  * How far (screen px) the glass's true curve strays from one bend for the
@@ -500,7 +525,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
   let tone = '' // the open screen's tone, as last given to the surface
   let step = firstStep() // how cheaply the GL layer draws (STEPS)
   const pinnedCalm = calmPin()
-  const calm = pinnedCalm ?? true // whole blocks while the page scrolls (calmPin)
+  let carryFrom = 0 // the first carried word to look at this frame (CARRY_CHECKS)
   // Steps down when moving is slow, back up when it is fast (not software).
   const steps = frameWindows({
     size: STEP_WINDOW,
@@ -530,8 +555,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
   let pictures: Pictures | null = null
   const build = () => {
     shared = createGL(pictureCanvas)
-    surface = shared ? createSurface(shared, { k: K, fit: FIT }) : null
-    pictures = shared && createPictures({ root, shared, bend, glass: { k: K, fit: FIT }, offsetIn })
+    surface = shared ? createSurface(shared) : null
+    pictures = shared && createPictures({ root, shared, bend, offsetIn })
     tone = ''
     // (Reduced motion keeps it too, flat: renderStill.)
     root.toggleAttribute('data-surface', Boolean(surface))
@@ -594,7 +619,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       const units = words && (last?.units || el.hasAttribute('data-split')) ? measureUnits(el, frame, last?.units ?? []) : null
       // (What it draws and its screen's tone are only for the colour fringe:
       // with that off, their computed styles are most of a measure.)
-      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: EDGE_FRINGE && drawsShapes(el), tone: EDGE_FRINGE ? toneOf(el) : 'paper', filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written), pieces: el.hasAttribute('data-pieces') })
+      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: EDGE_FRINGE && drawsShapes(el), tone: EDGE_FRINGE ? toneOf(el) : 'paper', filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written), pieces: el.hasAttribute('data-pieces'), traced: el.matches('[role="dialog"] :is([data-surface], [data-rule])'), bows: words ? [] : bowsAgain(el, last?.bows) })
       // Watch it: when it (or what moves it) changes size, measure again.
       watch(el)
       const cluster = el.closest('[data-cluster-key]')
@@ -1093,8 +1118,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
   // A piece's bend (`own`), as its own transform inside the lifted box: the
   // box's bend undone from it. (`unit`: where the piece sits flat, plus
   // `shift`, how far its swiping line has moved.)
-  function lifted(own: Mapping, lift: Lift | null | undefined, scale: number, unit: Place, shift = 0): string {
-    if (!lift) return own.matrix
+  function lifted(own: Mapping, lift: Lift | null | undefined, scale: number, unit: Place, shift = 0): Six {
+    if (!lift) return sixOf(own)
     const { a, b, c, d } = lift
     const det = a * d - b * c || 1
     // Linear part: the box's undone, then the piece's own.
@@ -1109,7 +1134,31 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     const vy = dy + (own.cy - own.midY) / scale - lift.ty
     const x = (d * vx - c * vy) / det - dx
     const y = (-b * vx + a * vy) / det - dy
-    return `matrix(${round(l11, 4)},${round(l21, 4)},${round(l12, 4)},${round(l22, 4)},${round(x, 1)},${round(y, 1)})`
+    return [l11, l21, l12, l22, x, y]
+  }
+
+  // Whether a word of a carried block that is on the glass now lies
+  // CARRY_SLIP px or more from where the glass shows it.
+  function slipped(item: Item, g: Glass, origin: Origin, lift: Lift): boolean {
+    const { scale } = origin
+    for (const unit of item.units ?? []) {
+      const left = origin.x + unit.x * scale
+      const top = origin.y + unit.y * scale
+      const w = unit.w * scale
+      const h = unit.h * scale
+      if (top > g.top + g.height || top + h < g.top || left > g.left + g.width || left + w < g.left) continue
+      if (slipOf(lifted(mapping(g, left, top, w, h, item.amount, scale), lift, scale, unit), unit.at, unit.w, unit.h) * scale >= CARRY_SLIP) return true
+    }
+    return false
+  }
+
+  function writeUnit(unit: Unit, at: Six) {
+    const css = cssOf(at)
+    unit.at = at
+    unit.written = true
+    if (css === unit.key) return
+    unit.key = css
+    unit.el.style.transform = css
   }
 
   // While the glass holds still, swiping lines in pieces still move under
@@ -1124,13 +1173,18 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
         if (!unit.swipe || !unit.written) continue
         const shift = shiftOf(unit.swipe)
         const own = mapping(g, origin.x + (unit.x + shift) * scale, origin.y + unit.y * scale, unit.w * scale, unit.h * scale, item.amount, scale)
-        const matrix = lifted(own, item.lift, scale, unit, shift)
-        if (matrix !== unit.key) {
-          unit.key = matrix
-          unit.el.style.transform = matrix
-        }
+        writeUnit(unit, lifted(own, item.lift, scale, unit, shift))
       }
     }
+  }
+
+  // A block's line art, measured again (what was written last is kept, so a
+  // fresh measure doesn't draw it all anew).
+  function bowsAgain(el: HTMLElement, last: Bow[] = []): Bow[] {
+    return bowsIn(el).map(bow => {
+      const was = last.find(({ svg, shapes }) => svg === bow.svg && shapes.length === bow.shapes.length)
+      return was ? { ...bow, at: was.at } : bow
+    })
   }
 
   // A text block's pieces, split now if they never were, each with its flat
@@ -1147,7 +1201,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       // (A piece of a swiping line (Marquee) is measured where it rests;
       // the swipe's shift is added as it moves.)
       const swipe = unit.closest('.marquee__text')
-      return [{ el: unit, ...place, swipe: swipe && el.contains(swipe) ? swipe : null, key: was?.key ?? '', fringe: was?.fringe ?? '', written: Boolean(was?.written) }]
+      return [{ el: unit, ...place, swipe: swipe && el.contains(swipe) ? swipe : null, key: was?.key ?? '', at: was?.at ?? FLAT, fringe: was?.fringe ?? '', written: Boolean(was?.written) }]
     })
     for (const gone of known.values()) if (gone.written) resetUnit(gone)
     return units
@@ -1156,6 +1210,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
   function resetUnit(unit: Unit) {
     unit.written = false
     unit.key = ''
+    unit.at = FLAT
     unit.el.style.transform = ''
     if (unit.fringe) unit.el.style.removeProperty('--lens-fringe')
     unit.fringe = ''
@@ -1166,6 +1221,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     item.written = false
     item.key = ''
     item.lift = null
+    item.bows.forEach(flattenBow)
     item.filter = ''
     item.rim = false
     item.el.style.transform = ''
@@ -1345,6 +1401,14 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       lastOrigins = ''
     }
     regeometry = false
+    // (Words changed where they stand: only theirs are read again.)
+    for (const block of takeReworded()) {
+      const item = measured ? undefined : items.find(({ el }) => el === block)
+      if (!item) continue
+      if (item.units) item.units = measureUnits(item.el, item.frame, item.units)
+      item.key = ''
+      lastOrigins = ''
+    }
     if (!enabled) {
       renderStill()
       return
@@ -1392,9 +1456,13 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     // The GL layer's cost follows how moving runs (STEPS).
     if (shared) steps.sample(now, changed && !settled)
     const onPage = root.dataset.mode === 'page'
-    // (At rest every block is exact. Calm on the scrolling page, and on the
-    // board by finger: a phone or tablet moving it.)
-    const calmNow = (onPage || touchOnly()) && calm && !settled
+    // (At rest every block is exact. By finger, and on the scrolling page,
+    // words are carried while things move: CARRY_SLIP.)
+    const byFinger = onPage || touchOnly()
+    const calmNow = byFinger && pinnedCalm === true && !settled
+    const carried = byFinger && pinnedCalm === null
+    const carrying = carried && !settled
+    let carriedSoFar = 0
     if (shared && (changed || bandChanged || step !== stepBefore || surface?.dirty || (pictures?.on && pictures.dirty))) paint(g, origins, Boolean(cover))
     const rest = `${softens}:${bandKey}`
     shifts.clear()
@@ -1420,12 +1488,15 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
         continue
       }
       const whole = mapping(g, left, top, w, h, amount, scale)
-      const { matrix, cx, cy } = whole
+      const { cx, cy } = whole
+      const matrix = cssOf(sixOf(whole))
       const hidden = cover && !cover.contains(item.el)
       // A text block bends piece by piece where one bend for all of it would
       // stray from the glass by half a pixel or more (towards the rim, and
       // large on screen), so its lines arc with the glass.
-      const pieces = (!onPage || PAGE_PIECES) && !calmNow && Boolean(item.words) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
+      // (One not split yet waits for its idle moment or for rest, by finger:
+      // splitting reads the layout, mid-drag.)
+      const pieces = (!onPage || PAGE_PIECES) && !calmNow && Boolean(item.words) && (!carrying || Boolean(item.units)) && stray(g, left, top, w, h, whole) >= (item.pieces ? PIECES_LEAVE : PIECES_ENTER)
       if (pieces && !item.units) item.units = measureUnits(item.el, item.frame)
 
       // The rim softens: the blur starts a third of the way out.
@@ -1440,12 +1511,16 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       const { text, drops } = fringeFor(item, whole, w, h, scale, hidden)
       const perPiece = pieces && item.fringing && !item.shapes
 
-      const key = `${matrix} ${blur} ${pieces ? 'pieces' : ''} ${perPiece ? 'fringed' : text} ${drops}`
-      if (key === item.key && !perPiece) continue
+      const key = `${matrix} ${blur} ${pieces ? (carrying ? 'carried' : 'pieces') : ''} ${perPiece ? 'fringed' : text} ${drops} ${item.bows.length && settled ? 'still' : ''}`
+      if (key === item.key && !perPiece) {
+        if (carrying && pieces) carriedSoFar += item.units?.length ?? 0
+        continue
+      }
       if (!item.written) item.el.setAttribute('data-lensing', '')
       item.written = true
       item.key = key
       const style = item.el.style
+      const arriving = pieces && !item.pieces
       if (pieces !== Boolean(item.pieces)) {
         item.pieces = pieces
         item.el.toggleAttribute('data-pieces', pieces)
@@ -1453,12 +1528,22 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       writeFringe(item, perPiece ? '' : text)
       if (pieces) {
         // (A swiping line clips its words to its box: the box takes the
-        // whole line's bend, and its pieces bend from there.)
-        const lift = item.swipes ? liftOf(whole, item, scale) : null
+        // whole line's bend, and its pieces bend from there. So does a
+        // carried block's.)
+        const lift = item.swipes || (carried && !item.traced) ? liftOf(whole, item, scale) : null
         style.transform = lift ? matrix : ''
         item.lift = lift
+        // (Carried: nothing to write until its turn finds a word that has
+        // slipped. A swiping line's words move on their own, and a block's
+        // first bend in pieces is written at once.)
+        let riding = false
+        if (carrying && lift && !item.swipes) {
+          const turn = carriedSoFar - carryFrom
+          carriedSoFar += item.units?.length ?? 0
+          riding = !arriving && (turn < 0 || turn >= CARRY_CHECKS || !slipped(item, g, origin, lift))
+        }
         // Each piece its own bend; pieces off the glass stay flat.
-        for (const unit of item.units ?? []) {
+        for (const unit of riding ? [] : item.units ?? []) {
           const shift = shiftOf(unit.swipe)
           const uLeft = origin.x + (unit.x + shift) * scale
           const uTop = origin.y + unit.y * scale
@@ -1469,20 +1554,16 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
             continue
           }
           const own = mapping(g, uLeft, uTop, uw, uh, amount, scale)
-          const local = lifted(own, item.lift, scale, unit, shift)
-          if (local !== unit.key) {
-            unit.key = local
-            unit.el.style.transform = local
-          }
+          writeUnit(unit, lifted(own, item.lift, scale, unit, shift))
           if (perPiece) {
             const f = edgeFringe(band, own.cx, own.cy)
             writeFringe(unit, fringeCss(band, f.dx, f.dy, scale, item.tone, false))
           } else writeFringe(unit, '')
-          unit.written = true
         }
       } else {
         style.transform = matrix
         item.lift = null
+        for (const bow of item.bows) drawBow(bow, g, whole, left, top, scale, settled ? BOW_SLIP_RESTING : BOW_SLIP)
         if (item.units) for (const unit of item.units) if (unit.written) resetUnit(unit)
       }
       // (Filters work in the block's own px, before the frame's scale.)
@@ -1497,6 +1578,8 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
         item.el.toggleAttribute('data-rim', rim)
       }
     }
+    // (Whose turn it is next frame.)
+    carryFrom = carryFrom + CARRY_CHECKS < carriedSoFar ? carryFrom + CARRY_CHECKS : 0
   }
   const invalidate = () => { dirty = true }
   // A screen that only changes height (a phone's address bar sliding in or

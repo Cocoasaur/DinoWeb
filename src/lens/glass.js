@@ -12,6 +12,28 @@ export const CURVATURE = 0.25
 export const K = 0.35 * CURVATURE
 export const FIT = 1 / (1 + 0.7 * CURVATURE)
 
+// That is the glass of a desktop screen. On a narrow one the same strength
+// is a smaller bow in px (a line near the top of a phone rose 7 px where a
+// laptop's rises 32), and read as flat: a phone's glass is rounder, a
+// tablet's in between, blended by width so no size jumps. (index.html draws
+// the loading screen through a copy of this: change both.)
+export const CURVES = [[480, 0.45], [820, 0.35], [1180, CURVATURE]]
+/** How curved the glass of a screen `width` px wide is. */
+export function curvatureFor(width) {
+  if (width <= CURVES[0][0]) return CURVES[0][1]
+  for (let i = 1; i < CURVES.length; i++) {
+    const [from, a] = CURVES[i - 1]
+    const [to, b] = CURVES[i]
+    if (width < to) return a + ((b - a) * (width - from)) / (to - from)
+  }
+  return CURVATURE
+}
+/** Its barrel, as K and FIT above. */
+export function barrelFor(width) {
+  const curvature = curvatureFor(width)
+  return { k: 0.35 * curvature, fit: 1 / (1 + 0.7 * curvature) }
+}
+
 // The colour fringe: a thin band along the glass's visible edge (the rim's
 // bowed outline), where each colour is pulled a little apart along the line
 // from the middle, as ntch's glass does: red sits inward, blue outward, a
@@ -67,17 +89,18 @@ export function lensGeometry({ left, top, width, height }) {
     ax: a / o,
     ay: 1 / o,
     diag2: (width * width + height * height) / 4,
+    ...barrelFor(width),
   }
 }
 
 // The barrel's factor at r², eased by `amount` (0 flat … 1 full): A + B·r².
-const factor = amount => [1 + amount * (FIT - 1), amount * K * FIT]
+const factor = (g, amount) => [1 + amount * (g.fit - 1), amount * g.k * g.fit]
 
 /** The page point a screen point shows (viewport px): the glass's warp. */
 export function warpPoint(g, x, y, amount = 1) {
   const nx = ((x - g.cx) / g.hw) * g.ax
   const ny = ((y - g.cy) / g.hh) * g.ay
-  const [A, B] = factor(amount)
+  const [A, B] = factor(g, amount)
   const f = A + B * (nx * nx + ny * ny)
   return [g.cx + (x - g.cx) * f, g.cy + (y - g.cy) * f]
 }
@@ -92,7 +115,7 @@ export function bend(g, x, y, amount = 1) {
   const qx = ((x - g.cx) / g.hw) * g.ax
   const qy = ((y - g.cy) / g.hh) * g.ay
   const sigma = Math.hypot(qx, qy)
-  const [A, B] = factor(amount)
+  const [A, B] = factor(g, amount)
   if (sigma < 1e-6) return [g.cx + (x - g.cx) / A, g.cy + (y - g.cy) / A]
   let rho = sigma / A
   for (let i = 0; i < 6; i++) {
@@ -345,5 +368,5 @@ export function glassInsets(width, height) {
 
 /** The barrel for a shader: aspect, K and FIT (see pictures.ts). */
 export function glassUniforms(g) {
-  return { aspect: [g.ax, g.ay], k: K, fit: FIT }
+  return { aspect: [g.ax, g.ay], k: g.k, fit: g.fit }
 }

@@ -13,7 +13,7 @@ import { SKILL_GROUPS } from '../content/skills'
 import { two, longestWord } from '../ui/format'
 import { Marquee } from '../ui/Marquee'
 import { createFlight, type Flight } from '../lens/pictures'
-import { flatRect, K, FIT } from '../lens/warp'
+import { flatRect } from '../lens/warp'
 import { onCard, inView, between, clamp01, whenDrawn, type Pose } from '../lens/flight'
 import { useLayout } from '../board/useMode'
 import type { Project } from '../content/types'
@@ -292,7 +292,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return undefined
-    const renderer = flying ? createFlight(canvas.current, { k: K, fit: FIT }) : null
+    const renderer = flying ? createFlight(canvas.current) : null
     flight.current = renderer
     if (!renderer || !from) {
       // (No flight, or no WebGL: the channel just fades up.)
@@ -404,7 +404,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
 
   // The flight renderer, made on demand (a view tuned in never flew in).
   const ensureFlight = () => {
-    if (!flight.current && !reducedMotion) flight.current = createFlight(canvas.current, { k: K, fit: FIT })
+    if (!flight.current && !reducedMotion) flight.current = createFlight(canvas.current)
     return flight.current
   }
   // A screenshot flies between two boxes in the view (the album's picture
@@ -538,7 +538,7 @@ export function ProjectView({ index, from, onClose, onClosed, onTune }: ProjectV
   function flyHome(shown: HTMLImageElement | null, img: HTMLImageElement | null) {
     const el = root.current
     if (!el) return
-    const renderer = flight.current ?? (reducedMotion ? null : createFlight(canvas.current, { k: K, fit: FIT }))
+    const renderer = flight.current ?? (reducedMotion ? null : createFlight(canvas.current))
     flight.current = renderer
     // The card's frame (its box even before its picture has loaded), and
     // the picture to fly: the view's own, else the card's.

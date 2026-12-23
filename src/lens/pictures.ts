@@ -9,18 +9,16 @@
 
 import { canvasScale, isLite, pictureScale } from './quality'
 import { aspectOf, createGL, mark, rgbOf, type Band, type GLContext } from './gl'
-import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, outlineFringe } from './glass'
+import { EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, outlineFringe, barrelFor } from './glass'
 
 export { aspectOf }
 import type { Pose } from './flight'
 import type { PrepareDetail } from '../preload'
 
 /** The glass on screen, as the lens measures it (warp.ts; bend reads the rest). */
-export interface GlassView { left: number; top: number; width: number; height: number }
+export interface GlassView { left: number; top: number; width: number; height: number; k: number; fit: number }
 /** A frame's place on screen: where its top left is and how much it is scaled. */
 export type Origin = { x: number; y: number; scale: number }
-/** The barrel: K and FIT (glass.js). */
-type Barrel = { k: number; fit: number }
 /** [saturation, brightness, zoom] */
 type Look = [number, number, number]
 interface Tone { rest: Look; hover: Look; host: string | null; fill?: [number, number, number, number]; sweep?: boolean }
@@ -255,12 +253,11 @@ interface PicturesOptions {
   shared: GLContext | null
   /** Where a page point shows through the glass (glass.js bend). */
   bend: (g: GlassView, x: number, y: number) => number[]
-  glass: Barrel
   /** An element's place in its frame, by layout (warp.ts). */
   offsetIn: (el: Element, frame: Element) => { x: number; y: number } | null
 }
 
-export function createPictures({ root, shared, bend, glass, offsetIn }: PicturesOptions): Pictures | null {
+export function createPictures({ root, shared, bend, offsetIn }: PicturesOptions): Pictures | null {
   const made = shared?.program(FRAGMENT, UNIFORMS)
   if (!shared || !made) return null
   // (Non-null bindings, for the functions below.)
@@ -603,7 +600,7 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
     if (!into) for (const job of fringed) job.fringe = false
 
     program.use()
-    gl.uniform2f(u.uK, glass.k, glass.fit)
+    gl.uniform2f(u.uK, g.k, g.fit)
     gl.uniform1f(u.uAmount, 1)
     gl.uniform2f(u.uView, g.width, g.height)
     const [aspectX, aspectY] = aspectOf(g.width, g.height)
@@ -753,14 +750,13 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
  * draw(list): each item { img, box: { left, top, width, height } (flat, screen
  * px), crop: [x, y, w, h] (0..1), radius (px), amount (0..1), opacity }.
  */
-export function createFlight(canvas: HTMLCanvasElement | null, glass: Barrel): Flight | null {
+export function createFlight(canvas: HTMLCanvasElement | null): Flight | null {
   const shared = createGL(canvas)
   const program = shared?.program(FRAGMENT, UNIFORMS)
   if (!shared || !program) return null
   const { gl } = shared
   const { u } = program
   program.use()
-  gl.uniform2f(u.uK, glass.k, glass.fit)
   gl.uniform4f(u.uFill, 0, 0, 0, 0)
   gl.uniform3f(u.uSweep, 0, 1, 0)
   const textures = new Map<string, WebGLTexture>()
@@ -786,6 +782,8 @@ export function createFlight(canvas: HTMLCanvasElement | null, glass: Barrel): F
       shared.frame(W, H, canvasScale())
       program.use()
       gl.uniform2f(u.uView, W, H)
+      const { k, fit } = barrelFor(W)
+      gl.uniform2f(u.uK, k, fit)
       const [aspectX, aspectY] = aspectOf(W, H)
       gl.uniform2f(u.uAspect, aspectX, aspectY)
       // (The whole screen as the quad: one picture, so the fragments outside

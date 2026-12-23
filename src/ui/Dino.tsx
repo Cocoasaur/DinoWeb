@@ -262,7 +262,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
   const linked = FACETS.filter(item => links[item.name])
 
   return (
-    <svg ref={root} className={`dino ${className}`} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} role="img" aria-label="An origami dinosaur" data-active={active ?? undefined}>
+    <svg ref={root} className={`dino ${className}`} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} role="img" aria-label="An origami dinosaur" data-lens-bow="" data-active={active ?? undefined}>
       <defs>
         {/* "Everything": every section's colour at once, in hard bands. */}
         <linearGradient id="dino-all" x1="0" y1="0" x2="1" y2="1">

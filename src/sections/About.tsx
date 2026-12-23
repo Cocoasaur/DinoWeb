@@ -35,9 +35,11 @@ export default function About() {
       </h2>
 
       <div className="about__who">
-        <figure className="about__portrait" data-lens="">
-          <Photo src={portrait} alt={`Portrait of ${PROFILE.shortName}`} data-bent="plain" />
-          <figcaption className="label">{PROFILE.shortName}</figcaption>
+        {/* (Bent apart: as one with the picture above it, the name lay 20 px
+            off the glass's curve.) */}
+        <figure className="about__portrait">
+          <div data-lens=""><Photo src={portrait} alt={`Portrait of ${PROFILE.shortName}`} data-bent="plain" /></div>
+          <figcaption className="label" data-lens="words">{PROFILE.shortName}</figcaption>
         </figure>
         <div className="about__bio">
           {PROFILE.intro.map(paragraph => <p key={paragraph} data-lens="words" data-r="lines">{paragraph}</p>)}
