@@ -47,7 +47,8 @@ test.beforeEach(async ({ page }) => {
 
 const open = async (page, key) => {
   await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  // (A dense screen drawn by a CI machine's CPU took over 25 s once.)
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: process.env.CI ? 60_000 : 25_000 })
   await page.mouse.move(720, 450)
   if (key) await page.keyboard.press(key)
   await page.waitForTimeout(2600)

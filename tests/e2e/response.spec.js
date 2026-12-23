@@ -118,7 +118,8 @@ test('a notch of the wheel glides; a trackpad stays exact', async ({ page }) => 
     const before = await still(page)
     await record(page)
     await page.mouse.wheel(0, delta)
-    await page.waitForTimeout(150)
+    // (0.12 s of gliding, in as many frames as the machine draws in that.)
+    await page.waitForTimeout(150 * SLOW)
     const frames = await recorded(page)
     const moved = frames.map(frame => Math.round((before.y - frame.y) / before.scale))
     return { steps: new Set(moved.filter(y => y > 1 && y < delta - 1)).size, most: Math.max(...moved) }
