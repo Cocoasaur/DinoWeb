@@ -236,7 +236,8 @@ test('the lens bends blocks as ntch\'s glass does: the middle magnified, the rim
   await expect.poll(() => page.evaluate(() => {
     const H = window.innerHeight
     const W = window.innerWidth
-    const all = [...document.querySelectorAll('[data-lens], .lens-unit')].map(el => {
+    // (Not a block whose words carry the bend: it has none of its own.)
+    const all = [...document.querySelectorAll('[data-lens], .lens-unit')].filter(el => !el.querySelector('.lens-unit')).map(el => {
       const box = el.getBoundingClientRect()
       const [, b, c, d] = (el.style.transform.match(/matrix\(([^)]+)\)/)?.[1] ?? '1,0,0,1').split(',').map(Number)
       return { mid: Math.hypot(box.left + box.width / 2 - W / 2, box.top + box.height / 2 - H / 2), box, y: Math.hypot(c, d), shear: Math.abs(b) + Math.abs(c), filter: el.style.filter }
