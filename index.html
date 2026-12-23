@@ -73,6 +73,14 @@
     // barrel curve as src/lens/Lens.jsx rimPath), painted black and softened
     // on a canvas over everything. It stays through loading, failure and the
     // switch-on, and steps aside only once the site has painted its own.
+    // How curved the glass is, by the screen's width: src/lens/glass.js
+    // curvatureFor (change both).
+    function curvature(width) {
+      if (width <= 480) return 0.45
+      if (width < 820) return 0.45 - 0.1 * (width - 480) / 340
+      if (width < 1180) return 0.35 - 0.1 * (width - 820) / 360
+      return 0.25
+    }
     (function () {
       var canvas = document.getElementById('boot-rim')
       var ready = function () { document.documentElement.classList.add('rim-ready') }
@@ -84,7 +92,7 @@
       // proportions, corners at r² = 2), the middle magnified, at 0.4 strength.
       function bend(g, x, y) {
         var a = g.hw / g.hh, o = Math.hypot(a, 1) / Math.SQRT2
-        var K = 0.35 * 0.25, FIT = 1 / (1 + 0.7 * 0.25), amount = 0.4
+        var C = curvature(g.hw * 2), K = 0.35 * C, FIT = 1 / (1 + 0.7 * C), amount = 0.4
         var A = 1 + amount * (FIT - 1), B = amount * K * FIT
         var qx = (x - g.cx) / g.hw * (a / o), qy = (y - g.cy) / g.hh * (1 / o)
         var sigma = Math.hypot(qx, qy)
@@ -265,7 +273,7 @@
       // proportions, corners at r² = 2), the middle magnified, at 1 strength.
       function bendPoint(g, x, y) {
         var a = g.hw / g.hh, o = Math.hypot(a, 1) / Math.SQRT2
-        var K = 0.35 * 0.25, FIT = 1 / (1 + 0.7 * 0.25), amount = 1
+        var C = curvature(g.hw * 2), K = 0.35 * C, FIT = 1 / (1 + 0.7 * C), amount = 1
         var A = 1 + amount * (FIT - 1), B = amount * K * FIT
         var qx = (x - g.cx) / g.hw * (a / o), qy = (y - g.cy) / g.hh * (1 / o)
         var sigma = Math.hypot(qx, qy)

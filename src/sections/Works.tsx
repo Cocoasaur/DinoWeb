@@ -281,9 +281,9 @@ function Work({ project, index, spot, onOpen }: { project: Project; index: numbe
         <span className="work__sweep" aria-hidden="true" />
       </button>
       <figcaption className="work__caption" style={{ '--longest': longestWord(project.title) }}>
-        {/* (The boxed chip bends whole, box and text together: in pieces its
-            words would bend off its flat box. The title letter by letter.) */}
-        <span className="label" data-lens="" data-lens-box="">ch {two(index + 1)} · {project.category}</span>
+        {/* (The tag's box is made of its words' own backs, so it bows with
+            them: sections.css. The title bends letter by letter.) */}
+        <span className="label" data-lens="words">ch {two(index + 1)} · {project.category}</span>
         <h3 className="work__title display" data-lens="words">{project.title}</h3>
       </figcaption>
     </figure>

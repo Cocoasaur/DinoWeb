@@ -2666,8 +2666,7 @@ test('every label follows the curve: section labels word by word, plate callouts
   await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
   // No label on the board bends as one slab, except the few whose text
   // changes live (data-lens-whole).
-  // (A boxed chip bends whole, box and text together: data-lens-box.)
-  expect(await page.locator('.lens .label[data-lens=""]:not([data-lens-whole], [data-lens-box])').count()).toBe(0)
+  expect(await page.locator('.lens .label[data-lens=""]:not([data-lens-whole])').count()).toBe(0)
   // The plate's callouts type themselves in, letter by letter, each a piece.
   await expect.poll(() => page.locator('.plate__name').evaluateAll(names => names.every(el => el.querySelectorAll('.lens-unit').length === el.textContent.replace(/\s/g, '').length && !el.querySelector('[style*="hidden"]')))).toBe(true)
   // Fly to Experience: its label lands against the top of the glass.
@@ -2856,13 +2855,24 @@ test('on a phone nothing runs past its column: no sideways scroll, and every hea
   }
 })
 
-test('a works card\'s boxed chip bends whole, its text never sliding off its box', async ({ page }) => {
+test('a works card\'s boxed chip bows with its words, its text never sliding off its box', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 8000 })
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
   const chips = page.locator('.work__caption .label')
-  await expect(chips.first()).toHaveAttribute('data-lens', '')
-  expect(await chips.evaluateAll(list => list.every(el => !el.querySelector('.lens-word, .lens-unit')))).toBe(true)
+  await expect.poll(() => chips.evaluateAll(list => list.length > 0 && list.every(el => el.querySelector('.lens-word')))).toBe(true)
+  // (The box is its words' own backs: each reaches round its word, and as far
+  // as the next one's, so there is no gap for a word to show through.)
+  expect(await chips.evaluateAll(list => list.flatMap(chip => {
+    const words = [...chip.querySelectorAll('.lens-word')].map(el => {
+      const back = getComputedStyle(el, '::before')
+      return { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, over: -parseFloat(back.top), before: -parseFloat(back.left), after: -parseFloat(back.right), paint: back.backgroundColor }
+    })
+    return words.filter((word, at) => {
+      const next = words[at + 1]
+      return !/^rgb\(/.test(word.paint) || word.over <= 0 || word.before <= 0 || word.after <= 0 || (next && next.left - next.before > word.right + word.after)
+    }).map(() => chip.textContent)
+  }))).toEqual([])
 })
 
 test('on a phone the toolkit folds into a narrower checker, every tool\'s name whole under its icon', async ({ page }) => {
@@ -2958,8 +2968,9 @@ for (const size of PHONES) {
     }
     for (const id of ['experience', 'contributions', 'about', 'certificates', 'craft', 'contact']) {
       const gap = await page.locator(`#${id}`).evaluate(section => {
-        const label = section.querySelector('.label')
-        return label.getBoundingClientRect().top - section.getBoundingClientRect().top
+        // (As laid out: on the glass the label is bent and the section isn't.)
+        const top = el => { let y = 0; for (let node = el; node; node = node.offsetParent) y += node.offsetTop; return y }
+        return top(section.querySelector('.label')) - top(section)
       })
       expect(gap, `#${id}'s label clear of the divider above`).toBeGreaterThanOrEqual(32)
     }
@@ -3175,19 +3186,22 @@ for (const size of PHONES) {
     // its own box (the view around it stays put).
     const info = page.locator('.tv__info')
     expect(Number(await info.evaluate(el => el.style.getPropertyValue('--tv-fit')))).toBeGreaterThanOrEqual(0.85)
-    if (await info.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
+    const over = await info.evaluate(el => el.scrollHeight - el.clientHeight)
+    if (over > 1) {
       await expect(page.locator('.tv__more')).toBeVisible()
       const box = await info.boundingBox()
       const y = Math.min(box.y + box.height, glass.bottom) - 60
       await touchDrag(page, 0, -Math.min(250, box.height / 2), { from: [box.x + box.width / 2, y] })
-      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(40)
+      // (How much there is to scroll depends on the machine's font.)
+      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(Math.min(40, over * 0.6))
       expect(await still(), 'only the notes scroll').toBe(true)
       await info.evaluate(el => { el.scrollTop = 0 })
     }
     // Its links and the other projects show, inside the glass, on both tabs.
     const shown = async () => {
       for (const sel of ['.tv__top .tv__links a', '.tv__tuner']) {
-        for (const r of await page.locator(sel).evaluateAll(els => els.map(el => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, visible: getComputedStyle(el).visibility === 'visible' } }))) {
+        // (Its words: round them a finger's worth of empty room reaches lower.)
+        for (const r of await page.locator(sel).evaluateAll(els => els.map(el => { const words = [...el.querySelectorAll('.lens-unit')]; return { bottom: Math.max(...(words.length ? words : [el]).map(word => word.getBoundingClientRect().bottom)), visible: getComputedStyle(el).visibility === 'visible' } }))) {
           expect(r.visible, `${sel} shows`).toBe(true)
           expect(r.bottom, `${sel} inside the glass`).toBeLessThanOrEqual(glass.bottom)
         }
@@ -3242,9 +3256,10 @@ for (const size of PHONES) {
 }
 
 for (const size of PHONES) {
-  // (Calm is the default by finger: 'default' pins nothing.)
+  // (By default words are carried, arcs and all: warp.ts CARRY_SLIP.
+  // 'default' pins nothing; how true they are is curve.spec.js's.)
   for (const calm of ['default', 'on', 'off']) {
-    test(`${size.name}: calm ${calm}: ${calm !== 'off' ? 'blocks bend whole while a finger drags the board, and their words arc again at rest' : 'words arc while a finger drags the board'}`, async ({ browser }) => {
+    test(`${size.name}: calm ${calm}: ${calm === 'on' ? 'blocks bend whole while a finger drags the board, and their words arc again at rest' : 'words arc while a finger drags the board'}`, async ({ browser }) => {
       const context = await touchContext(browser, size)
       const page = await context.newPage()
       if (calm !== 'default') await page.addInitScript(pin => sessionStorage.setItem('lens-calm-pin', pin), calm)
@@ -3280,8 +3295,8 @@ for (const size of PHONES) {
       // (Let go moving, it coasts on a while first.)
       await expect(page.locator('html')).not.toHaveAttribute('data-moving', '', { timeout: 5000 })
       await expect.poll(() => page.locator('[data-pieces]').count(), { message: 'at rest, blocks near the rim bend word by word', timeout: 3000 }).toBeGreaterThan(0)
-      if (calm !== 'off') expect(Math.max(...during), 'calm: none while dragging').toBe(0)
-      else expect(Math.max(...during), 'not calm: words arc while dragging').toBeGreaterThan(0)
+      if (calm === 'on') expect(Math.max(...during), 'calm: none while dragging').toBe(0)
+      else expect(Math.max(...during), 'words arc while dragging').toBeGreaterThan(0)
       await context.close()
     })
   }

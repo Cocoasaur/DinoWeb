@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type Ref } from 'react'
-import { K, FIT, bandFor } from '../lens/warp'
+import { barrelFor, bandFor } from '../lens/warp'
 import { aspectOf } from '../lens/pictures'
 import { EDGE_FRINGE_ALPHA, EDGE_FRINGE_MIN_PX, PICTURE_FRINGE_SCALE, FRINGE_BAND, FRINGE_TAPS, LITE_FRINGE_TAPS, edgeBytes } from '../lens/glass'
 import { useReducedMotion } from '../hooks/useReducedMotion'
@@ -168,7 +168,6 @@ function sharedRenderer(): Renderer | null {
   gl.enableVertexAttribArray(at)
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0)
   const u = (name: string) => gl.getUniformLocation(p, name)
-  gl.uniform2f(u('uK'), K, FIT)
   gl.uniform1i(u('uImage'), 0)
   gl.uniform1i(u('uEdge'), 1)
   // The visible edge's table (glass.js: edgeBytes), sent when it changes.
@@ -208,6 +207,8 @@ function sharedRenderer(): Renderer | null {
       gl.uniform1f(u('uAmount'), amount)
       const [aspectX, aspectY] = aspectOf(view[0], view[1])
       gl.uniform2f(u('uAspect'), aspectX, aspectY)
+      const { k, fit } = barrelFor(view[0])
+      gl.uniform2f(u('uK'), k, fit)
       gl.uniform4f(u('uCanvas'), canvas.left, canvas.top, canvas.width, canvas.height)
       gl.uniform4f(u('uBox'), box.left, box.top, box.width, box.height)
       gl.uniform1f(u('uRadius'), Math.min(radius, Math.min(box.width, box.height) / 2))

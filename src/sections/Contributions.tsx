@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { lensGeometry, warpPoint } from '../lens/warp'
+import { LiveText } from '../ui/LiveText'
 import { GITHUB_USER, cachedYear, dayText, fetchYear, isStale, storeYear, yearsOffered, type Year } from '../content/contributions'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -288,7 +289,7 @@ export default function Contributions() {
       <h2 id="contributions-title" className="gh__title display" data-lens="words" data-r="chars">Contributions</h2>
 
       <div className="gh__head">
-        <p className="gh__total" data-lens="" data-lens-whole="" aria-live="polite">{total}</p>
+        <p className="gh__total" data-lens="words" data-split="" aria-live="polite" aria-atomic="true"><LiveText>{total}</LiveText></p>
         <div className="gh__years" role="group" aria-label="Year">
           {years.map(y => (
             <button key={y} type="button" className="gh__year link label" data-lens="words" aria-pressed={y === year} onClick={() => { setYear(y); setPointed(null) }}>
@@ -310,12 +311,10 @@ export default function Contributions() {
       </figure>
 
       <div className="gh__foot" data-rule="top">
-        {/* (One line whose text changes, kept whole by the lens: React
-            never swaps the children of a block the lens has split into
-            words. The retry button comes and goes beside it.) */}
-        <p className="gh__readout label" data-lens="" data-lens-whole="" aria-live="polite">
-          {readout ?? 'no signal ·'}
-          {readout === null && <> <button type="button" className="gh__retry link label" onClick={() => setRetry(n => n + 1)}>retry</button></>}
+        {/* (The retry button comes and goes beside it.) */}
+        <p className="gh__readout label" data-lens="words" data-split="" aria-live="polite" aria-atomic="true">
+          <LiveText>{readout ?? 'no signal ·'}</LiveText>
+          {readout === null && <> <button type="button" className="gh__retry link label lens-unit" onClick={() => setRetry(n => n + 1)}>retry</button></>}
         </p>
         <a className="gh__profile link label" href={`https://github.com/${GITHUB_USER}`} target="_blank" rel="noreferrer" data-lens="words">
           <span>github.com/{GITHUB_USER.toLowerCase()}</span>

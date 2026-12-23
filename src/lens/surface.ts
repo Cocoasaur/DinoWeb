@@ -218,7 +218,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t)
 /** A section's colour field: its flat box on screen, colour and mark. */
 export interface Field { left: number; top: number; width: number; height: number; rgb: number[]; mark: number }
 /** The glass on screen. */
-type Glass = { left: number; top: number; width: number; height: number }
+type Glass = { left: number; top: number; width: number; height: number; k: number; fit: number }
 type Screen = { key: string; rgb: number[]; mark: number }
 
 export interface Surface {
@@ -228,7 +228,7 @@ export interface Surface {
   draw(g: Glass, options: { fields: Field[]; origin: { x: number; y: number; scale?: number }; amount?: number; dpr?: number; band?: Band | null; taps?: number }): void
 }
 
-export function createSurface(shared: GLContext, glass: { k: number; fit: number }): Surface | null {
+export function createSurface(shared: GLContext): Surface | null {
   const program = shared.program(FRAGMENT, UNIFORMS)
   if (!program) return null
   const { gl } = shared
@@ -290,7 +290,7 @@ export function createSurface(shared: GLContext, glass: { k: number; fit: number
       gl.uniform2f(u.uView, g.width, g.height)
       const [aspectX, aspectY] = aspectOf(g.width, g.height)
       gl.uniform2f(u.uAspect, aspectX, aspectY)
-      gl.uniform2f(u.uK, glass.k, glass.fit)
+      gl.uniform2f(u.uK, g.k, g.fit)
       gl.uniform1f(u.uAmount, amount)
       gl.uniform1f(u.uDpr, dpr)
       gl.uniform1f(u.uTaps, band ? taps : 0)

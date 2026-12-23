@@ -262,7 +262,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
   const linked = FACETS.filter(item => links[item.name])
 
   return (
-    <svg ref={root} className={`dino ${className}`} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} role="img" aria-label="An origami dinosaur" data-active={active ?? undefined}>
+    <svg ref={root} className={`dino ${className}`} viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} role="img" aria-label="An origami dinosaur" data-lens-bow="" data-active={active ?? undefined}>
       <defs>
         {/* "Everything": every section's colour at once, in hard bands. */}
         <linearGradient id="dino-all" x1="0" y1="0" x2="1" y2="1">
@@ -284,9 +284,9 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
           })}
         </g>
       </g>
-      {SPARKS.map(([x, y]) => <rect key={`${x},${y}`} className="dino__spark" x={x - 7} y={y - 7} width="14" height="14" />)}
+      {SPARKS.map(([x, y]) => <rect key={`${x},${y}`} className="dino__spark" data-bow="none" x={x - 7} y={y - 7} width="14" height="14" />)}
       {linked.length > 0 && (
-        <g className="dino__hits" onPointerLeave={() => onActive?.(null)}>
+        <g className="dino__hits" data-bow="rest" onPointerLeave={() => onActive?.(null)}>
           {linked.map(item => {
             const link = links[item.name]
             return (
