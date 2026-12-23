@@ -2794,6 +2794,10 @@ test('lite: a session dropped to lite and the lowest GL step comes back once the
   await expect(page.locator('html')).toHaveAttribute('data-quality', 'lite')
   await expect(page.locator('.lens__pictures')).toHaveAttribute('data-step', '4')
   await page.mouse.move(720, 450)
+  // Still for a moment first, past the warm-up: that is when the screen's own
+  // frame time is read (quality.ts: screenFrame), and headless Chrome's is
+  // often 30 Hz, which no frame can beat.
+  await page.waitForTimeout(4500)
   // Keep the board moving (fast, on a GPU) until both have stepped back up.
   const recovered = () => page.evaluate(() => document.documentElement.dataset.quality === 'full' && document.querySelector('.lens__pictures')?.dataset.step === '0')
   await page.mouse.down()
@@ -3426,7 +3430,7 @@ test('desktop: at the foot of Certificates, Contact lies beside it: nudges sprin
 
 // From now for `ms`, every frame: how many signposts are on, and the board's
 // scale (under 1: still breathed out). Read back with tagFrames().
-const recordTags = (page, ms = 1500) => page.evaluate(ms => {
+const recordTags = (page, ms = 2500) => page.evaluate(ms => {
   const frames = []
   window.__tagFrames = frames
   const t0 = performance.now()
@@ -3438,7 +3442,7 @@ const recordTags = (page, ms = 1500) => page.evaluate(ms => {
   requestAnimationFrame(tick)
 }, ms)
 const tagFrames = async page => {
-  await page.waitForTimeout(1600)
+  await page.waitForTimeout(2600)
   return page.evaluate(() => window.__tagFrames)
 }
 // Let go: on in every frame the view is still breathed out (some are),
