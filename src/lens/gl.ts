@@ -118,15 +118,18 @@ export function createGL(target: HTMLCanvasElement | null | undefined): GLContex
   // A layer drawn at a lower scale than the canvas and stretched over it
   // (the surface, under sharper pictures: warp.ts paint).
   let low: { texture: WebGLTexture; fb: WebGLFramebuffer; w?: number; h?: number; ok?: boolean } | null = null
+  // (highp, as the vertex shader's: uView is in both, and a uniform whose
+  // precision differs between the two fails to link. At mediump this never
+  // linked, and was compiled again on every frame.)
   const BLIT = `
-precision mediump float;
+precision highp float;
 varying vec2 vScreen;
 uniform vec2 uView;
 uniform sampler2D uLayer;
 void main() {
   gl_FragColor = texture2D(uLayer, vec2(vScreen.x / uView.x, 1.0 - vScreen.y / uView.y));
 }`
-  let blit: Program | null = null
+  let blit: Program | null | undefined // (null: it failed, and isn't tried again)
 
   return {
     gl,
@@ -156,8 +159,13 @@ void main() {
         low.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
         gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       }
-      blit ??= program(BLIT, ['uQuad', 'uView', 'uLayer'])
+      if (blit === undefined) blit = program(BLIT, ['uQuad', 'uView', 'uLayer'])
       if (!low.ok || !blit) return false
+      // (Never bound while it is drawn into: the last frame's blit leaves it
+      // on unit 0, where the surface's unused edge table reads from, and the
+      // GPU refuses to draw a texture into itself: a black screen.)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, null)
       gl.bindFramebuffer(gl.FRAMEBUFFER, low.fb)
       gl.viewport(0, 0, w, h)
       gl.clearColor(0, 0, 0, 0)

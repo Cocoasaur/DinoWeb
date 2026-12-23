@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { gsap } from '../motion/gsap'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useEnter } from '../hooks/useEnter'
+import type { Frame } from '../lens/warp'
 import { FACETS, EYES, EYE_R, VIEW, CENTRE, centroid, type Facet } from './dino-shape'
 import './dino.css'
 
@@ -137,16 +138,32 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
     const lean = gsap.quickTo(body, 'rotation', { duration: 0.9, ease: 'power3.out' })
     gsap.set(head, { transformOrigin: NECK })
     gsap.set(body, { transformOrigin: FEET })
-    // (The dino's place on screen is read once per frame at most, never in
-    // the middle of a burst of pointer events.)
+    // (Where the dino stands on the board is read once, and again only when
+    // it changes size: from there the camera says where that is on screen
+    // (world.lensOrigin). Read from the page on every frame the pointer
+    // moved, it made the browser settle the whole page's layout each time.)
+    let world: Frame | null = svg.closest<Frame>('[data-lens-frame]')
+    while (world && !world.lensOrigin) world = world.parentElement?.closest<Frame>('[data-lens-frame]') ?? null
+    let stands: number | null = null // its middle, across, in the board's own px
+    const middle = (): number | null => {
+      const origin = world?.lensOrigin
+      if (origin && stands !== null) return origin.x + stands * origin.scale
+      const box = svg.getBoundingClientRect()
+      if (!box.width) return null
+      const x = box.left + box.width / 2
+      if (origin) stands = (x - origin.x) / origin.scale
+      return x
+    }
+    const sized = new ResizeObserver(() => { stands = null })
+    sized.observe(svg)
     let pointerX: number | null = null
     let frame = 0
     const aim = () => {
       frame = 0
       if (!running || pointerX === null) return
-      const box = svg.getBoundingClientRect()
-      if (!box.width) return
-      const dx = gsap.utils.clamp(-1, 1, (pointerX - (box.left + box.width / 2)) / (window.innerWidth / 2))
+      const x = middle()
+      if (x === null) return
+      const dx = gsap.utils.clamp(-1, 1, (pointerX - x) / (window.innerWidth / 2))
       turn(dx * 3)
       lean(dx * 3)
     }
@@ -183,6 +200,7 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
     return () => {
       window.removeEventListener('pointermove', look)
       cancelAnimationFrame(frame)
+      sized.disconnect()
       sight.disconnect()
       drags.disconnect()
       intro.kill()

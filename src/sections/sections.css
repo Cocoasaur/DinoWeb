@@ -729,11 +729,16 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
   align-items: baseline;
   padding: max(1.25em, var(--rule-gap)) 0;
   border-top: 1px solid var(--line);
-  transition: color 0.2s, padding-left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: color 0.2s;
 }
+/* Pointed at, a row's words slide in a little. (By translate, never padding:
+   that laid the row out anew every frame, and each time the lens measured
+   the whole site again. On the wide board the company stays put, flush right.) */
+.exp__row > * { transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 .exp__row:last-child { border-bottom: 1px solid var(--line); }
-.exp__row:hover { color: var(--accent); padding-left: 0.8em; }
+.exp__row:hover { color: var(--accent); }
+.exp__row:hover > :not(.exp__where) { translate: 0.8em 0; }
 .exp__where { color: var(--muted); justify-self: end; text-align: right; }
 .exp__note { display: block; margin-top: 0.45em; color: var(--muted); font-size: calc(var(--t-s) * 1.1); line-height: 1.55; }
 .exp__docs { display: flex; gap: 3em; margin-top: 3.2vw; }
@@ -896,6 +901,7 @@ html:is([data-overview], [data-far]) .works--board .work .work__caption { opacit
 
   .exp__row { grid-template-columns: 1fr; gap: 0.2em; }
   .exp__where { justify-self: start; text-align: left; }
+  .exp__row:hover > .exp__where { translate: 0.8em 0; }
   /* (Each link as wide as its words, not the row: the screen zooms in on
      the link that opens, and centres its words, not the empty row.) */
   .exp__docs { flex-direction: column; align-items: flex-start; gap: 1em; }
@@ -1106,7 +1112,7 @@ html { overflow-x: clip; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .plate__chip, .exp__row, .work__image .pm, .certs__card img, .cert__hud, .tv__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
+  .plate__chip, .exp__row, .exp__row > *, .work__image .pm, .certs__card img, .cert__hud, .tv__hud, .chess__sq, .chess__piece { transition: none; animation: none; }
   .type-caret, .tv__notes .tv__more { animation: none !important; }
   .tv__media, .tv__notes, .tv.is-zoomed .tv__media, .tv.is-zoomed .tv__notes { transition: none; }
   .tv__lightbox > :not(.tv__stage) { animation: none; }

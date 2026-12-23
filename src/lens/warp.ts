@@ -2,7 +2,7 @@ import { gsap } from '../motion/gsap'
 import { createPictures, type Origin, type Pictures } from './pictures'
 import { createSurface, MARKS, SURFACE_FRINGE_TAPS, LITE_SURFACE_FRINGE_TAPS, type Field, type Surface } from './surface'
 import { createGL, mark, rgbOf, type Band, type GLContext } from './gl'
-import { canvasScale, frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, touchOnly, writeSessionNumber } from './quality'
+import { frameWindows, isLite, isSoftware, pictureScale, readSessionNumber, surfaceScale, touchOnly, writeSessionNumber } from './quality'
 import { splitUnits, unitsOf, takeFreshSplits } from './units'
 import type { PrepareDetail } from '../preload'
 // The glass itself, ntch's (glass.js).
@@ -592,7 +592,9 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       // (Blocks split ahead (splitAhead) are measured here, with the rest of
       // the layout reads, never mid-frame.)
       const units = words && (last?.units || el.hasAttribute('data-split')) ? measureUnits(el, frame, last?.units ?? []) : null
-      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: drawsShapes(el), tone: toneOf(el), filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written), pieces: el.hasAttribute('data-pieces') })
+      // (What it draws and its screen's tone are only for the colour fringe:
+      // with that off, their computed styles are most of a measure.)
+      items.push({ el, frame, swipes: words && Boolean(el.querySelector('.marquee__text')), ...at, w: el.offsetWidth, h: el.offsetHeight, amount: frameAmount(frame), key: '', words, units, shape: el.dataset.lens === 'shape' || frame.dataset.lensSplit === 'off', sharp: Boolean(el.closest('[data-lens-sharp]')), shapes: EDGE_FRINGE && drawsShapes(el), tone: EDGE_FRINGE ? toneOf(el) : 'paper', filter: last?.filter ?? '', rim: last?.rim ?? false, fringe: last?.fringe ?? '', fringing: false, written: Boolean(last?.written), pieces: el.hasAttribute('data-pieces') })
       // Watch it: when it (or what moves it) changes size, measure again.
       watch(el)
       const cluster = el.closest('[data-cluster-key]')
@@ -831,7 +833,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
         const width = parseFloat(side === 'bottom' ? style.borderBottomWidth : style.borderTopWidth) || 0
         if (!width || (side !== 'top' && side !== 'bottom')) return []
         // (Its colour fringe first, under it: only where it crosses the band.)
-        const colours = (FRINGE_COLOURS as Colours)[toneOf(el)]
+        const colours = (FRINGE_COLOURS as Colours)[EDGE_FRINGE ? toneOf(el) : 'paper']
         const [red, blue] = [colours.red, colours.blue].map(rgb => {
           const copy = target.appendChild(document.createElementNS(SVG, 'path'))
           copy.setAttribute('fill', 'none')
@@ -1034,13 +1036,13 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
   // The glass's GL layer: the surface, then the pictures. `amount`: how
   // strongly the surface bends (0 under reduced motion: flat). The canvas is
   // as sharp as the pictures need (quality.ts pictureScale); the surface,
-  // a screenful of shading, is drawn at its own cheaper scale (canvasScale,
+  // a screenful of shading, is drawn at its own cheaper scale (surfaceScale,
   // and the GPU's step) and stretched under them: its fields are flat
   // colour and soft marks, the pictures are where sharpness shows.
   function paint(g: Glass, origins: Origins, covered: boolean, amount = 1) {
     if (!shared) return
     const cost = STEPS[step]
-    const scale = Math.min(canvasScale(), cost.scale)
+    const scale = Math.min(surfaceScale(), cost.scale)
     // (At every step: the steps cut the surface's resolution, never the
     // pictures'. Giving way at the last step, a phone that had dragged a
     // while showed every picture in blocks, at a third of a CSS px. A
@@ -1520,9 +1522,12 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     resizes.observe(el)
   }
   // New blocks or views arriving mean measuring again; the lens's own layers
-  // (the fields, rules and boxes it draws) and text changing inside a block
-  // don't (a block that changes size is caught by the resize observer).
-  const own = (node: Node) => node.nodeType !== 1 || (node as Element).closest?.('.lens__fields, .lens__surface, .lens__line-fringe')
+  // (the fields, rules and boxes it draws), the edge signposts (on the glass,
+  // never bent by it: they come and go mid-drag, and each time everything
+  // was measured again) and text changing inside a block don't (a block that
+  // changes size is caught by the resize observer).
+  const OWN = '.lens__fields, .lens__surface, .lens__line-fringe, .signposts'
+  const own = (node: Node) => node.nodeType !== 1 || (node as Element).closest?.(OWN)
   const mutations = new MutationObserver(records => {
     // (Text split into pieces, by this lens or by an entrance or typing
     // effect: the block itself hasn't moved, and its pieces are measured
@@ -1530,7 +1535,11 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
     // that once cost a frame each time an entrance typed in.)
     const split = takeFreshSplits()
     for (const record of records) {
-      if ((record.target as Element).closest?.('.lens__fields, .lens__surface, .lens__line-fringe')) continue
+      if ((record.target as Element).closest?.(OWN)) continue
+      // (What changed inside something already gone moved nothing: its going
+      // is a record of its own. Splitting text builds its letters in a scrap
+      // element it then drops, and that once counted as a new block.)
+      if (!record.target.isConnected) continue
       if (split.some(block => block.contains(record.target))) continue
       if ([...record.addedNodes, ...record.removedNodes].every(own)) continue
       invalidate()
