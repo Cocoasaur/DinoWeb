@@ -284,9 +284,9 @@ export function Dino({ className = '', links = {}, active = null, onActive }: Di
           })}
         </g>
       </g>
-      {SPARKS.map(([x, y]) => <rect key={`${x},${y}`} className="dino__spark" x={x - 7} y={y - 7} width="14" height="14" />)}
+      {SPARKS.map(([x, y]) => <rect key={`${x},${y}`} className="dino__spark" data-bow="none" x={x - 7} y={y - 7} width="14" height="14" />)}
       {linked.length > 0 && (
-        <g className="dino__hits" onPointerLeave={() => onActive?.(null)}>
+        <g className="dino__hits" data-bow="rest" onPointerLeave={() => onActive?.(null)}>
           {linked.map(item => {
             const link = links[item.name]
             return (

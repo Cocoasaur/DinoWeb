@@ -18,12 +18,14 @@ interface Shape {
   /** Its points as drawn, in the drawing's own units. */
   points: Point[]
   write: (points: Point[]) => void
+  /** Traced only once the glass rests (data-bow="rest"): nobody sees it move. */
+  waits: boolean
 }
 export interface Bow {
   svg: SVGSVGElement
   shapes: Shape[]
-  /** Every point where it was last written, in the drawing's units. */
-  at: Point[]
+  /** Every shape's points where they were last written, in the drawing's units. */
+  at: Point[][]
   /** The drawing's unit (its block's px), and where its 0, 0 is in its block. */
   unit: number
   x: number
@@ -61,7 +63,7 @@ function along(corners: Point[], closed: boolean): Point[] {
   return out
 }
 
-function shapeOf(el: SVGElement): Shape | null {
+function shapeOf(el: SVGElement): Omit<Shape, 'waits'> | null {
   const line = (points: Point[]) => points.map(([x, y]) => `${short(x)},${short(y)}`)
   if (el.matches('polygon')) {
     const [points] = original(el, ['points'])
@@ -88,7 +90,12 @@ export function bowsIn(block: HTMLElement): Bow[] {
     const h = block.clientHeight
     if (!view?.width || !w || !h) return []
     const unit = Math.min(w / view.width, h / view.height)
-    const shapes = [...svg.querySelectorAll<SVGElement>(SHAPES)].flatMap(el => (el.closest('defs') ? [] : shapeOf(el) ?? []))
+    // (Every write has the browser paint the drawing again, which Firefox
+    // takes its time over: while things move, only what shows is written.)
+    const shapes = [...svg.querySelectorAll<SVGElement>(SHAPES)].flatMap((el): Shape[] => {
+      const shape = el.closest('defs, [data-bow="none"]') ? null : shapeOf(el)
+      return shape ? [{ ...shape, waits: Boolean(el.closest('[data-bow="rest"]')) }] : []
+    })
     return [{ svg, shapes, at: [], unit, x: (w - view.width * unit) / 2 - view.x * unit, y: (h - view.height * unit) / 2 - view.y * unit }]
   })
 }
@@ -97,14 +104,14 @@ export function bowsIn(block: HTMLElement): Bow[] {
  * Bows a drawing: every point to where the glass shows it, as seen from
  * inside its block's own bend `m`. `left`, `top`: the block's flat corner on
  * screen, at `scale`. Nothing is written while no point is `slip` screen px
- * or more from where it was last put.
+ * or more from where it was last put; and shapes that wait, only `resting`.
  */
-export function drawBow(bow: Bow, g: Glass, m: Bent, left: number, top: number, scale: number, slip: number): void {
+export function drawBow(bow: Bow, g: Glass, m: Bent, left: number, top: number, scale: number, slip: number, resting: boolean): void {
   const det = m.xx * m.yy - m.xy * m.yx || 1
   const unit = bow.unit * scale
-  let furthest = bow.at.length ? 0 : Infinity
-  let index = 0
-  const next = bow.shapes.map(shape => shape.points.map(([ux, uy]): Point => {
+  const first = !bow.at.length
+  let furthest = first ? Infinity : 0
+  const next = bow.shapes.map((shape, at) => (shape.waits && !resting && !first ? bow.at[at] : shape.points.map(([ux, uy], index): Point => {
     const x = left + bow.x * scale + ux * unit
     const y = top + bow.y * scale + uy * unit
     const [bx, by] = bend(g, x, y, m.amount)
@@ -114,13 +121,13 @@ export function drawBow(bow: Bow, g: Glass, m: Bent, left: number, top: number, 
       ux + (m.midX + (m.yy * dx - m.yx * dy) / det - x) / unit,
       uy + (m.midY + (m.xx * dy - m.xy * dx) / det - y) / unit,
     ]
-    const was = bow.at[index++]
+    const was = bow.at[at]?.[index]
     if (was) furthest = Math.max(furthest, Math.abs(was[0] - to[0]) * unit, Math.abs(was[1] - to[1]) * unit)
     return to
-  }))
+  })))
   if (furthest < slip) return
-  bow.at = next.flat()
-  bow.shapes.forEach((shape, at) => shape.write(next[at]))
+  bow.shapes.forEach((shape, at) => { if (next[at] !== bow.at[at]) shape.write(next[at]) })
+  bow.at = next
 }
 
 /** Puts a drawing's shapes back as they were drawn. */

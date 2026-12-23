@@ -143,8 +143,11 @@ const PAGE_PIECES = true
 const CARRY_SLIP = 0.5
 const CARRY_CHECKS = 48
 // Line art (bow.ts) is traced again while it moves only once it is this far
-// (px) from the glass's true curve; at rest it is exact.
-const BOW_SLIP = 0.2
+// (px) from the glass's true curve; at rest it is exact. (Each time the
+// browser paints it anew: in Firefox, half a pixel cost the home screen 2 ms
+// a frame under a moving pointer, a fifth of one 6 ms. The drawing itself
+// slides by several px a frame then.)
+const BOW_SLIP = 1
 const BOW_SLIP_RESTING = 0.02
 // sessionStorage 'lens-calm-pin', for checking: 'on' bends blocks whole while
 // moving (the old calm), 'off' writes every word every frame.
@@ -1563,7 +1566,7 @@ export function createWarp({ root, glass, fields, pictures: pictureCanvas }: War
       } else {
         style.transform = matrix
         item.lift = null
-        for (const bow of item.bows) drawBow(bow, g, whole, left, top, scale, settled ? BOW_SLIP_RESTING : BOW_SLIP)
+        for (const bow of item.bows) drawBow(bow, g, whole, left, top, scale, settled ? BOW_SLIP_RESTING : BOW_SLIP, settled)
         if (item.units) for (const unit of item.units) if (unit.written) resetUnit(unit)
       }
       // (Filters work in the block's own px, before the frame's scale.)

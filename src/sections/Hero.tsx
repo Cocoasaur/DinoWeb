@@ -93,7 +93,7 @@ export default function Hero() {
 
         <div className="plate__box plate__specimen" data-lens="">
           <Dino links={links} active={active === 'overview' ? 'all' : active} onActive={setActive} />
-          <svg className="plate__leaders" data-lens-bow="" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} aria-hidden="true">
+          <svg className="plate__leaders" data-lens-bow="" data-bow="rest" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} aria-hidden="true">
             {callouts.map(item => (
               <g key={item.id} className={`plate__callout-line${active === item.id ? ' is-active' : ''}`}>
                 <path className="plate__leader" d={leader(item)} pathLength="1" />
