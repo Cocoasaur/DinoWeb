@@ -977,6 +977,9 @@ html { overflow-x: clip; }
    word's letters never wrap apart. */
 .split-word { white-space: nowrap; }
 [data-layout='page'] .work { container-type: inline-size; }
+/* (The works' titles are bold, and wider for it: up to 0.74 em a letter in the
+   widest system fonts, where "Management" ran past a phone's column.) */
+[data-layout='page'] .work__caption { --display-em-per-char: 0.74; }
 [data-layout='page'] .work__caption { font-size: min(10vw, 72px, calc(100cqw / (var(--longest, 8) * var(--display-em-per-char)))); }
 [data-layout='page'] .about__statement { font-size: min(7.4vw, calc(var(--t-l) * 1.3), calc(100cqw / (var(--longest, 11) * var(--display-em-per-char)))); }
 [data-layout='page'] .contact__mail { font-size: var(--mail-size, min(9vw, 14svh, calc(var(--contact-mail-fill) * 100cqw / (var(--longest, 11) * var(--display-em-per-char))))); }

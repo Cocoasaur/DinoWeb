@@ -3186,12 +3186,14 @@ for (const size of PHONES) {
     // its own box (the view around it stays put).
     const info = page.locator('.tv__info')
     expect(Number(await info.evaluate(el => el.style.getPropertyValue('--tv-fit')))).toBeGreaterThanOrEqual(0.85)
-    if (await info.evaluate(el => el.scrollHeight > el.clientHeight + 1)) {
+    const over = await info.evaluate(el => el.scrollHeight - el.clientHeight)
+    if (over > 1) {
       await expect(page.locator('.tv__more')).toBeVisible()
       const box = await info.boundingBox()
       const y = Math.min(box.y + box.height, glass.bottom) - 60
       await touchDrag(page, 0, -Math.min(250, box.height / 2), { from: [box.x + box.width / 2, y] })
-      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(40)
+      // (How much there is to scroll depends on the machine's font.)
+      await expect.poll(() => info.evaluate(el => el.scrollTop), { timeout: 3000 }).toBeGreaterThan(Math.min(40, over * 0.6))
       expect(await still(), 'only the notes scroll').toBe(true)
       await info.evaluate(el => { el.scrollTop = 0 })
     }
