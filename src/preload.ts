@@ -108,9 +108,11 @@ export async function preloadRest({ views = [] }: { views?: (() => Promise<unkno
   const { everything } = await import('./content/pictures')
   const queue = everything().filter(url => !started.has(url))
   const worker = async () => {
-    while (queue.length) {
+    // (Taken before the wait: while one worker waits, another may take the
+    // last, and it went on to ask the server for "undefined".)
+    for (let url = queue.shift(); url; url = queue.shift()) {
       await idle()
-      await load(queue.shift()!, 'low')
+      await load(url, 'low')
     }
   }
   await Promise.all(Array.from({ length: PRELOAD_PARALLEL }, worker))
