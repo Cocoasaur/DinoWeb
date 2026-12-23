@@ -28,6 +28,35 @@ export const RECOVER_WINDOWS = 6
 // falling back waits longer each time.
 export const RECOVER_BACKOFF = 2
 
+// The screen's own frame time (ms): the limits below are written for 60 Hz,
+// and a screen that only refreshes 30 times a second (a battery saver, a
+// phone's low-power mode, a remote desktop) shows every frame at 33 ms
+// however fast the device draws it. Judged against 60 Hz it dropped to lite,
+// and to the coarsest surface, for nothing, and could never come back. It is
+// read from the frames in which the board rests, when there is next to
+// nothing to draw: the least median of the last REST_KEPT windows of
+// REST_WINDOW such frames (the least: a device busy with something else
+// rests slowly now and then, never faster than its screen).
+const REST_WINDOW = 24
+const REST_KEPT = 8
+const ASSUMED_MS = 1000 / 60
+// No screen is taken to be slower than this (30 Hz, and a little jitter):
+// slower at rest than that is the device, not its screen.
+const SLOWEST_SCREEN_MS = 36
+// A frame this many times the screen's own is slow, however slow the screen...
+const SLOW_OF_SCREEN = 1.4
+// ...and one within this of it is as fast as it can be.
+const FAST_OF_SCREEN = 1.08
+let rests: number[] = []
+/** The screen's frame time (ms), as far as it is known (60 Hz until it is). */
+export function screenFrame(): number {
+  const least = Math.min(...rests)
+  return least <= SLOWEST_SCREEN_MS ? least : ASSUMED_MS
+}
+function noteRest(median: number): void {
+  rests = [...rests, median].slice(-REST_KEPT)
+}
+
 const readNumber = (key: string): number => {
   try { return Number(sessionStorage.getItem(key)) || 0 } catch { return 0 }
 }
@@ -39,8 +68,9 @@ export { readNumber as readSessionNumber, writeNumber as writeSessionNumber }
 /**
  * Judges frame times in windows of `size` frames, counting only frames for
  * which `sample(now, active)` is told `active` (the board moving). A window
- * whose median is over `slowMs` is slow, under `fastMs` fast; `slowWindows`
- * slow ones in a row call `onSlow()`, and `recoverWindows × RECOVER_BACKOFF^drops()`
+ * whose median is over `slowMs` is slow, under `fastMs` fast (both eased on a
+ * screen slower than 60 Hz: screenFrame); `slowWindows` slow ones in a row
+ * call `onSlow()`, and `recoverWindows × RECOVER_BACKOFF^drops()`
  * fast ones in a row call `onFast()`. Warm-ups (WARMUP_MS) and gaps
  * (GAP_MS) are never judged. Returns { sample, warm, stop }.
  */
@@ -70,6 +100,7 @@ export interface FrameWindows {
 
 export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows = RECOVER_WINDOWS, drops = () => 0, onSlow, onFast }: WindowOptions): FrameWindows {
   let times: number[] = []
+  let resting: number[] = []
   let last = 0
   let slow = 0
   let fast = 0
@@ -77,10 +108,12 @@ export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows
   const warm = () => {
     warmUntil = performance.now() + WARMUP_MS
     times = []
+    resting = []
     last = 0
     slow = 0
     fast = 0
   }
+  const medianOf = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1]
   warm()
   const onVisibility = () => { if (!document.hidden) warm() }
   document.addEventListener('visibilitychange', onVisibility)
@@ -95,18 +128,27 @@ export function frameWindows({ size, slowMs, slowWindows, fastMs, recoverWindows
       if (document.hidden || now < warmUntil) return
       if (gap > GAP_MS) {
         times = []
+        resting = []
         return
       }
-      if (!active || !gap) return
+      if (!gap) return
+      if (!active) {
+        resting.push(gap)
+        if (resting.length >= REST_WINDOW) {
+          noteRest(medianOf(resting))
+          resting = []
+        }
+        return
+      }
       times.push(gap)
       if (times.length < size) return
-      const sorted = times.sort((a, b) => a - b)
-      const median = sorted[sorted.length >> 1]
+      const median = medianOf(times)
       times = []
-      if (median > slowMs) {
+      const screen = screenFrame()
+      if (median > Math.max(slowMs, screen * SLOW_OF_SCREEN)) {
         slow++
         fast = 0
-      } else if (fastMs !== undefined && median < fastMs) {
+      } else if (fastMs !== undefined && median < Math.max(fastMs, screen * FAST_OF_SCREEN)) {
         fast++
         slow = 0
       } else {
@@ -240,4 +282,15 @@ export const PICTURE_DPR_CAP = 2
 /** The device-pixel ratio the pictures draw at (no GPU: as cheap as the rest). */
 export function pictureScale(): number {
   return isSoftware() ? canvasScale() : Math.max(canvasScale(), Math.min(window.devicePixelRatio || 1, PICTURE_DPR_CAP))
+}
+
+// The surface's share of the pictures' density, at the least. On a phone the
+// lite tier's 1 stretched over a 2x canvas blurred the screen's small marks
+// (the triangles, the leaves); at three quarters they read as sharp, for a
+// little over half the shading of the full density.
+const SURFACE_SHARE = 0.75
+
+/** The device-pixel ratio the surface (the screen's colours and marks) draws at. */
+export function surfaceScale(): number {
+  return isSoftware() ? canvasScale() : Math.max(canvasScale(), pictureScale() * SURFACE_SHARE)
 }
