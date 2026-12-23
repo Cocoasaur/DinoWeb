@@ -77,12 +77,22 @@ export default function Works({ onOpen }: { onOpen: OnOpen }) {
     // come nearest: checked a few times a second then, and once at rest.
     const html = document.documentElement
     let inView = false
+    // (Looked at just after a frame has been drawn, when the page's layout is
+    // settled: asked in the middle of one, the browser had to settle it there
+    // and then, 20 ms of a flight's frame.)
+    let frame = 0
+    let after = 0
+    const soon = () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(after)
+      frame = requestAnimationFrame(() => { after = window.setTimeout(() => { if (inView) check() }) })
+    }
     const follow = () => {
       window.clearInterval(timer)
       timer = 0
       if (!inView) return
-      if (html.hasAttribute('data-moving')) timer = window.setInterval(check, 160)
-      check()
+      if (html.hasAttribute('data-moving')) timer = window.setInterval(soon, 160)
+      soon()
     }
     const motion = new MutationObserver(follow)
     motion.observe(html, { attributes: true, attributeFilter: ['data-moving'] })
@@ -99,6 +109,8 @@ export default function Works({ onOpen }: { onOpen: OnOpen }) {
       sight.disconnect()
       motion.disconnect()
       window.clearInterval(timer)
+      cancelAnimationFrame(frame)
+      window.clearTimeout(after)
       near?.removeAttribute('data-near')
     }
   }, [board])

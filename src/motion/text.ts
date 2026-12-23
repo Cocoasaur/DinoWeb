@@ -234,8 +234,67 @@ function light(host: HTMLElement): void {
 
 const unlight = (host: HTMLElement) => host.removeAttribute('data-lit')
 
-/** Starts the beam on every text button; returns a function that stops it. */
+// Pressed: anything that can be clicked answers the moment it is held, before
+// the click: its words light up at once and dip a pixel, a picture dims
+// (pictures.ts), all from `data-pressed` on the host (index.css). Seen for
+// PRESS_LEAST at the least, however quick the tap; gone the moment the press
+// turns into a drag, whose first PRESS_SLIP px are a hand's wobble.
+const PRESS_LEAST = 110 // ms
+const PRESS_SLIP = 8 // px
+
+function startPressEffects(): () => void {
+  let held: { host: HTMLElement; id: number; x: number; y: number; at: number } | null = null
+  const timers = new Map<HTMLElement, number>()
+  const show = (host: HTMLElement, on: boolean) => {
+    window.clearTimeout(timers.get(host))
+    timers.delete(host)
+    host.toggleAttribute('data-pressed', on)
+    // (A picture is drawn by the glass, which only draws again when asked.)
+    document.dispatchEvent(new Event('lens:repaint'))
+  }
+  const letGo = (wait: number) => {
+    if (!held) return
+    const { host } = held
+    held = null
+    if (wait > 0) timers.set(host, window.setTimeout(() => show(host, false), wait))
+    else show(host, false)
+  }
+  const down = (event: PointerEvent) => {
+    letGo(0)
+    const host = event.button === 0 ? hostOf(event.target) : null
+    if (!host || host.matches(':disabled')) return
+    held = { host, id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() }
+    show(host, true)
+  }
+  const move = (event: PointerEvent) => {
+    if (held?.id === event.pointerId && Math.hypot(event.clientX - held.x, event.clientY - held.y) > PRESS_SLIP) letGo(0)
+  }
+  const up = (event: PointerEvent) => {
+    if (held?.id === event.pointerId) letGo(PRESS_LEAST - (performance.now() - held.at))
+  }
+  const cancel = () => letGo(0)
+  document.addEventListener('pointerdown', down)
+  document.addEventListener('pointermove', move, { passive: true })
+  document.addEventListener('pointerup', up)
+  document.addEventListener('pointercancel', cancel)
+  window.addEventListener('blur', cancel)
+  return () => {
+    letGo(0)
+    for (const [host, timer] of timers) {
+      window.clearTimeout(timer)
+      host.removeAttribute('data-pressed')
+    }
+    document.removeEventListener('pointerdown', down)
+    document.removeEventListener('pointermove', move)
+    document.removeEventListener('pointerup', up)
+    document.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('blur', cancel)
+  }
+}
+
+/** Starts the beam and the press on every text button; returns a function that stops them. */
 export function startHoverEffects(): () => void {
+  const stopPress = startPressEffects()
   const over = (event: PointerEvent) => {
     const host = hostOf(event.target)
     if (host && !(event.relatedTarget instanceof Node && host.contains(event.relatedTarget))) light(host)
@@ -257,6 +316,7 @@ export function startHoverEffects(): () => void {
   document.addEventListener('focusin', focus)
   document.addEventListener('focusout', blur)
   return () => {
+    stopPress()
     document.removeEventListener('pointerover', over)
     document.removeEventListener('pointerout', out)
     document.removeEventListener('focusin', focus)

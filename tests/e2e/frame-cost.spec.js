@@ -7,6 +7,8 @@ const test = base.extend(stubFixtures)
 
 test.use({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } })
 
+// (Drawn by the CPU, a dense screen takes its time.)
+test.describe.configure({ timeout: process.env.CI ? 180_000 : 90_000 })
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     try { sessionStorage.setItem('lens-quality', 'full') } catch { /* private mode */ }
@@ -45,7 +47,8 @@ test.beforeEach(async ({ page }) => {
 
 const open = async (page, key) => {
   await page.goto('./')
-  await expect(page.locator('#boot')).toHaveCount(0, { timeout: 25000 })
+  // (A dense screen drawn by a CI machine's CPU took over 25 s once.)
+  await expect(page.locator('#boot')).toHaveCount(0, { timeout: process.env.CI ? 60_000 : 25_000 })
   await page.mouse.move(720, 450)
   if (key) await page.keyboard.press(key)
   await page.waitForTimeout(2600)

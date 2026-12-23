@@ -219,6 +219,10 @@ const TONES: Record<string, Tone> = {
   plain: { rest: [1, 1, 1], hover: [1, 1, 1], host: null },
 }
 const TONE_EASE = 0.25 // seconds
+// Held down (data-pressed on its host, motion/text.ts), a picture dims by
+// this at once, and comes back at the pace of any other change of tone.
+const PRESS_DIM = 0.74
+const PRESS_EASE = 0.03 // seconds
 // The hover's scanline (was .work__sweep): 0.9 s from above the picture to
 // below it, its band 18% of the picture's height.
 const SWEEP_MS = 900
@@ -532,11 +536,13 @@ export function createPictures({ root, shared, bend, glass, offsetIn }: Pictures
       if (!texture) continue
       // Its tone eases towards rest or pointed-at, as the CSS transition did.
       const pointedNow = Boolean(picture.host?.matches(':hover, :focus-within'))
-      const target = pointedNow ? picture.tone.hover : picture.tone.rest
+      const pressed = Boolean(picture.host?.hasAttribute('data-pressed'))
+      const look = pointedNow || pressed ? picture.tone.hover : picture.tone.rest
+      const target: Look = pressed ? [look[0], look[1] * PRESS_DIM, look[2]] : look
       // (The scanline starts each time it is newly pointed at.)
       if (pointedNow && !picture.pointed && picture.sweepColor) picture.sweepAt = now
       picture.pointed = pointedNow
-      const k = 1 - Math.exp(-dt / TONE_EASE)
+      const k = 1 - Math.exp(-dt / (pressed ? PRESS_EASE : TONE_EASE))
       picture.now = picture.now.map((value, i) => {
         const next = value + (target[i] - value) * k
         if (Math.abs(target[i] - next) > 0.002) dirty = true

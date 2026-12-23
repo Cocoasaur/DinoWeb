@@ -1,4 +1,5 @@
 import { gsap } from '../motion/gsap'
+import { FLIGHT, flightEase } from '../motion/pace'
 import { placeClusters, type Box, type Bounds } from './layout'
 import { glassInsets, type Frame } from '../lens/warp'
 
@@ -10,7 +11,7 @@ type Cover = { minX: number; maxX: number; minY: number; maxY: number }
 /** A cluster's content's extent, board px. */
 type Content = { x0: number; x1: number; y0: number; y1: number }
 type Insets = { top: number; right: number; bottom: number; left: number }
-export interface FlyOptions { duration?: number; ease?: string; instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean; at?: number }
+export interface FlyOptions { duration?: number; ease?: string | ((t: number) => number); instant?: boolean; busy?: boolean; maxZoom?: number; hop?: boolean; at?: number }
 /** A side of the screen. */
 export type Side = 'left' | 'right' | 'up' | 'down'
 /** A section beyond one side of the screen, and the board height to arrive at in it (flyToElement's `at`). */
@@ -78,6 +79,17 @@ const PINCH_MAP = 0.8
 const PINCH_MAX_ZOOM = 2.5
 const PINCH_WHOLE = 1.06
 const PAN_SPEED = 640 // px/s, arrow keys
+// A mouse wheel turns in notches, each a jump of 100 px or so: the board
+// glides over each instead, most of it in the first frames and all of it in
+// about 0.12 s (it closes this much of what is left, by e, every WHEEL_EASE
+// seconds). A trackpad's small steps are a movement already: they stay 1:1.
+const WHEEL_EASE = 0.035
+const WHEEL_REST = 0.5 // px: within this a glide has arrived
+const WHEEL_NOTCH = 120 // what browsers call one notch (wheelDelta)
+const WHEEL_NOTCH_LEAST = 40 // px: a step smaller than this is no notch, whatever it is called
+// A flight taken over by hand (a drag, the wheel) part-way through a zoom:
+// the zoom still arrives, eased by this (seconds), under the hand.
+const ZOOM_ARRIVE = 0.12
 // A long flight used to hop out (to 0.75) on the way: that showed the open
 // board between and beyond the sections. Flights keep their zoom now, and
 // their path keeps to the sections (flyTo: GUIDED_PATH).
@@ -229,6 +241,9 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   let pinch: { d: number; mid: Point; cam: Pose; last?: Point } | null = null
   let free: Pose | null = null // where a drag or wheel gesture would put the camera without the edge
   let flight: gsap.core.Tween | null = null
+  let flightTo: Pose | null = null // where the flight under way will land
+  let zoomTo: number | null = null // the zoom a flight cut short was making for
+  const glide = { x: 0, y: 0 } // what is left of the wheel's notches, screen px
   let overview: Pose | null = null // the pose to return to
   let focused: Pose | null = null // while a panel is open: the pose to return to
   const contents = new Map<HTMLElement, { box: Content | null; at: number }>() // each cluster's content box for the lean ({ box, at })
@@ -367,7 +382,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     return !root.hasAttribute('data-view')
   }
   function restingNow(): boolean {
-    if (drag?.moving || free || flight || keys.size || vel.x || vel.y) return false
+    if (drag?.moving || free || flight || zoomTo !== null || keys.size || vel.x || vel.y) return false
     const to = inside(cam)
     return Math.abs(to.x - cam.x) < 0.5 && Math.abs(to.y - cam.y) < 0.5
   }
@@ -539,6 +554,30 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       const wanted = { ...cam, x: cam.x + (dx * PAN_SPEED * dt) / cam.z, y: cam.y + (dy * PAN_SPEED * dt) / cam.z }
       Object.assign(cam, roaming(wanted))
     }
+    // The wheel's notches, gliding.
+    if ((glide.x || glide.y) && !flight) {
+      const loose = (free ??= { ...cam })
+      const share = 1 - Math.exp(-dt / WHEEL_EASE)
+      for (const axis of ['x', 'y'] as const) {
+        const by = Math.abs(glide[axis]) < WHEEL_REST ? glide[axis] : glide[axis] * share
+        glide[axis] -= by
+        loose[axis] += by / cam.z
+      }
+      Object.assign(cam, rubbered(loose))
+    }
+    // A flight's zoom, cut short by hand: it still arrives, about the point
+    // held (or the middle of the screen), so nothing slides from under it.
+    if (zoomTo !== null && !flight && !pinch) {
+      const z = Math.abs(zoomTo - cam.z) < 0.001 ? zoomTo : cam.z + (zoomTo - cam.z) * (1 - Math.exp(-dt / ZOOM_ARRIVE))
+      const held = drag?.moving ? drag : null
+      const by = 1 / cam.z - 1 / z
+      const pose = free ?? cam
+      pose.x += ((held?.lastX ?? W / 2) - W / 2) * by
+      pose.y += ((held?.lastY ?? H / 2) - H / 2) * by
+      pose.z = z
+      if (free) Object.assign(cam, rubbered(free))
+      if (z === zoomTo) zoomTo = null
+    }
     // The lean eases towards where the pointer is; none while dragging (the
     // drag stays 1:1), with the pointer away, or under a project page.
     if (pointer) {
@@ -649,17 +688,21 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
 
   function stop() {
     framed = null
+    if (flight && flightTo && Math.abs(flightTo.z - cam.z) > 0.001) zoomTo = flightTo.z
     flight?.kill()
     flight = null
+    flightTo = null
+    glide.x = glide.y = 0
     root.removeAttribute('data-flying')
     vel.x = vel.y = 0
     window.clearTimeout(settleTimer)
   }
 
   /** Flies to `pose` (x, y, z), hopping out on long trips. `busy` shows the hourglass meanwhile. */
-  function flyTo(pose: { x: number; y: number; z?: number }, { duration = 1.1, ease = 'power3.inOut', instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true }: FlyOptions = {}) {
+  function flyTo(pose: { x: number; y: number; z?: number }, { duration = FLIGHT, ease = flightEase, instant = false, busy = false, maxZoom = MAX_ZOOM, hop = true }: FlyOptions = {}) {
     stop()
     free = null
+    zoomTo = null
     const to = inside({ ...pose, z: clamp(pose.z ?? cam.z, MIN_ZOOM / 2, maxZoom) })
     if (instant) {
       Object.assign(cam, to)
@@ -672,6 +715,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     const bend = GUIDED_PATH && hop && !instant ? pathBend(from, to) : null
     const progress = { t: 0 }
     if (busy) root.setAttribute('data-flying', '')
+    flightTo = { ...to }
     flight = gsap.to(progress, {
       t: 1,
       duration,
@@ -688,6 +732,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       },
       onComplete() {
         flight = null
+        flightTo = null
         root.removeAttribute('data-flying')
       },
     })
@@ -774,7 +819,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
     framed = cluster && contentOf(cluster)
     // (Where it lands, so that section's entrances can play on the way:
     // useReveals.)
-    window.dispatchEvent(new CustomEvent('board:flight', { detail: { target: el.closest('[data-cluster-key]'), duration: options?.duration ?? 1.1 } }))
+    window.dispatchEvent(new CustomEvent('board:flight', { detail: { target: el.closest('[data-cluster-key]'), duration: options?.duration ?? FLIGHT } }))
   }
 
   /**
@@ -809,13 +854,15 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
       node = node.offsetParent as HTMLElement | null
     }
     if (node !== world) return
-    focused ??= { ...cam }
+    // (Opened mid-flight, or while the last thing opened still flies back:
+    // closing it returns to where that flight was going, not to mid-air.)
+    focused ??= { ...(flightTo ?? cam) }
     setOverview(false, { fly: false })
     const box = { x, y, w: spot.offsetWidth, h: spot.offsetHeight }
     // (Within what the glass shows: its magnified middle hides a band along each side.)
     const inset = glassInsets(W, H)
     const z = clamp(Math.min(((W - inset.left - inset.right) * 0.92) / box.w, ((H - inset.top - inset.bottom) * 0.92) / box.h), MIN_ZOOM, FOCUS_ZOOM)
-    flyTo({ x: box.x + box.w / 2, y: box.y + box.h / 2, z }, { duration, ease: 'power2.inOut', maxZoom: FOCUS_ZOOM, hop: false })
+    flyTo({ x: box.x + box.w / 2, y: box.y + box.h / 2, z }, { duration, maxZoom: FOCUS_ZOOM, hop: false })
   }
 
   /** Lets the board go again and flies back to where it was before focus(). */
@@ -848,6 +895,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   // past the outer edge does it spring back, in tick().
   function settle() {
     free = null
+    glide.x = glide.y = 0
   }
 
   function settleSoon(delay: number) {
@@ -871,6 +919,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   function zoomAt(clientX: number, clientY: number, factor: number) {
+    zoomTo = null
     const z = clamp(cam.z * factor, overview ? Math.min(MIN_ZOOM, cam.z) : MIN_ZOOM, MAX_ZOOM)
     const wx = cam.x + (clientX - W / 2) / cam.z
     const wy = cam.y + (clientY - H / 2) / cam.z
@@ -908,6 +957,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
   function startPinch() {
     stop()
+    zoomTo = null
     if (drag?.moving) {
       // (The drag so far stays where it got to.)
       free = null
@@ -1047,15 +1097,27 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   }
 
   // ---- wheel: pan, or zoom with Ctrl (trackpad pinch arrives as Ctrl+wheel) ----
+  // (Whole notches of a mouse wheel: scrolled by lines, or by whole multiples
+  // of a notch. Every browser says so in wheelDelta.)
+  const notched = (event: WheelEvent) => {
+    if (event.deltaMode !== 0) return true
+    const turned = (event as WheelEvent & { wheelDelta?: number }).wheelDelta ?? 0
+    return turned !== 0 && turned % WHEEL_NOTCH === 0 && Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) >= WHEEL_NOTCH_LEAST
+  }
   const wheel = (event: WheelEvent) => {
     if (blocked(event.target)) return
     event.preventDefault()
     if (focused) return
+    const left = { ...glide }
     stop()
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? H : 1
     if (event.ctrlKey) {
       free = null
       zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * unit * 0.0025))
+    } else if (notched(event)) {
+      // (Notches add up; turned the other way, what was left is dropped.)
+      const by = { x: event.deltaX * unit, y: event.deltaY * unit }
+      for (const axis of ['x', 'y'] as const) glide[axis] = by[axis] + (left[axis] * by[axis] < 0 ? 0 : left[axis])
     } else {
       const loose = (free ??= { ...cam })
       loose.x += (event.deltaX * unit) / cam.z
@@ -1069,7 +1131,7 @@ export function createBoardCamera({ world, onNearest, onOverview, onLayout, onZo
   const typing = (target: EventTarget | null) => target instanceof HTMLElement && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable)
   const keydown = (event: KeyboardEvent) => {
     // (A key something on the board has used already: a toolkit board's ← →.)
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || root.hasAttribute('data-view')) return
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || focused || root.hasAttribute('data-view')) return
     if (event.key.startsWith('Arrow')) {
       event.preventDefault()
       stop()

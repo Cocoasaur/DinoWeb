@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { gsap } from '../motion/gsap'
+import { CLOSE, OPEN, OPEN_HOLD, flightEase } from '../motion/pace'
 import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useParallax } from '../hooks/useParallax'
 import { useZoomGestures } from '../hooks/useZoomGestures'
@@ -17,10 +18,9 @@ const ZOOMS = [1, 1.5, 2, 3]
 // The view bends a little less than the board (its data-lens-amount).
 const AMOUNT = 0.7
 // Opening: the camera zooms in on the card (App) while the picture rides
-// it for the first HOLD of the time, then grows into its full-screen place.
-const OPEN = 1.15
-const HOLD = 0.35
-const CLOSE = 1
+// it for the first OPEN_HOLD of the time, then grows into its full-screen
+// place. Closing: back onto its card, from wherever it had got to.
+// (Timings: motion/pace.ts.)
 const SLIDE = 0.42
 const ease = gsap.parseEase('power2.inOut')
 // A certificate's picture on the board.
@@ -71,6 +71,8 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
   const moving = useRef(false)
   const lifted = useRef<Element | null>(null)
   const tween = useRef<gsap.core.Tween | null>(null)
+  // How far in the flight has got (its size, the view's light): 1 once here.
+  const reached = useRef({ grown: 1, shown: 1 })
   const stage = useRef<HTMLDivElement>(null)
   // Where to keep still while zooming (as DocView): a point of the stage's
   // scrolling content (0–1) and where it is on screen.
@@ -118,9 +120,10 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
     const draw = () => {
       const a = onCard(from)
       const b = inView(picture.current!)
-      const q = ease(clamp01((state.t - HOLD) / (1 - HOLD)))
+      const q = ease(clamp01((state.t - OPEN_HOLD) / (1 - OPEN_HOLD)))
       if (a) renderer.draw([{ img: from, ...between(a, b, q), opacity: 1 }])
-      if (backdrop.current) backdrop.current.style.opacity = String(clamp01((state.t - 0.45) / 0.55))
+      reached.current = { grown: q, shown: clamp01((state.t - 0.45) / 0.55) }
+      if (backdrop.current) backdrop.current.style.opacity = String(reached.current.shown)
     }
     draw()
     tween.current = gsap.to(state, {
@@ -243,6 +246,8 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
     leaving.current = true
     tween.current?.kill()
     onClose()
+    // (The board under it is live again: nothing here takes a press now.)
+    if (root.current) root.current.inert = true
     const renderer = flight.current
     const card = cardOf(index)
     const source = picture.current?.querySelector<HTMLImageElement>('.bent__source')
@@ -255,11 +260,13 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
     const el = root.current!
     const view = inView(picture.current!)
     const state = { t: 0 }
+    // (Called off on its way in, it turns round where it is.)
+    const { grown, shown } = reached.current
     const draw = () => {
       const a = onCard(card)
-      const q = 1 - ease(state.t)
+      const q = grown * (1 - flightEase(state.t))
       if (a) renderer.draw([{ img: source, ...between(a, view, q), opacity: 1 }])
-      if (backdrop.current) backdrop.current.style.opacity = String(1 - clamp01(state.t / 0.6))
+      if (backdrop.current) backdrop.current.style.opacity = String(shown * (1 - clamp01(state.t / 0.6)))
     }
     draw()
     el.removeAttribute('data-sliding')
@@ -285,6 +292,7 @@ export function CertView({ index: first, from, onClose, onClosed }: CertViewProp
   // (Both before the first paint, as the view shows on it.)
   useLayoutEffect(() => {
     keys.current = (event: KeyboardEvent) => {
+      if (leaving.current) return
       // (Esc while zoomed in steps back to the whole certificate first.)
       if (event.key === 'Escape') {
         if (zoom > 0) zoomTo(0)

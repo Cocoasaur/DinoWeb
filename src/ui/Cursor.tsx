@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CURSORS, type CursorKind } from './cursors'
 
 const SCALE = 2 // screen px per cursor pixel
+const DIP_LEAST = 90 // ms: a click dips the cursor by one of its pixels, at least this long (cursor.css)
 // Each cursor as two paths of unit squares: the outline and the fill.
 interface Shape { outline: string; fill: string; width: number; height: number; x: number; y: number }
 const SHAPES = Object.fromEntries(Object.entries(CURSORS).map(([name, [rows, x, y]]) => {
@@ -77,12 +78,32 @@ export function Cursor() {
     const out = (event: PointerEvent) => {
       if (!event.relatedTarget) update({ shown: false })
     }
+    // Pressed, it dips. (On the element itself: no render for a press.)
+    let pressedAt = 0
+    let lift = 0
+    const press = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
+      window.clearTimeout(lift)
+      pressedAt = performance.now()
+      el.current?.setAttribute('data-down', '')
+    }
+    const letGo = () => {
+      window.clearTimeout(lift)
+      lift = window.setTimeout(() => el.current?.removeAttribute('data-down'), Math.max(0, DIP_LEAST - (performance.now() - pressedAt)))
+    }
     const states = new MutationObserver(() => update({ kind: kindAt(target) }))
     states.observe(html, { attributes: true, attributeFilter: ['data-flying', 'data-dragging', 'data-overview', 'data-far', 'data-board'] })
     window.addEventListener('pointermove', move, { passive: true })
     document.addEventListener('pointerover', over, { passive: true })
     document.addEventListener('pointerout', out, { passive: true })
+    window.addEventListener('pointerdown', press, { passive: true })
+    window.addEventListener('pointerup', letGo, { passive: true })
+    window.addEventListener('pointercancel', letGo, { passive: true })
     return () => {
+      window.clearTimeout(lift)
+      window.removeEventListener('pointerdown', press)
+      window.removeEventListener('pointerup', letGo)
+      window.removeEventListener('pointercancel', letGo)
       cancelAnimationFrame(frame)
       html.removeAttribute('data-dom-cursor')
       states.disconnect()
